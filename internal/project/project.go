@@ -200,8 +200,18 @@ func DetectProfile(root string) Profile {
 	return p
 }
 
+// makeTargets finds the targets of a Makefile that name a quality command.
+var makeTargets = regexp.MustCompile(`(?m)^(test|lint|check)\s*:`)
+
+// makeTarget reports whether the Makefile defines the target name, one of
+// test, lint and check.
 func makeTarget(makefile, name string) bool {
-	return regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(name) + `\s*:`).MatchString(makefile)
+	for _, m := range makeTargets.FindAllStringSubmatch(makefile, -1) {
+		if m[1] == name {
+			return true
+		}
+	}
+	return false
 }
 
 // AuditTasks checks a submitted tasks artifact against the detected project.

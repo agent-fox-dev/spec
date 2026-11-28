@@ -449,17 +449,6 @@ func reviewMessage(step afspec.GenerationStep, warnings []afspec.ValidationEntry
 	return errors.New(b.String())
 }
 
-// validateArtifactContent decodes a model's arguments for one generation
-// step, runs the artifact's v3 schema and every cross-file rule decidable at
-// that point, and records the typed artifact in partial on success.
-//
-// A step that fails leaves partial untouched, so the next attempt validates
-// against the same upstream artifacts as the one before it.
-func validateArtifactContent(content map[string]any, step afspec.GenerationStep, partial *afspec.PartialSpec) error {
-	_, err := checkArtifact(content, step, partial, nil, false)
-	return err
-}
-
 // checkArtifact is every check a submission must pass, run in ONE pass: the
 // schema, the cross-file rules (even when the schema fails) and the project
 // audit. A rejection costs the model a full regeneration of the artifact, so

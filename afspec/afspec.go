@@ -312,7 +312,7 @@ func (s *Spec) SaveProgress(dir string) error {
 // archived package, an active package whose identity changed, and an active
 // package whose intent drifted.
 func (s *Spec) checkWritable() error {
-	if s.Status == "sealed" || s.Status == "superseded" || s.Status == "archived" {
+	if endsWork(s.Status) {
 		return &LifecycleError{
 			Msg: fmt.Sprintf("cannot save spec in %s state", s.Status),
 			Err: &SpecError{Msg: fmt.Sprintf("cannot save spec in %s state", s.Status)},

@@ -62,11 +62,16 @@ func envName(name string) string {
 	return "SPECRUN_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
 
+// defaultOptions are the settings of a call that gives none.
+func defaultOptions() *options {
+	return &options{stall: DefaultStall, stopOnText: defaultStopOn, reconcileEvery: defaultReconcileEvery,
+		repairOnText: defaultRepairOn, repairMax: defaultRepairMax}
+}
+
 // parseOptions reads the settings from argv and the environment. Its error is
 // a usage error; flag.ErrHelp asks for the help.
 func parseOptions(argv []string, lookup func(string) (string, bool)) (*options, error) {
-	o := &options{stall: DefaultStall, stopOnText: defaultStopOn, reconcileEvery: defaultReconcileEvery,
-		repairOnText: defaultRepairOn, repairMax: defaultRepairMax}
+	o := defaultOptions()
 	if err := o.fromEnv(lookup); err != nil {
 		return nil, err
 	}
@@ -224,8 +229,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprint(w, usageText)
 	fs := flag.NewFlagSet("specrun", flag.ContinueOnError)
 	fs.SetOutput(w)
-	(&options{stall: DefaultStall, stopOnText: defaultStopOn, reconcileEvery: defaultReconcileEvery,
-		repairOnText: defaultRepairOn, repairMax: defaultRepairMax}).register(fs)
+	defaultOptions().register(fs)
 	fs.PrintDefaults()
 }
 

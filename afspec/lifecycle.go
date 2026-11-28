@@ -27,6 +27,18 @@ func deepCopyJSON[T any](v *T) *T {
 	return &out
 }
 
+// endsWork reports whether a status ends the work on a package: a sealed,
+// superseded or archived package takes no write and has nothing left to
+// implement.
+func endsWork(status string) bool {
+	switch status {
+	case string(PrdFrontmatterV3JsonStatusSealed), string(PrdFrontmatterV3JsonStatusSuperseded),
+		string(PrdFrontmatterV3JsonStatusArchived):
+		return true
+	}
+	return false
+}
+
 // validTransitions maps each spec status to the set of statuses it can transition to.
 // Active specs must be sealed before they can be archived or superseded; use
 // Supersede() on a sealed spec to add the required deprecation banner.

@@ -240,7 +240,7 @@ func resolveIssue(ctx context.Context, ref issuex.IssueRef, forge issuex.Client)
 	}
 	thread, err := forge.ReadIssue(ctx, ref)
 	if err != nil {
-		if (errors.Is(err, issuex.ErrNotFound) || issuex.IsNotFound(err)) && !forge.Authenticated() {
+		if issuex.IsNotFound(err) && !forge.Authenticated() {
 			return Input{}, fmt.Errorf("reading issue %s: repository or issue may be private and require credentials: %w", ref, err)
 		}
 		return Input{}, err

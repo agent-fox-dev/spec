@@ -384,24 +384,29 @@ func renderTasks(partial *afspec.PartialSpec) string {
 	return fmt.Sprintf("\n## tasks.json\n\n```json\n%s\n```\n", raw)
 }
 
-// textSink is the guarded destination of a phase whose result is one document.
-type textSink struct {
+// sink is the guarded destination a phase's tool handler writes its one
+// result into: the handler may run on another goroutine than the phase that
+// reads it.
+type sink[T any] struct {
 	mu   sync.Mutex
-	val  string
+	val  T
 	done bool
 }
 
-func (t *textSink) set(v string) {
-	t.mu.Lock()
-	t.val, t.done = v, true
-	t.mu.Unlock()
+func (s *sink[T]) set(v T) {
+	s.mu.Lock()
+	s.val, s.done = v, true
+	s.mu.Unlock()
 }
 
-func (t *textSink) get() (string, bool) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.val, t.done
+func (s *sink[T]) get() (T, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.val, s.done
 }
+
+// textSink is the guarded destination of a phase whose result is one document.
+type textSink = sink[string]
 
 func submitArchitectureTool(sink *textSink) core.Tool {
 	return core.Tool{

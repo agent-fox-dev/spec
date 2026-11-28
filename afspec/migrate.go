@@ -150,10 +150,7 @@ func LoadV2(dir string) (*Spec, error) {
 	if err != nil {
 		return nil, err
 	}
-	plan, progress, err := c.tasks(tasks, stringOf(fm.Raw["updated_at"]))
-	if err != nil {
-		return nil, err
-	}
+	plan, progress := c.tasks(tasks, stringOf(fm.Raw["updated_at"]))
 
 	spec := &Spec{
 		SpecID:          fm.SpecID,
@@ -380,7 +377,7 @@ func hoistSystem(r *Requirement) {
 // tasks converts the plan: every implement task without its kind, tests,
 // state and optional flag, with its state in the progress; the integration
 // task removed, with its state as the progress entry of task N+1.
-func (c *converter) tasks(tasks v2Tasks, updatedAt string) (*TasksV3Json, *ProgressV3Json, error) {
+func (c *converter) tasks(tasks v2Tasks, updatedAt string) (*TasksV3Json, *ProgressV3Json) {
 	out := &TasksV3Json{
 		Schema:        tasksSchemaURI,
 		SpecId:        tasks.SpecId,
@@ -419,7 +416,7 @@ func (c *converter) tasks(tasks v2Tasks, updatedAt string) (*TasksV3Json, *Progr
 		progress.Tasks = append(progress.Tasks, TaskProgress{Id: NextTaskID(*out), State: stateOf(integrationState)})
 	}
 	sort.SliceStable(progress.Tasks, func(i, j int) bool { return progress.Tasks[i].Id < progress.Tasks[j].Id })
-	return out, progress, nil
+	return out, progress
 }
 
 // stateOf is a v2 task state as a v3 one; a state v2 did not define reads as

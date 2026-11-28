@@ -27,10 +27,10 @@ import (
 )
 
 // DefaultSpecDirName is where spec packages live under the repository root.
-const DefaultSpecDirName = ".specs"
+const DefaultSpecDirName = afspec.DefaultSpecDirName
 
 // SpecDirEnv overrides the spec root. The --specs-dir flag wins over it.
-const SpecDirEnv = "AF_SPEC_DIR"
+const SpecDirEnv = afspec.SpecDirEnv
 
 // Options configure one spec generation run.
 type Options struct {
@@ -426,7 +426,7 @@ func RunPreflight(ctx context.Context, o Options) (*Result, error) {
 	// The plans are looked at exactly as Run looks at them, --dry-run
 	// included; a dry run resumes none, so its estimate is the fresh one.
 	packages := 1
-	plan, err := findSplitPlan(resolveSpecsDir(o, o.Workspace.Root()), o.Input, o.Run)
+	plan, err := findSplitPlan(afspec.ResolveSpecsDir(o.SpecsDir, o.Workspace.Root()), o.Input, o.Run)
 	if err != nil {
 		return nil, fail("preflight", "usage", err)
 	}
@@ -509,7 +509,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 	// It is the index the Runner's phases read.
 	o.Index = runIndex(o)
 	root := o.Workspace.Root()
-	specsDir := resolveSpecsDir(o, root)
+	specsDir := afspec.ResolveSpecsDir(o.SpecsDir, root)
 
 	env := &runEnv{o: o, root: root, specsDir: specsDir, author: o.author, reviewer: o.reviewer}
 	if env.author == nil || (env.reviewer == nil && (o.Adversarial || o.AdversarialPlan)) {
@@ -1115,24 +1115,6 @@ func writeSpec(spec *afspec.Spec, specPath string) *Failure {
 		return fail("write", CategoryDisk, fmt.Errorf("saving %s: %w", specPath, err))
 	}
 	return nil
-}
-
-// resolveSpecsDir picks the spec root: the flag, then the environment, then
-// the repository's own .specs.
-func resolveSpecsDir(o Options, root string) string {
-	if o.SpecsDir != "" {
-		if filepath.IsAbs(o.SpecsDir) {
-			return filepath.Clean(o.SpecsDir)
-		}
-		return filepath.Join(root, o.SpecsDir)
-	}
-	if v := strings.TrimSpace(os.Getenv(SpecDirEnv)); v != "" {
-		if filepath.IsAbs(v) {
-			return filepath.Clean(v)
-		}
-		return filepath.Join(root, v)
-	}
-	return filepath.Join(root, DefaultSpecDirName)
 }
 
 // discoverLandscape lists the specs that already exist, so the new one is not
