@@ -128,6 +128,8 @@ ids it concerns (`REQ-3.2`, `PATH-1`, `D-3`) and its evidence
 - `deviation`: the code deliberately does something other than the spec,
   recorded in an ADR, and a person must accept it or change the spec.
 
-§7 opens an issue for each, labelled by its kind. A deviation
+§7 opens an issue for each, labelled by its kind; with `--no-merge`, the
+list goes to the result's `open_items` instead
+([no-merge.md](no-merge.md)). A deviation
 that is decided, recorded in an ADR (§5, step 8) and leaves every criterion met is
 not an open item; it goes with the deviations.

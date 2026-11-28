@@ -29,8 +29,8 @@
     },
     "open_items": {
       "type": "array",
-      "items": { "type": "object" },
-      "description": "What a landing would have filed as issues, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items."
+      "items": { "$ref": "#/$defs/open_item" },
+      "description": "What a landing would have filed as issues, one entry per entry of the conformance pass's unmet list and per outbound handoff its receiver does not take yet, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items."
     },
     "summary": { "type": "string", "minLength": 1, "description": "The record a merge commit would have held, in Markdown. Required for complete, complete_with_open_items and gate_failed." },
     "run": { "$ref": "#/$defs/run" },
@@ -123,6 +123,45 @@
       },
       "required": ["key", "reason", "adr"],
       "additionalProperties": false
+    },
+    "open_item": {
+      "type": "object",
+      "description": "One open item, as the issue a landing would have opened for it would say it: its kind, a defect's severity, the package an awaits item waits for, and what is missing, why, the ids it concerns, its evidence, the ADR where there is one and what would close it.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["awaits", "defect", "untested", "deviation"], "description": "The item's kind, as the conformance pass gave it: awaits, defect, untested or deviation." },
+        "severity": { "type": "string", "enum": ["security", "data-loss", "correctness", "minor"], "description": "A defect's severity: security, data-loss, correctness or minor. Required for a defect and refused on any other kind." },
+        "awaits": { "type": "string", "pattern": "^[0-9]{2,}$", "description": "The id of the package an awaits item waits for, as its directory spells it (31). Required for an awaits item and refused on any other kind." },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60, "description": "What the issue's title would say after <NN_name>: , in at most 60 characters." },
+        "missing": { "type": "string", "minLength": 1, "description": "What is missing, in the words of the entry." },
+        "why": { "type": "string", "minLength": 1, "description": "Why it is missing, in the words of the entry." },
+        "ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "The ids the item concerns: criteria, paths and decisions (REQ-3.2, PATH-1, D-3)."
+        },
+        "evidence": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The item's evidence: file:line references and the output of checks; possibly empty."
+        },
+        "adr": { "type": "string", "minLength": 1, "description": "The path of the ADR that records the decision, where there is one." },
+        "closes": { "type": "string", "minLength": 1, "description": "What would close the item; for an awaits item it names the receiving package." }
+      },
+      "required": ["kind", "title", "missing", "why", "ids", "evidence", "closes"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "defect" } }, "required": ["kind"] },
+          "then": { "required": ["severity"] },
+          "else": { "properties": { "severity": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "awaits" } }, "required": ["kind"] },
+          "then": { "required": ["awaits"] },
+          "else": { "properties": { "awaits": false } }
+        }
+      ]
     },
     "run": {
       "type": "object",

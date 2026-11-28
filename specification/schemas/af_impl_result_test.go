@@ -155,6 +155,12 @@ func withDeviation(change func(map[string]any)) func(map[string]any) {
 	return withEntry("deviations", deviationEntry(), change)
 }
 
+// withItem makes the run complete with one open item: the entry given,
+// changed as given.
+func withItem(entry map[string]any, change func(map[string]any)) func(map[string]any) {
+	return all(set("outcome", "complete_with_open_items"), withEntry("open_items", entry, change))
+}
+
 // withRun sets run to the trailer's object, changed as given.
 func withRun(change func(map[string]any)) func(map[string]any) {
 	return func(doc map[string]any) {
@@ -256,6 +262,17 @@ func TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites(t *testing.T) {
 				command := doc["gate"].(map[string]any)["commands"].([]any)[0].(map[string]any)
 				command["log"] = "~/.local/state/agent-fox/speca/docrepo-348918aa290c4691/logs/20261112T165928Z-all_tests-250984260.log"
 			})},
+		{"a defect of severity security", withItem(defectItem("security"), nil)},
+		{"a defect of severity data-loss", withItem(defectItem("data-loss"), nil)},
+		{"a defect of severity correctness", withItem(defectItem("correctness"), nil)},
+		{"a defect of severity minor", withItem(defectItem("minor"), nil)},
+		{"an awaits item naming the receiving package by id", withItem(untestedItem(), set("kind", "awaits", "awaits", "31"))},
+		{"a deviation item with its ADR", withItem(untestedItem(),
+			set("kind", "deviation", "adr", "docs/adr/31-cap-the-retries.md"))},
+		{"an item whose title has sixty characters", withItem(untestedItem(), set("title", strings.Repeat("t", 60)))},
+		{"an item with no evidence", withItem(untestedItem(), set("evidence", []any{}))},
+		{"an item concerning a criterion, a path and a decision", withItem(untestedItem(),
+			set("ids", []any{"REQ-2.3", "PATH-1", "D-3"}))},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := validateImpl(t, schema, compileErr, c); err != nil {
@@ -336,6 +353,31 @@ func TestImplResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 		{implCase{"a gate command without name", withCommand(without("name"))}, "name"},
 		{implCase{"a gate command without exit_code", withCommand(without("exit_code"))}, "exit_code"},
 		{implCase{"a gate command without seconds", withCommand(without("seconds"))}, "seconds"},
+		{implCase{"an item without kind", withItem(untestedItem(), without("kind"))}, "kind"},
+		{implCase{"an item without title", withItem(untestedItem(), without("title"))}, "title"},
+		{implCase{"an item without missing", withItem(untestedItem(), without("missing"))}, "missing"},
+		{implCase{"an item without why", withItem(untestedItem(), without("why"))}, "why"},
+		{implCase{"an item without ids", withItem(untestedItem(), without("ids"))}, "ids"},
+		{implCase{"an item without evidence", withItem(untestedItem(), without("evidence"))}, "evidence"},
+		{implCase{"an item without closes", withItem(untestedItem(), without("closes"))}, "closes"},
+		{implCase{"an item of kind todo", withItem(untestedItem(), set("kind", "todo"))}, "kind"},
+		{implCase{"an item with an empty title", withItem(untestedItem(), set("title", ""))}, "title"},
+		{implCase{"an item whose title has sixty-one characters", withItem(untestedItem(),
+			set("title", strings.Repeat("t", 61)))}, "title"},
+		{implCase{"an item with no ids", withItem(untestedItem(), set("ids", []any{}))}, "ids"},
+		{implCase{"an item whose ids is a string", withItem(untestedItem(), set("ids", "REQ-2.3"))}, "ids"},
+		{implCase{"an item with an empty missing", withItem(untestedItem(), set("missing", ""))}, "missing"},
+		{implCase{"an item with an empty why", withItem(untestedItem(), set("why", ""))}, "why"},
+		{implCase{"an item with an empty closes", withItem(untestedItem(), set("closes", ""))}, "closes"},
+		{implCase{"an item with an issue", withItem(untestedItem(), set("issue", 42))}, "issue"},
+		{implCase{"a defect without severity", withItem(untestedItem(), set("kind", "defect"))}, "severity"},
+		{implCase{"a defect of severity major", withItem(defectItem("major"), nil)}, "severity"},
+		{implCase{"an untested item with a severity", withItem(untestedItem(), set("severity", "minor"))}, "severity"},
+		{implCase{"an awaits item without awaits", withItem(untestedItem(), set("kind", "awaits"))}, "awaits"},
+		{implCase{"an awaits item awaiting a number", withItem(untestedItem(), set("kind", "awaits", "awaits", 31))}, "awaits"},
+		{implCase{"an awaits item awaiting a package directory name", withItem(untestedItem(),
+			set("kind", "awaits", "awaits", "31_af_impl_rework"))}, "awaits"},
+		{implCase{"an untested item awaiting a package", withItem(untestedItem(), set("awaits", "31"))}, "awaits"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateImpl(t, schema, compileErr, c.implCase)

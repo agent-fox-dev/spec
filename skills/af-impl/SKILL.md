@@ -374,8 +374,9 @@ out of scope can only be fixed.
 What remains is the `unmet` list: every **open item**, meaning what the branch
 does not do that the spec asks, and what the run could not show. Each is one
 entry, with what is missing, why, the ids it concerns and its evidence. §7
-opens an issue for each, and the merge commit must say the work is not complete
-while the list is non-empty.
+opens an issue for each (with `--no-merge`, the list goes to the result
+instead), and the merge commit must say the work is not complete while the
+list is non-empty.
 
 ## 7. Land
 
@@ -425,7 +426,8 @@ leaves, and the fallbacks when `issue` is not installed.
 - Widen the change to things no task asked for.
 - Put a spec, requirement, criterion or path id in code, a test name, a test
   file name or a comment; the commit body is where they go.
-- Leave an open item without an issue or the reason it has none, or open one
+- Leave an open item without an issue or the reason it has none (with
+  `--no-merge`, without its entry in the result, and open none), or open one
   for anything else. Edit, comment on, relabel or close an issue that is not
   `af:*`, or one that neither awaited this package nor is resolved by it; a
   reconcile may also label the issues of its adopt file, and a repair change

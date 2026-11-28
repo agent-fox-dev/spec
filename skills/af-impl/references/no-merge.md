@@ -104,6 +104,58 @@ branch is pushed all the same and the run ends with `gate_failed`. The run
 does not check out, pull, merge into or push the base branch, runs no
 merge and writes no merge commit. It does not seal the package.
 
+## The open items
+
+What [landing.md](landing.md) would file as issues goes into the result's
+`open_items`, since the run files none. Every entry of the `unmet` list of
+[conformance.md](conformance.md) is one entry, as the issue would have said
+it:
+
+- `kind`: the kind the conformance pass gave it, `awaits`, `defect`,
+  `untested` or `deviation`; a `defect` adds `severity`, the one it was
+  given, `security`, `data-loss`, `correctness` or `minor`, and no other
+  kind carries one.
+- `title`: what the issue's title would say after `<NN_name>: `, in at
+  most 60 characters.
+- `missing` and `why`: what is missing and why, in the entry's words.
+- `ids`: the ids it concerns (`REQ-3.2`, `PATH-1`, `D-3`), at least one.
+- `evidence`: its `file:line` references and the checks' output, each one
+  string; `[]` when it has none.
+- `adr`: the path of the ADR that records the decision, where there is
+  one, and left out otherwise.
+- `closes`: what would close it; for an `awaits` item, it names the
+  receiving package.
+
+Entries of the list that concern one criterion may be written as one, as
+they would share one issue; an entry fixed before the end is not an open
+item.
+
+## The handoffs
+
+Each outbound handoff of the package that its receiver does not take yet is
+an `awaits` entry of its own, as in a landing, written without waiting for
+the conformance pass to find it: `awaits` holds the receiver's id as its
+directory spells it (`"31"`), and `closes` names that package. Ask
+`speca <MM>` about the receiver first: when it is sealed, or its last task
+is `done`, the entry is not `awaits` but a `defect` of severity
+`correctness`, with the note `handoff to a package that has already
+landed` in its `why`, and it carries no `awaits`.
+
+## What a landing does that this run leaves out
+
+No issue is looked for, opened, reused or labelled; nothing the survey
+would have listed is closed, since the survey lists nothing (*The forge*);
+and nothing that awaited this package is passed on. The result's
+`open_items` take the place of the issues, and whoever lands the work
+files them.
+
+The report of §8 lists the open items from the result, each with its kind,
+its severity for a defect and the package an `awaits` item waits for, in
+place of the issue links and the `issue --create` calls, and says that
+whoever lands the work files them. It names the result file, and the work
+branch with the head it pushed, in place of the merge commit and the push
+of the base branch.
+
 ## The record
 
 What the merge commit's message would have held goes into the result, since
@@ -187,8 +239,8 @@ inside `gate`, which is `speca`'s answer copied as it is. Its members:
 - `deviations`: every deviation the tasks declared, each
   `{"key", "reason", "adr"}`, `adr` being the path of the ADR that records
   it, or of the document the repository's instructions put decisions in.
-- `open_items`: what a landing would have filed as issues, each with its
-  kind; `[]` when none is left.
+- `open_items`: what a landing would have filed as issues, each entry as
+  *The open items* and *The handoffs* say; `[]` when none is left.
 - `summary` and `run`: the record (above); required for `complete`,
   `complete_with_open_items` and `gate_failed`, and written for `parked`
   and `push_failed` when the record exists.
