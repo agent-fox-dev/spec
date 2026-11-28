@@ -3,19 +3,1229 @@
   "spec_id": "30",
   "spec_name": "af_impl_no_merge",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-11-28T11:57:33Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/refused_branch_with_a_reason_only",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/refused_dependency_with_a_reason_only",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/refused_dirty_with_a_reason_only",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/refused_package_with_a_reason_only",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/refused_package_naming_a_sealed_package",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/refused_dependency_naming_its_package_and_pushing_nothing",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/without_skill",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/without_mode",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/without_outcome",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/without_branch",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/without_head",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/without_pushed",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/another_skill",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/another_mode",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/the_outcome_of_af-spec",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_outcome_of_a_merge",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_empty_branch",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_empty_head",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/pushed_as_a_number",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_unknown_member",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_branch_refusal_without_a_reason",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_dirty_refusal_with_an_empty_reason",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_failed_push_without_a_reason",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.5",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_without_its_package",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_without_tasks",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_without_deviations",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_without_open_items",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_of_a_sealed_package",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_unknown_profile",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_without_summary",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_without_run",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_failed_gate_without_summary",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.6",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_with_an_item_open",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_run_complete_with_open_items_and_none_open",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.7",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_not_pushed",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_parked_run_not_pushed",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_failed_gate_not_pushed",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_failed_push_that_pushed",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.8",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_parked_run_without_parked",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_parked_run_without_its_output",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_parked_run_without_its_task",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_parked_run_at_task_zero",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_failed_gate_without_gate",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_complete_run_with_a_failing_gate",
+              "failed": {
+                "at": "2026-11-28T11:36:49Z",
+                "tree": "416bc09530294b3ac1a899e0581fefff46b0d2a5"
+              },
+              "passed": {
+                "at": "2026-11-28T11:44:57Z",
+                "tree": "1a52c9d8eb633a4357e107a6757510f27443be36"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "no_red": "accepted by the earlier schema, which left the entries of tasks and deviations and the objects run and gate open; the refusing cases of this task fail first",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/tasks_done_on_a_failing_baseline,_dropped_and_done",
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_deviation_with_its_ADR",
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/open_items_counted_by_kind",
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_reused_full_gate_as_speca_answers_it",
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_gate_command_with_its_log_and_tail",
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_task_without_number",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_task_without_outcome",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_task_numbered_zero",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_task_parked_as_its_outcome",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_done_task_without_commit",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_done_task_without_verdict",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_task_of_verdict_green",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_task_with_an_empty_commit",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_task_with_a_title",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_deviation_without_key",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_deviation_without_reason",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_deviation_without_adr",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_deviation_with_an_empty_reason",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_run_without_gate",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_run_without_open_items",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_run_gate_without_full",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_run_gate_whose_full_has_no_runs",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/run_open_items_without_opened",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_opened_count_that_is_not_a_number",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_gate_without_verdict",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_gate_without_commands",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_gate_command_without_name",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_gate_command_without_exit_code",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_gate_command_without_seconds",
+              "failed": {
+                "at": "2026-11-28T11:48:18Z",
+                "tree": "e250a27f746bb53deb37aa2cff353597e7074cdf"
+              },
+              "passed": {
+                "at": "2026-11-28T11:52:59Z",
+                "tree": "3e2f739f631052e22aab5ca992fe34da490b4a59"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "no_red": "accepted by the earlier schema, which left the entries of open_items open; the refusing cases of this task fail first",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_complete_run_with_an_untested_item_open",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_defect_of_severity_security",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_defect_of_severity_data-loss",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_defect_of_severity_correctness",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_defect_of_severity_minor",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/an_awaits_item_naming_the_receiving_package_by_id",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/a_deviation_item_with_its_ADR",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/an_item_whose_title_has_sixty_characters",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/an_item_with_no_evidence",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites/an_item_concerning_a_criterion,_a_path_and_a_decision",
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_without_kind",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_without_title",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_without_missing",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_without_why",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_without_ids",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_without_evidence",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_without_closes",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_of_kind_todo",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_with_an_empty_title",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_whose_title_has_sixty-one_characters",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_with_no_ids",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_whose_ids_is_a_string",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_with_an_empty_missing",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_with_an_empty_why",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_with_an_empty_closes",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_item_with_an_issue",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_defect_without_severity",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/a_defect_of_severity_major",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_untested_item_with_a_severity",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_awaits_item_without_awaits",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_awaits_item_awaiting_a_number",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_awaits_item_awaiting_a_package_directory_name",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            },
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesADocumentThatBreaksARule/an_untested_item_awaiting_a_package",
+              "failed": {
+                "at": "2026-11-28T11:54:59Z",
+                "tree": "cd16cace67d515f63af2377f80b4ffc24d54a957"
+              },
+              "passed": {
+                "at": "2026-11-28T11:57:33Z",
+                "tree": "406366ef725be80eca5af3bdc6c0a1261d704cb7"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
