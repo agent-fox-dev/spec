@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-fox.dev/schemas/af-spec-result.v1.json",
+  "title": "af-spec result",
+  "description": "Schema for the result file an unattended af-spec run writes at the path --result names: one JSON document, written once as the last thing the run does, refusals included, that says how the run ended, what it produced and what it left open. A caller reads this file and nothing else of the session.",
+  "type": "object",
+  "properties": {
+    "skill": { "type": "string", "const": "af-spec", "description": "The skill that wrote the file." },
+    "mode": { "type": "string", "const": "unattended", "description": "The mode the skill ran in." },
+    "outcome": {
+      "type": "string",
+      "enum": ["written", "invalid", "push_failed", "refused_input", "refused_dirty", "refused_already_specified", "refused_spec_root", "refused_number", "refused_findings"],
+      "description": "How the run ended. written: a package that validates was committed and pushed. invalid: a package that does not validate after the repair loop was committed and pushed as a draft. push_failed: the package was committed and the push was refused. refused_input: the input path does not exist, is empty, or names an active or sealed package. refused_dirty: the working tree has uncommitted changes. refused_already_specified: the input's intent is that of an existing active or sealed package. refused_spec_root: speca cannot read the spec root or it is not writable. refused_number: the number --number gives is not free. refused_findings: the findings file is not usable. A refusal changes nothing."
+    },
+    "reason": { "type": "string", "minLength": 1, "description": "Why the run refused, or git's message for a refused push. Required for every refused_ outcome and for push_failed." },
+    "package": { "$ref": "#/$defs/package" },
+    "branch": { "type": "string", "minLength": 1, "description": "The branch that was checked out, which the run committed to and pushed; the run creates and switches to none." },
+    "head": { "type": "string", "minLength": 1, "description": "The commit the branch's HEAD is at when the run ends, in full hex." },
+    "pushed": { "type": "boolean", "description": "Whether the branch, with the package's commit, is on origin: true for written and invalid, false for push_failed. A refusal pushes nothing; the schema takes either value for it." },
+    "decisions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/decision" },
+      "description": "Every question the input left open that the run decided itself, as recorded in the PRD's Design Decisions. Required when the run wrote a package."
+    },
+    "escalated": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/escalated" },
+      "description": "Every finding of the review that a watched run would have escalated to the person, with what the run decided. Required when the run wrote a package."
+    },
+    "remaining_scopes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/scope" },
+      "description": "The scopes of work too large for one package that the run did not write, in implementation order. Required when the run wrote a package; empty when the work fitted."
+    },
+    "failing_rules": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "The rules speca --validate reports broken (C5, json_schema), each once. Required for invalid, allowed on push_failed, refused on written. A package with failing rules is a draft, and names no activate_with."
+    },
+    "replies": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/reply" },
+      "description": "What a revision did about each finding of the findings file."
+    },
+    "activate_with": { "type": "string", "pattern": "^speca [0-9]+ --status active$", "description": "The one call that activates a package that validates and was left a draft (--no-activate): speca <spec_id> --status active. Required on a written draft, refused on an active package and on an invalid one." },
+    "fault_located": { "type": "boolean", "description": "For a defect (--defect): whether the run found, by reading, where the code does what the input describes. Only on a package of profile lite." }
+  },
+  "required": ["skill", "mode", "outcome", "branch", "head", "pushed"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "outcome": { "pattern": "^(refused_|push_failed$)" } }, "required": ["outcome"] },
+      "then": { "required": ["reason"] }
+    },
+    {
+      "if": { "properties": { "outcome": { "enum": ["written", "invalid", "push_failed"] } }, "required": ["outcome"] },
+      "then": {
+        "required": ["package", "decisions", "escalated", "remaining_scopes"],
+        "properties": { "package": { "properties": { "status": { "enum": ["draft", "active"] } } } }
+      }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "invalid" } }, "required": ["outcome"] },
+      "then": {
+        "required": ["failing_rules"],
+        "properties": {
+          "package": { "properties": { "status": { "const": "draft" } } },
+          "pushed": { "const": true },
+          "activate_with": false
+        }
+      }
+    },
+    {
+      "if": { "required": ["failing_rules"] },
+      "then": { "properties": { "package": { "properties": { "status": { "const": "draft" } } }, "activate_with": false } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "written" } }, "required": ["outcome"] },
+      "then": { "properties": { "failing_rules": false, "pushed": { "const": true } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "push_failed" } }, "required": ["outcome"] },
+      "then": { "properties": { "pushed": { "const": false } } }
+    },
+    {
+      "if": {
+        "properties": { "outcome": { "const": "written" }, "package": { "properties": { "status": { "const": "draft" } }, "required": ["status"] } },
+        "required": ["outcome", "package"]
+      },
+      "then": { "required": ["activate_with"] }
+    },
+    {
+      "if": { "properties": { "package": { "properties": { "status": { "const": "active" } }, "required": ["status"] } }, "required": ["package"] },
+      "then": { "properties": { "activate_with": false } }
+    },
+    {
+      "if": { "required": ["fault_located"] },
+      "then": { "properties": { "package": { "properties": { "profile": { "const": "lite" } } } } }
+    }
+  ],
+  "$defs": {
+    "package": {
+      "type": "object",
+      "description": "The package the run wrote, or the one a refusal names. A package the run wrote is draft or active; one a refusal names may hold any lifecycle status.",
+      "properties": {
+        "spec_dir": { "type": "string", "minLength": 1, "description": "The package's directory, as speca reports it (.specs/62_retry_budget)." },
+        "spec_id": { "type": "string", "minLength": 1, "description": "The package's number, zero-padded as in its directory name." },
+        "spec_name": { "type": "string", "minLength": 1, "description": "The package's snake_case name." },
+        "title": { "type": "string", "minLength": 1, "description": "The package's title, from its prd.md frontmatter." },
+        "status": { "type": "string", "enum": ["draft", "active", "sealed", "superseded", "archived"], "description": "The package's lifecycle status when the run ends." },
+        "profile": { "type": "string", "enum": ["full", "lite"], "description": "The package's profile." }
+      },
+      "required": ["spec_dir", "spec_id", "spec_name", "title", "status", "profile"],
+      "additionalProperties": false
+    },
+    "decision": {
+      "type": "object",
+      "description": "One open question the run decided, as numbered in the PRD's Design Decisions.",
+      "properties": {
+        "number": { "type": "integer", "minimum": 1, "description": "The decision's number in Design Decisions." },
+        "decision": { "type": "string", "minLength": 1, "description": "What the run decided." },
+        "reason": { "type": "string", "minLength": 1, "description": "Why, from the code or the repository's documents." }
+      },
+      "required": ["number", "decision", "reason"],
+      "additionalProperties": false
+    },
+    "escalated": {
+      "type": "object",
+      "description": "A review finding a watched run would have escalated, and what the run decided about it.",
+      "properties": {
+        "finding": { "type": "string", "minLength": 1, "description": "The finding, as the review gave it." },
+        "decision": { "type": "string", "minLength": 1, "description": "What the run decided about it, and why." }
+      },
+      "required": ["finding", "decision"],
+      "additionalProperties": false
+    },
+    "scope": {
+      "type": "object",
+      "description": "One scope of work too large for one package that the run did not write, complete enough to be the input of a later run.",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$", "description": "The snake_case name the scope's package would carry." },
+        "summary": { "type": "string", "minLength": 1, "description": "One sentence of what the scope covers." },
+        "text": { "type": "string", "minLength": 1, "description": "The part of the input the scope comes from, as the input of a later run." }
+      },
+      "required": ["name", "summary", "text"],
+      "additionalProperties": false
+    },
+    "reply": {
+      "type": "object",
+      "description": "What a revision did about one finding of the findings file.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "The id of the finding answered." },
+        "action": { "type": "string", "enum": ["changed", "unchanged"], "description": "changed: the package was changed for the finding. unchanged: it was not." },
+        "text": { "type": "string", "minLength": 1, "description": "What was changed, or why nothing was." }
+      },
+      "required": ["id", "action", "text"],
+      "additionalProperties": false
+    }
+  }
+}

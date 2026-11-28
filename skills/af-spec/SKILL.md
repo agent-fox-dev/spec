@@ -1,7 +1,7 @@
 ---
 name: af-spec
 description: Write a version 3 specification package in the session, as the spec command's own pipeline writes one, without an unattended model run. Reads a PRD, orients itself in the spec root and the code, reserves the next number, then writes prd.md, requirements.json and tasks.json in that order, taking speca's verdict after each one, and activates the package only on a clean verdict. Never writes the code the package specifies and never edits another package.
-argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing]"
+argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing] [--unattended [--result <file>]] [--number <NN>] [--no-activate] [--defect] [--findings <file>]"
 ---
 
 # af-spec
@@ -49,9 +49,9 @@ and commits; where they say nothing, the defaults below apply.
 One direction: input, orientation, the number, the size, the PRD, the two
 JSON artifacts in order, the verdict, activation, the report. You stop for the
 person's answers in §1 and §4, and for an escalated finding of a review, and
-for nothing else. Do not ask whether to
-start an artifact, whether a requirement reads well, or whether to go on to
-the next file. Show each artifact as you write it; the person steers by
+for nothing else; an unattended run stops for no answer (§1). Do not ask
+whether to start an artifact, whether a requirement reads well, or whether to
+go on to the next file. Show each artifact as you write it; the person steers by
 answering and interrupting.
 
 You stop short of a written package, and say why, for these reasons only:
@@ -88,6 +88,12 @@ The argument the skill was given is one of:
   the work in batches of three or four;
 - **absent** — run `speca --list` and ask which draft package to finish, or
   which PRD to turn into a package.
+
+With `--unattended` the run goes from its input, a path to a text file
+holding the idea, a path to a PRD, or a draft package, to its report
+without asking anything: [references/unattended.md](references/unattended.md),
+which also says what `--result`, `--number`, `--no-activate`, `--defect`
+and `--findings` do, with or without `--unattended`.
 
 Say in one line, once, that `spec <prd>` does the whole of this run
 unattended where it is installed and a model credential is set, and that here
@@ -158,6 +164,8 @@ check's `pseudocode` is written in them.
   `archive/`**, plus one, as a string zero-padded to two digits — three once
   past 99, so the directories keep sorting lexically. An archived package
   keeps its number; reusing it would make two packages answer to one id.
+  `--number <NN>` replaces it, and `--defect` asks for a one-requirement
+  `lite` package: [references/unattended.md](references/unattended.md).
 - **The name** is `snake_case`, derived from the PRD title:
   `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`. No uppercase, no hyphen, no double or
   trailing underscore. A name the person gives wins.
@@ -189,7 +197,8 @@ oversized package. Propose the split: every scope, each with the `snake_case`
 name its package will carry and a sentence of what it covers, **in the order
 they are to be implemented**, the foundational one first: a scope builds only
 on the scopes before it. Ask which to write now, recommending the first one
-not yet written: packages are implemented in number order. Then
+not yet written: packages are implemented in number order (an unattended
+run writes the first without asking). Then
 write that scope alone, name the later scopes in the PRD's `## Non-goals`,
 and say in the report which remain, in order, each a package of its own run
 of this skill (`spec` splits a large PRD by itself; here the person chooses).
@@ -385,8 +394,9 @@ the intent then means a new package that supersedes this one — so if the
 person is still weighing the intent, leave the package in `draft`, say so,
 and give them the one call that activates it.
 
-Leave the package in `draft` when the person asks (`spec --no-activate` does
-the same), and when the verdict is not clean.
+Leave the package in `draft` when the person asks or `--no-activate` is
+given (`spec --no-activate` does the same), naming the call that activates
+it, and when the verdict is not clean.
 
 Commit as the repository's instructions say — package and PRD together, on a
 branch of its own, where they call for one. Where they say nothing, leave the
@@ -428,28 +438,5 @@ files uncommitted and say so.
 
 ## 11. Report
 
-- **The package**: its directory, `spec_id`, `spec_name`, title, status,
-  profile, and the artifacts written.
-- **The counts**: requirements, criteria, checks by kind and the ones shared
-  with `same_as`, execution paths, tasks, and the criteria and paths covered,
-  from `speca`'s `traceability`.
-- **The review**, when one ran: rounds, findings, answers (references/review.md §6).
-- **The verdict**: `valid`, and where it is false every error by its rule.
-  Then the warnings and the hints you left, each with why.
-- **The decisions** this run made that the PRD had left open, the profile
-  among them, and anything the person settled.
-- **The dependencies**: each package named, with its status, and any that is
-  neither sealed nor has its last task done — `af-impl` refuses to implement
-  before such a package, so it belongs in the report, not in a footnote.
-- **The external API**: what was verified, and what is `verified: false` for
-  `af-impl` to confirm.
-- **The split**, where §4 found one: the scopes that remain, in order, and
-  that each is its own package.
-- **The next steps**:
-
-  ```sh
-  speca <NN>                   # the package's state, its next task and its verdict
-  speca <NN> --status active   # activate it, where it was left in draft
-  specr <NN>                   # read it as a coder receives it
-  {{invoke af-impl}} <NN>      # implement it
-  ```
+Read [references/report.md](references/report.md) in full and report each
+item it lists.

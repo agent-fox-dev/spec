@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-fox.dev/schemas/af-spec-findings.v1.json",
+  "title": "af-spec findings",
+  "description": "Schema for the findings file af-spec <draft package> --findings <file> takes: the objections of a reviewer or a person to a draft package, which the revision answers one by one, in the file's order. An id may not repeat; the schema cannot say so, and the skill checks it.",
+  "type": "array",
+  "minItems": 1,
+  "items": { "$ref": "#/$defs/finding" },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "description": "One objection to the package. It names at most one of criterion and task; a finding about both is two findings.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "The finding's id, unique in the file; the reply to it names it." },
+        "source": { "type": "string", "enum": ["review", "person"], "description": "Who raised it: a reviewer, or a person, whose finding the revision always follows unless that would make the package invalid." },
+        "text": { "type": "string", "minLength": 1, "description": "The objection." },
+        "criterion": { "type": "string", "pattern": "^REQ-[0-9]+\\.[0-9]+$", "description": "The criterion it is about, REQ-N.C." },
+        "task": { "type": "integer", "minimum": 1, "description": "The task it is about, by its number." }
+      },
+      "required": ["id", "source", "text"],
+      "additionalProperties": false,
+      "if": { "required": ["criterion"] },
+      "then": { "properties": { "task": false } }
+    }
+  }
+}
