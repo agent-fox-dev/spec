@@ -68,7 +68,7 @@ func (sc *statusCall) checkActivation() *cli.ErrorInfo {
 			"`## Intent`, spelled exactly so and on a line of its own — and describe the intent under it; activation records the hash of that section", sc.name), nil)
 	}
 	v := sc.spec.Validate()
-	keys := sc.unknownKeys()
+	keys := append(unknownKeys(v.Errors), frontmatterUnknownKeys(sc.dir)...)
 	if v.Valid && len(keys) == 0 {
 		return nil
 	}

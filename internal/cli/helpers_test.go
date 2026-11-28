@@ -16,8 +16,8 @@ import (
 	"github.com/agent-fox-dev/agentkit-go/tools"
 	"github.com/agent-fox-dev/agentkit-go/workspace"
 
-	"github.com/agent-fox-dev/spec/internal/agentrun"
-	"github.com/agent-fox-dev/spec/internal/issuex"
+	"github.com/agent-fox-dev/aflib/issuex"
+	"github.com/agent-fox-dev/spec/internal/codeindex"
 )
 
 // newApp is an App whose Exec records the Deps it was given and, unless exec
@@ -26,9 +26,10 @@ func newApp(t *testing.T, exec func(context.Context, Deps) (int, any, *ErrorInfo
 	t.Helper()
 	var seen Deps
 	app := &App{
-		Name:    "tool",
-		Version: "test",
-		Usage:   "usage\n",
+		Name:      "tool",
+		Version:   "test",
+		Usage:     "usage\n",
+		OpenIndex: codeindex.OpenIndex,
 		Exec: func(ctx context.Context, d Deps) (int, any, *ErrorInfo) {
 			seen = d
 			if exec != nil {
@@ -84,9 +85,9 @@ func runApp(t *testing.T, app *App, argv []string, stdin string) (Envelope, int,
 // index nor depends on one.
 func withoutIndex(t *testing.T) {
 	t.Helper()
-	old := agentrun.NewIndex
-	agentrun.NewIndex = func(*workspace.Workspace) (tools.Index, error) { return nil, errors.New("no index in tests") }
-	t.Cleanup(func() { agentrun.NewIndex = old })
+	old := codeindex.NewIndex
+	codeindex.NewIndex = func(*workspace.Workspace) (tools.Index, error) { return nil, errors.New("no index in tests") }
+	t.Cleanup(func() { codeindex.NewIndex = old })
 }
 
 // scripted makes the shell use a scripted model in place of Anthropic's, and

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -167,11 +169,7 @@ func (w *jsonWriter) extensionsAt(address string) []string {
 	if w.ext == nil {
 		return nil
 	}
-	keys := make([]string, 0, len(w.ext[address]))
-	for k := range w.ext[address] {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(w.ext[address]))
 	return keys
 }
 
@@ -195,11 +193,7 @@ func frontmatterExtensions(fm map[string]any) map[string]any {
 // frontmatter renderer writes no value through a YAML marshaller, so that a
 // save is byte-stable.
 func renderFrontmatterExtensions(b *strings.Builder, ext map[string]any) {
-	keys := make([]string, 0, len(ext))
-	for k := range ext {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(ext))
 	for _, k := range keys {
 		var buf bytes.Buffer
 		enc := json.NewEncoder(&buf)

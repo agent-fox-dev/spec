@@ -268,25 +268,30 @@ func (r *run) knownPackages() func(id string) (bool, bool) {
 func (r *run) labelChanges(specDir string) ([]labelChange, error) {
 	spec := r.findPackage(specDir)
 	base, _ := gitOutput(r.root, "rev-parse", "HEAD")
+	open, err := r.listOpen(nil)
+	if err != nil {
+		return nil, fmt.Errorf("%s: listing the open issues: %w", ruleIncompleteLabels, err)
+	}
 	var out []labelChange
 	if spec != nil {
-		issues, err := r.packageIssues(spec.SpecID, filepath.Base(specDir))
-		if err != nil {
-			return nil, fmt.Errorf("%s: listing the issues of %s: %w", ruleIncompleteLabels, specDir, err)
-		}
-		out = incompleteLabels(issues, spec.SpecID, base)
+		out = incompleteLabels(issuesOf(open, spec.SpecID, filepath.Base(specDir)), spec.SpecID, base)
 	} else {
 		fmt.Fprintf(r.stderr, "%s: the package %s is gone, and its issues are not checked\n", tool, specDir)
 	}
-	awaiting, err := r.listOpen([]string{"af:awaits"})
-	if err != nil {
-		return nil, fmt.Errorf("%s: listing the awaits issues: %w", ruleAwaitsFinished, err)
+	return append(out, awaitsFinished(awaitingAmong(open, out), r.knownPackages(), base)...), nil
+}
+
+// awaitingAmong selects from the open issues those labelled af:awaits. An
+// issue incomplete-labels changes is not judged again in the same pass.
+func awaitingAmong(open []issuex.Issue, changed []labelChange) []issuex.Issue {
+	var out []issuex.Issue
+	for _, is := range open {
+		if slices.Contains(is.Labels, "af:awaits") &&
+			!slices.ContainsFunc(changed, func(c labelChange) bool { return c.Issue == is.Number }) {
+			out = append(out, is)
+		}
 	}
-	// An issue incomplete-labels changes is not judged again in this pass.
-	awaiting = slices.DeleteFunc(awaiting, func(is issuex.Issue) bool {
-		return slices.ContainsFunc(out, func(c labelChange) bool { return c.Issue == is.Number })
-	})
-	return append(out, awaitsFinished(awaiting, r.knownPackages(), base)...), nil
+	return out
 }
 
 // findPackage loads the package in specDir, or under archive/ when it has
@@ -317,27 +322,18 @@ func (r *run) listOpen(labels []string) ([]issuex.Issue, error) {
 	}
 }
 
-// packageIssues lists the open issues of the package: those labelled
+// issuesOf selects from the open issues those of the package: those labelled
 // af:from-<id>, and those whose title starts with its directory name and a
-// colon, as af-impl titles an open item; a listing that is incomplete is
-// asked for again with a higher limit.
-func (r *run) packageIssues(id, dirName string) ([]issuex.Issue, error) {
-	labelled, err := r.listOpen([]string{"af:from-" + id})
-	if err != nil {
-		return nil, err
-	}
-	all, err := r.listOpen(nil)
-	if err != nil {
-		return nil, err
-	}
-	out := labelled
-	for _, is := range all {
-		if strings.HasPrefix(is.Title, dirName+":") && !slices.ContainsFunc(out, func(o issuex.Issue) bool { return o.Number == is.Number }) {
+// colon, as af-impl titles an open item; lowest number first.
+func issuesOf(open []issuex.Issue, id, dirName string) []issuex.Issue {
+	var out []issuex.Issue
+	for _, is := range open {
+		if slices.Contains(is.Labels, "af:from-"+id) || strings.HasPrefix(is.Title, dirName+":") {
 			out = append(out, is)
 		}
 	}
 	slices.SortFunc(out, func(a, b issuex.Issue) int { return a.Number - b.Number })
-	return out, nil
+	return out
 }
 
 // checkLabels applies the label rules after the package in specDir landed.

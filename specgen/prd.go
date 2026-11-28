@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/agent-fox-dev/agentkit-go/core"
@@ -130,23 +129,7 @@ func relevantFilesArraySchema() *schema.Schema {
 }
 
 // prdSink is the guarded destination the tool handler writes into.
-type prdSink struct {
-	mu   sync.Mutex
-	val  PRD
-	done bool
-}
-
-func (p *prdSink) set(v PRD) {
-	p.mu.Lock()
-	p.val, p.done = v, true
-	p.mu.Unlock()
-}
-
-func (p *prdSink) get() (PRD, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.val, p.done
-}
+type prdSink = sink[PRD]
 
 // submitPRDTool is the terminator of the PRD phase.
 //

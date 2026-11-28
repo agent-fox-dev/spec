@@ -246,9 +246,9 @@ func baseCommit(c *call, affected bool) (string, *cli.ErrorInfo) {
 	top, err := gate.Top(c.root)
 	if err != nil {
 		if affected {
-			return "", usageInfo(fmt.Errorf("the package has affected_tests, which runs from a base commit, and %v", err), nil)
+			return "", cli.UsageFailure(fmt.Errorf("the package has affected_tests, which runs from a base commit, and %v", err), nil)
 		}
-		return "", usageInfo(fmt.Errorf("--base names a commit, and %v", err), nil)
+		return "", cli.UsageFailure(fmt.Errorf("--base names a commit, and %v", err), nil)
 	}
 	rev := "HEAD"
 	if c.opts.base.given {
@@ -256,7 +256,7 @@ func baseCommit(c *call, affected bool) (string, *cli.ErrorInfo) {
 	}
 	id, err := gate.Commit(top, rev)
 	if err != nil {
-		return "", usageInfo(fmt.Errorf("--base %v", err), nil)
+		return "", cli.UsageFailure(fmt.Errorf("--base %v", err), nil)
 	}
 	return id, nil
 }

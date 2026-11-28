@@ -9,13 +9,6 @@ import (
 	"github.com/agent-fox-dev/spec/internal/specpkg"
 )
 
-// The three outcomes of migrating one package.
-const (
-	migratedWritten   = "written"
-	migratedUnchanged = "unchanged"
-	migratedFailed    = "failed"
-)
-
 // migrateOne is the form of speca <spec> --migrate: it converts a version 2
 // package to version 3 in place, by the rules of format v3 §13, whatever its
 // status, and leaves a version 3 package alone. A package that cannot be read
@@ -23,7 +16,7 @@ const (
 // fails the call.
 func migrateOne(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	info := c.migrateEntry(packageDir{path: dir})
-	if info.Migrated == migratedFailed {
+	if info.Migrated == sweepFailed {
 		return nil, &cli.ErrorInfo{Stage: "migrate", Category: envelope.CategoryInput, Message: info.Reason}
 	}
 	return &Result{AdminResult: envelope.AdminResult{Migrated: []envelope.MigratedInfo{info}, DryRun: c.opts.dryRun}, migrateForm: true}, nil
@@ -57,26 +50,26 @@ func (c *call) migrateEntry(d packageDir) envelope.MigratedInfo {
 	// 3 types read what the versions share, which is the identity needed here.
 	spec, err := afspec.LoadSpec(d.path)
 	if err != nil {
-		info.Migrated, info.Reason = migratedFailed, err.Error()
+		info.Migrated, info.Reason = sweepFailed, err.Error()
 		return info
 	}
 	info.SpecID, info.SpecName, info.Status, info.FromVersion = spec.SpecID, spec.SpecName, spec.Status, spec.SchemaVersion
 	if spec.SchemaVersion == afspec.SchemaVersion {
-		info.Migrated = migratedUnchanged
+		info.Migrated = sweepUnchanged
 		return info
 	}
 	if c.opts.dryRun {
 		if _, err := afspec.LoadV2(d.path); err != nil {
-			info.Migrated, info.Reason = migratedFailed, err.Error()
+			info.Migrated, info.Reason = sweepFailed, err.Error()
 			return info
 		}
-		info.Migrated = migratedWritten
+		info.Migrated = sweepWritten
 		return info
 	}
 	if err := afspec.MigrateV2(d.path); err != nil {
-		info.Migrated, info.Reason = migratedFailed, fmt.Sprintf("%s could not be migrated: %v", info.SpecDir, err)
+		info.Migrated, info.Reason = sweepFailed, fmt.Sprintf("%s could not be migrated: %v", info.SpecDir, err)
 		return info
 	}
-	info.Migrated = migratedWritten
+	info.Migrated = sweepWritten
 	return info
 }

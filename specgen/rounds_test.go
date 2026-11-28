@@ -23,7 +23,7 @@ func roundEnv(t *testing.T, rv reviewer, limit int) *runEnv {
 	ws := newWorkspace(t)
 	o := newOptions(ws, nil)
 	o.Adversarial, o.AdversarialRounds, o.reviewer = true, limit, rv
-	return &runEnv{o: o, root: ws.Root(), specsDir: resolveSpecsDir(o, ws.Root()), reviewer: rv}
+	return &runEnv{o: o, root: ws.Root(), specsDir: afspec.ResolveSpecsDir(o.SpecsDir, ws.Root()), reviewer: rv}
 }
 
 func roundPRD() PRD {

@@ -224,12 +224,7 @@ func (r *Result) renderSummary() string {
 	for _, e := range r.Rendered {
 		counts[e.Rendered]++
 	}
-	s := fmt.Sprintf("%s: %d %s, %d %s, %d %s", tool, counts[renderedWritten], renderedWritten,
-		counts[renderedUnchanged], renderedUnchanged, counts[renderedFailed], renderedFailed)
-	if r.DryRun {
-		s += " (dry run, nothing written)"
-	}
-	return s
+	return sweepSummary(counts, r.DryRun)
 }
 
 // migrateSummary counts what the migrate form did to the packages: how many
@@ -241,9 +236,15 @@ func (r *Result) migrateSummary() string {
 	for _, e := range r.Migrated {
 		counts[e.Migrated]++
 	}
-	s := fmt.Sprintf("%s: %d %s, %d %s, %d %s", tool, counts[migratedWritten], migratedWritten,
-		counts[migratedUnchanged], migratedUnchanged, counts[migratedFailed], migratedFailed)
-	if r.DryRun {
+	return sweepSummary(counts, r.DryRun)
+}
+
+// sweepSummary is the sentence of a form that goes over packages and writes,
+// leaves or fails each: the count of each outcome.
+func sweepSummary(counts map[string]int, dryRun bool) string {
+	s := fmt.Sprintf("%s: %d %s, %d %s, %d %s", tool, counts[sweepWritten], sweepWritten,
+		counts[sweepUnchanged], sweepUnchanged, counts[sweepFailed], sweepFailed)
+	if dryRun {
 		s += " (dry run, nothing written)"
 	}
 	return s

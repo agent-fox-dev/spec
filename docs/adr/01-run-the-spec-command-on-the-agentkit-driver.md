@@ -63,6 +63,8 @@ result and exit codes, on the driver as it now is:
   client is trimmed to `ReadIssue`, `ListComments`, `AddComment`,
   `Authenticated` and `Close`, with the shared transport, forge detection and
   host checks unchanged.
+  *Since replaced:* the trimmed copy was dropped for `aflib/issuex`, the
+  client it was cut from, once `specrun` brought that module in (ADR 23).
 - **Code search stays.** The run builds one `codesearch` index, offers
   `code_search` to every phase, and closes it on every exit path.
 - **`jsonx` is replaced by a 100-line ordered decoder** on the standard

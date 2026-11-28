@@ -38,7 +38,7 @@ func executeTask(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	// The version 3 types read none of an older plan's states: a v2 task
 	// carries its state in tasks.json, which has no progress.json to write.
 	if specpkg.Legacy(spec) {
-		return nil, usageInfo(fmt.Errorf("%s is format version %d, and speca writes format version %d only: "+
+		return nil, cli.UsageFailure(fmt.Errorf("%s is format version %d, and speca writes format version %d only: "+
 			"none of its task states can be read; convert it to version %d first "+
 			"(speca %s --migrate converts a version 2 package)",
 			name, spec.SchemaVersion, afspec.SchemaVersion, afspec.SchemaVersion, name), nil)
@@ -231,7 +231,7 @@ func checkNamedTasks(name string, spec *afspec.Spec, wanted taskSpec) *cli.Error
 			return nil
 		}
 		if len(tasks) == 0 {
-			return usageInfo(fmt.Errorf("%s has no tasks, so --task next names none", name), nil)
+			return cli.UsageFailure(fmt.Errorf("%s has no tasks, so --task next names none", name), nil)
 		}
 		var pending []string
 		for _, t := range tasks {
@@ -240,13 +240,13 @@ func checkNamedTasks(name string, spec *afspec.Spec, wanted taskSpec) *cli.Error
 			}
 		}
 		if len(pending) == 0 {
-			return usageInfo(fmt.Errorf("%s has no next task: every task is done or dropped", name), nil)
+			return cli.UsageFailure(fmt.Errorf("%s has no next task: every task is done or dropped", name), nil)
 		}
-		return usageInfo(fmt.Errorf("%s has no next task: no pending task has its dependencies done (the pending tasks are %s)",
+		return cli.UsageFailure(fmt.Errorf("%s has no next task: no pending task has its dependencies done (the pending tasks are %s)",
 			name, strings.Join(pending, ", ")), &cli.FixHint{Flag: "--task", Valid: pending})
 	case "all":
 		if len(tasks) == 0 {
-			return usageInfo(fmt.Errorf("%s has no tasks, so --task all names none", name), nil)
+			return cli.UsageFailure(fmt.Errorf("%s has no tasks, so --task all names none", name), nil)
 		}
 		return nil
 	}
@@ -261,13 +261,13 @@ func checkNamedTasks(name string, spec *afspec.Spec, wanted taskSpec) *cli.Error
 	case len(unknown) == 0:
 		return nil
 	case len(tasks) == 0:
-		return usageInfo(fmt.Errorf("%s has no task %s; it has no tasks", name, strings.Join(unknown, ", ")), nil)
+		return cli.UsageFailure(fmt.Errorf("%s has no task %s; it has no tasks", name, strings.Join(unknown, ", ")), nil)
 	}
 	noun := "task"
 	if len(unknown) > 1 {
 		noun = "tasks"
 	}
-	return usageInfo(fmt.Errorf("%s has no %s %s; its tasks are %s", name, noun, strings.Join(unknown, ", "), strings.Join(ids, ", ")),
+	return cli.UsageFailure(fmt.Errorf("%s has no %s %s; its tasks are %s", name, noun, strings.Join(unknown, ", "), strings.Join(ids, ", ")),
 		&cli.FixHint{Flag: "--task", Valid: ids})
 }
 

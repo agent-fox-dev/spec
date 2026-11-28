@@ -20,6 +20,7 @@ import (
 	"github.com/agent-fox-dev/spec"
 	"github.com/agent-fox-dev/spec/internal/agentrun"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/codeindex"
 	"github.com/agent-fox-dev/spec/specgen"
 )
 
@@ -201,10 +202,11 @@ func newApp() cli.App {
 	var common *cli.Common
 
 	return cli.App{
-		Name:    "spec",
-		Version: spec.Identity(),
-		Usage:   usage,
-		Flags:   f.register,
+		Name:      "spec",
+		Version:   spec.Identity(),
+		Usage:     usage,
+		Flags:     f.register,
+		OpenIndex: codeindex.OpenIndex,
 		// Generating an artifact is one long structured answer plus however
 		// many repairs the rules demand. The turn ceiling is the repair
 		// budget, and 60 is enough for a model that is converging and a stop

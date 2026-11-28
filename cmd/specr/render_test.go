@@ -191,7 +191,7 @@ func TestRender_MaxTokensDropsDetailInOrder(t *testing.T) {
 			if got := strings.Join(r.Reduced, ","); got != tc.reduced {
 				t.Errorf("reduced = %q, want %q", got, tc.reduced)
 			}
-			if has(r.Reduced, ReducedArchitecture) && has(r.Sections, "architecture") {
+			if slices.Contains(r.Reduced, ReducedArchitecture) && slices.Contains(r.Sections, "architecture") {
 				t.Errorf("the architecture was dropped yet listed in sections %v", r.Sections)
 			}
 			if max, _ := strconv.Atoi(tc.argv[len(tc.argv)-1]); r.MaxTokens != max {

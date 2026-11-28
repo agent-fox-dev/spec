@@ -20,11 +20,11 @@ import (
 	"github.com/agent-fox-dev/agentkit-go/tools"
 	"github.com/agent-fox-dev/agentkit-go/workspace"
 
+	"github.com/agent-fox-dev/aflib/issuex"
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/agentrun"
 	"github.com/agent-fox-dev/spec/internal/cli"
-	"github.com/agent-fox-dev/spec/internal/issuex"
 )
 
 // The tests drive the real pipeline — the scaffolding, afspec's validation,
@@ -1087,4 +1087,15 @@ func mapSection(prompt string) string {
 		return prompt[i:]
 	}
 	return prompt[i : body+closing+len("```")]
+}
+
+// validateArtifactContent decodes a model's arguments for one generation
+// step, runs the artifact's v3 schema and every cross-file rule decidable at
+// that point, and records the typed artifact in partial on success.
+//
+// A step that fails leaves partial untouched, so the next attempt validates
+// against the same upstream artifacts as the one before it.
+func validateArtifactContent(content map[string]any, step afspec.GenerationStep, partial *afspec.PartialSpec) error {
+	_, err := checkArtifact(content, step, partial, nil, false)
+	return err
 }

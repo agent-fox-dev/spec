@@ -21,7 +21,7 @@ func gateReport(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	}
 	top, err := gate.Top(c.root)
 	if err != nil {
-		return nil, usageInfo(fmt.Errorf("--gate-report counts runs by commit, and %v", err), nil)
+		return nil, cli.UsageFailure(fmt.Errorf("--gate-report counts runs by commit, and %v", err), nil)
 	}
 	since, refusal := sinceCommit(top, c.opts.since)
 	if refusal != nil {
@@ -48,17 +48,17 @@ func sinceCommit(top string, since givenFlag) (string, *cli.ErrorInfo) {
 	if since.given {
 		id, err := gate.Commit(top, since.value)
 		if err != nil {
-			return "", usageInfo(fmt.Errorf("--since %v", err), nil)
+			return "", cli.UsageFailure(fmt.Errorf("--since %v", err), nil)
 		}
 		return id, nil
 	}
 	base, err := gate.BaseBranch(top)
 	if err != nil {
-		return "", usageInfo(fmt.Errorf("there is no base branch to count from (%v): give --since <commit>", err), nil)
+		return "", cli.UsageFailure(fmt.Errorf("there is no base branch to count from (%v): give --since <commit>", err), nil)
 	}
 	id, err := gate.MergeBase(top, base)
 	if err != nil {
-		return "", usageInfo(fmt.Errorf("%v: give --since <commit>", err), nil)
+		return "", cli.UsageFailure(fmt.Errorf("%v: give --since <commit>", err), nil)
 	}
 	return id, nil
 }

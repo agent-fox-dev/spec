@@ -690,21 +690,12 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	started := r.host.now().UTC().Truncate(time.Second)
 	r.startStep(kindImplement, next, before, started)
 
-	reason := ""
 	// Nobody watches a package session, so af-impl gives each task a
 	// fresh context instead of one that grows with the package.
-	o, err := r.session(step).run(r.ctx, "/af-impl "+next.Dir+" --unattended")
-	switch {
-	case err != nil:
-		reason = reasonNoSession
-	case o.interrupted:
-		reason = reasonInterrupted
-	case o.stalled:
-		reason = reasonStalled
-	default:
+	o, reason := r.runSession(step, "/af-impl "+next.Dir+" --unattended")
+	if reason == "" {
 		reason = o.explain(r.landed(filepath.Join(r.root, filepath.FromSlash(next.Dir)), before))
 	}
-	_ = os.WriteFile(filepath.Join(r.runDir, step+".log"), []byte(o.final), 0o644)
 
 	ended := r.host.now().UTC().Truncate(time.Second)
 	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),

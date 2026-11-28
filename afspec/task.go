@@ -302,16 +302,12 @@ func (s *Spec) setStates(taskIDs []int, state TaskState) *ProgressV3Json {
 // receiver's, preserving the distinction between a nil slice (field absent)
 // and an empty one (field present but empty).
 func (t Task) clone() Task {
-	t.Criteria = copyStrings(t.Criteria)
-	t.Steps = copyStrings(t.Steps)
-	t.Touches = copyStrings(t.Touches)
-	t.DoneWhen = copyStrings(t.DoneWhen)
-	t.TakesHandoffs = copyStrings(t.TakesHandoffs)
-	if t.DependsOn != nil {
-		deps := make([]int, len(t.DependsOn))
-		copy(deps, t.DependsOn)
-		t.DependsOn = deps
-	}
+	t.Criteria = slices.Clone(t.Criteria)
+	t.Steps = slices.Clone(t.Steps)
+	t.Touches = slices.Clone(t.Touches)
+	t.DoneWhen = slices.Clone(t.DoneWhen)
+	t.TakesHandoffs = slices.Clone(t.TakesHandoffs)
+	t.DependsOn = slices.Clone(t.DependsOn)
 	return t
 }
 
@@ -325,10 +321,7 @@ func (t *TasksV3Json) deepCopy() *TasksV3Json {
 		newTasks.Tasks[i] = task.clone()
 	}
 
-	if t.Dependencies != nil {
-		newTasks.Dependencies = make([]Dependency, len(t.Dependencies))
-		copy(newTasks.Dependencies, t.Dependencies)
-	}
+	newTasks.Dependencies = slices.Clone(t.Dependencies)
 
 	if t.TestCommands.SpecTests != nil {
 		st := *t.TestCommands.SpecTests
@@ -344,15 +337,4 @@ func (t *TasksV3Json) deepCopy() *TasksV3Json {
 	}
 
 	return &newTasks
-}
-
-// copyStrings returns an independent copy of a string slice, preserving the
-// distinction between nil (field absent) and empty (field present but empty).
-func copyStrings(src []string) []string {
-	if src == nil {
-		return nil
-	}
-	dst := make([]string, len(src))
-	copy(dst, src)
-	return dst
 }

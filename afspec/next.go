@@ -189,12 +189,7 @@ func (s *Spec) IsLegacy() bool {
 // format version and none of its tasks is pending or in progress. The choice
 // of the next package and specrun's label rules both read it.
 func (s *Spec) IsFinished() bool {
-	switch s.Status {
-	case string(PrdFrontmatterV3JsonStatusSealed), string(PrdFrontmatterV3JsonStatusSuperseded),
-		string(PrdFrontmatterV3JsonStatusArchived):
-		return true
-	}
-	return !s.IsLegacy() && len(s.OpenTasks()) == 0
+	return endsWork(s.Status) || (!s.IsLegacy() && len(s.OpenTasks()) == 0)
 }
 
 // OpenTasks are the tasks of the plan that are pending or in progress, the
@@ -232,16 +227,6 @@ type nextNode struct {
 	deps      []string
 }
 
-// terminal reports whether the package's status ends its work.
-func (n *nextNode) terminal() bool {
-	switch n.spec.Status {
-	case string(PrdFrontmatterV3JsonStatusSealed), string(PrdFrontmatterV3JsonStatusSuperseded),
-		string(PrdFrontmatterV3JsonStatusArchived):
-		return true
-	}
-	return false
-}
-
 // finished reports whether nothing is left to implement in the package. A
 // package that did not load, or whose tasks this version cannot read, is not
 // known to be finished.
@@ -251,7 +236,7 @@ func (n *nextNode) finished() bool {
 
 // open reports whether the package is one to implement.
 func (n *nextNode) open() bool {
-	return n.spec != nil && !n.terminal() && !n.spec.IsLegacy() && len(n.spec.OpenTasks()) > 0
+	return n.spec != nil && !endsWork(n.spec.Status) && !n.spec.IsLegacy() && len(n.spec.OpenTasks()) > 0
 }
 
 // nextGraph is the packages under the spec root and the dependencies between

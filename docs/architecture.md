@@ -35,9 +35,9 @@ skills/                     # The af-* skills, one source for six agents
 internal/
   agentrun/                 #   One model phase on the AgentKit driver
   cli/                      #   The shell: input, envelope, flags, progress
+  codeindex/                #   The run's code-search index, linked by cmd/spec alone
   evidence/                 #   speca's evidence runner: a package's tests through evidence_tests or go test
   gate/                     #   speca's gate: run linter and all_tests, record and reuse a pass
-  issuex/                   #   GitHub and GitLab: read an issue, post a comment
   project/                  #   Language detection, the test-command audit, steering
   authoring/                #   The authoring hints: vague words, line references, foreign test commands
   repomap/                  #   The token-budgeted repository map
@@ -122,9 +122,10 @@ cut-down AgentKit, is [ADR 01](adr/01-run-the-spec-command-on-the-agentkit-drive
 
 ```
 cmd/spec ──> internal/cli ──> internal/agentrun ──> agentkit-go (driver, workspace,
-   │              │                                  tools, catalog, codesearch,
-   │              └──> internal/issuex                provider/anthropic)
-   └──> specgen ──> afspec, internal/{agentrun, authoring, cli, issuex, project, repomap, specpkg}
+   │              │                                  tools, catalog,
+   │              └──> aflib/issuex                   provider/anthropic)
+   ├──> internal/codeindex ──> agentkit-go/codesearch
+   └──> specgen ──> afspec, internal/{agentrun, authoring, cli, project, repomap, specpkg}, aflib/issuex
 ```
 
 Nothing under `internal/` imports `specgen`, and `afspec` imports nothing
@@ -132,12 +133,15 @@ from this repository. AgentKit is consumed for the driver (`agentkit.New`),
 the workspace a run is rooted at (`workspace.Open`), the read-only file tools
 built over it (`tools.For`), outlines (`outline`), the model catalog
 (`catalog.Lookup`), the Anthropic client (`anthropic.Resolve`), the schema
-combinators (`schema`) and the indexed search (`codesearch`).
+combinators (`schema`) and the indexed search (`codesearch`). Only
+`internal/codeindex` imports `codesearch`, and only `cmd/spec` imports that:
+`speca` and `specr` start on every call an agent makes, and the index
+builder's package initialisation was most of what a start cost them.
 
 ### A run
 
 1. **`internal/cli`** parses the flags, classifies and reads the one input (a
-   file, text, stdin, or a GitHub/GitLab thread through `internal/issuex`),
+   file, text, stdin, or a GitHub/GitLab thread through `aflib/issuex`),
    resolves the model (a tier or a catalog id, and its effort) and the
    Anthropic client, builds the run's one code-search index, and builds an
    `agentrun.Runner`. Every refusal up to here happens before a token is spent,

@@ -1,4 +1,9 @@
-package agentrun
+// Package codeindex builds a run's code-search index. It is apart from
+// agentrun so that only the command that searches code links the index
+// builder: the commands that read and write spec packages start on every
+// call an agent makes, and the builder's package initialisation is most of
+// what such a start would cost.
+package codeindex
 
 import (
 	"github.com/agent-fox-dev/agentkit-go/codesearch"

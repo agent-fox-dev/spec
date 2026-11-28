@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agent-fox-dev/spec/internal/issuex"
+	"github.com/agent-fox-dev/aflib/issuex"
 )
 
 // The argument is classified without a model: "-" is stdin, a readable file is

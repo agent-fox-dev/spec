@@ -22,8 +22,8 @@ import (
 	"github.com/agent-fox-dev/agentkit-go/tools"
 	"github.com/agent-fox-dev/agentkit-go/workspace"
 
+	"github.com/agent-fox-dev/aflib/issuex"
 	"github.com/agent-fox-dev/spec/internal/agentrun"
-	"github.com/agent-fox-dev/spec/internal/issuex"
 )
 
 // UsageError is a wrong invocation: nothing was fetched and nothing was
@@ -75,6 +75,10 @@ type App struct {
 	DefaultBounds agentrun.Bounds
 	// SinglePhase folds --total-budget into the per-phase ceiling.
 	SinglePhase bool
+	// OpenIndex builds the run's one code-search index: the index, why there
+	// is none, and the function that closes it. A command that sets none
+	// runs without code_search.
+	OpenIndex func(*workspace.Workspace) (idx tools.Index, unavailable string, closeFn func())
 	// PreCheck runs after flag parsing and before anything is fetched.
 	PreCheck func(*Common) error
 	// CheckInput runs after the input is read and before the model is
@@ -306,7 +310,13 @@ func (a App) execute(ctx context.Context, c *Common, argument string, stdin io.R
 
 	// The run's one code-search index is built before the Runner, so every
 	// phase can offer code_search, and closed on every way out of the run.
-	index, unavailable, closeIndex := agentrun.OpenIndex(ws)
+	openIndex := a.OpenIndex
+	if openIndex == nil {
+		openIndex = func(*workspace.Workspace) (tools.Index, string, func()) {
+			return nil, "the command builds no index", func() {}
+		}
+	}
+	index, unavailable, closeIndex := openIndex(ws)
 	defer closeIndex()
 	if unavailable != "" {
 		run.Warn(WarnCodeSearchUnavailable, "low", "code_search is unavailable and the run falls back to search_files: %s", unavailable)

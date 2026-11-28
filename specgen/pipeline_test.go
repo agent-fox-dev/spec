@@ -661,8 +661,8 @@ func TestResolveSpecsDir_FlagThenEnvironmentThenDefault(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(SpecDirEnv, tc.env)
-			if got := resolveSpecsDir(Options{SpecsDir: tc.flag}, root); got != tc.want {
-				t.Errorf("resolveSpecsDir = %q, want %q", got, tc.want)
+			if got := afspec.ResolveSpecsDir(tc.flag, root); got != tc.want {
+				t.Errorf("ResolveSpecsDir = %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -937,7 +937,7 @@ func TestRunPreflight_ReportsTheChecklistWithoutRunningOrWriting(t *testing.T) {
 	p := faux.New()
 	o.Runner = preflightRunner(t, p, "")
 	a := o.author.(*scriptedAuthor)
-	specsDir := resolveSpecsDir(o, o.Workspace.Root())
+	specsDir := afspec.ResolveSpecsDir(o.SpecsDir, o.Workspace.Root())
 
 	res, err := RunPreflight(context.Background(), o)
 	if err != nil {
@@ -1019,7 +1019,7 @@ func TestRunPreflight_RefusesAsTheRunWould(t *testing.T) {
 
 	// Two plans for one input are ambiguous: a refusal, not a checklist entry.
 	o = preflightOptions(t)
-	specsDir := resolveSpecsDir(o, o.Workspace.Root())
+	specsDir := afspec.ResolveSpecsDir(o.SpecsDir, o.Workspace.Root())
 	for _, name := range []string{"one", "two"} {
 		plan := newSplitPlan(o.Input, []SplitScope{{Name: name, Scope: "s"}, {Name: name + "_b", Scope: "t"}})
 		if err := plan.save(specsDir); err != nil {
@@ -1051,7 +1051,7 @@ func TestRunPreflight_EstimatesThePhases(t *testing.T) {
 		{"resuming a plan with two scopes to write", func(t *testing.T, o *Options) {
 			plan := newSplitPlan(o.Input, []SplitScope{{Name: "first", Scope: "a"}, {Name: "second", Scope: "b"}, {Name: "third", Scope: "c"}})
 			plan.Scopes[0].Dir, plan.Scopes[0].SpecID = "01_first", "01"
-			if err := plan.save(resolveSpecsDir(*o, o.Workspace.Root())); err != nil {
+			if err := plan.save(afspec.ResolveSpecsDir(o.SpecsDir, o.Workspace.Root())); err != nil {
 				t.Fatal(err)
 			}
 		}, 6},
@@ -1063,7 +1063,7 @@ func TestRunPreflight_EstimatesThePhases(t *testing.T) {
 			o.AdversarialPlan, o.AdversarialRounds = true, 3
 			plan := newSplitPlan(o.Input, []SplitScope{{Name: "first", Scope: "a"}, {Name: "second", Scope: "b"}, {Name: "third", Scope: "c"}})
 			plan.Scopes[0].Dir, plan.Scopes[0].SpecID = "01_first", "01"
-			if err := plan.save(resolveSpecsDir(*o, o.Workspace.Root())); err != nil {
+			if err := plan.save(afspec.ResolveSpecsDir(o.SpecsDir, o.Workspace.Root())); err != nil {
 				t.Fatal(err)
 			}
 		}, 18},
@@ -1071,7 +1071,7 @@ func TestRunPreflight_EstimatesThePhases(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			o := preflightOptions(t)
 			tc.set(t, &o)
-			specsDir := resolveSpecsDir(o, o.Workspace.Root())
+			specsDir := afspec.ResolveSpecsDir(o.SpecsDir, o.Workspace.Root())
 			before := dirNames(t, specsDir)
 			res, err := RunPreflight(context.Background(), o)
 			if err != nil {

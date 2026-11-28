@@ -12,11 +12,11 @@ import (
 	"github.com/agent-fox-dev/spec/internal/specpkg"
 )
 
-// The three outcomes of rendering one package.
+// The three outcomes of rendering or migrating one package.
 const (
-	renderedWritten   = "written"
-	renderedUnchanged = "unchanged"
-	renderedFailed    = "failed"
+	sweepWritten   = "written"
+	sweepUnchanged = "unchanged"
+	sweepFailed    = "failed"
 )
 
 // renderOne is the form of speca <spec> --render: it writes the package's
@@ -59,12 +59,12 @@ func renderAll(c *call) (*Result, *cli.ErrorInfo) {
 func (c *call) renderEntry(d packageDir) envelope.RenderedInfo {
 	spec, err := afspec.LoadSpec(d.path)
 	if err != nil {
-		return envelope.RenderedInfo{SpecDir: specpkg.Display(d.path, c.root), Rendered: renderedFailed, Reason: err.Error(), Archived: d.archived}
+		return envelope.RenderedInfo{SpecDir: specpkg.Display(d.path, c.root), Rendered: sweepFailed, Reason: err.Error(), Archived: d.archived}
 	}
 	info := renderedInfo(c, d.path, spec, d.archived)
 	info.Rendered, err = c.writeRender(d.path, spec)
 	if err != nil {
-		info.Rendered, info.Reason = renderedFailed, err.Error()
+		info.Rendered, info.Reason = sweepFailed, err.Error()
 	}
 	return info
 }
@@ -83,13 +83,13 @@ func (c *call) writeRender(dir string, spec *afspec.Spec) (string, error) {
 	path := filepath.Join(dir, afspec.RenderedFileName)
 	want := spec.RenderedBytes()
 	if got, err := os.ReadFile(path); err == nil && bytes.Equal(got, want) {
-		return renderedUnchanged, nil
+		return sweepUnchanged, nil
 	}
 	if c.opts.dryRun {
-		return renderedWritten, nil
+		return sweepWritten, nil
 	}
 	if err := cli.WriteAtomic(path, want); err != nil {
 		return "", fmt.Errorf("%s could not be written: %w", path, err)
 	}
-	return renderedWritten, nil
+	return sweepWritten, nil
 }

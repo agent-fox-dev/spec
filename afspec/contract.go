@@ -3,7 +3,6 @@ package afspec
 import (
 	"crypto/sha256"
 	"fmt"
-	"maps"
 )
 
 // ContractFiles are the files a package's contract hash covers, in the order
@@ -66,12 +65,4 @@ func (s *Spec) ContractDrift() []string {
 // activated before the hash was recorded, do not (ADR 26).
 func (s *Spec) RequiresEvidence() bool {
 	return s != nil && s.Status == string(PrdFrontmatterV3JsonStatusActive) && s.ContractHash != nil
-}
-
-// cloneContractHash is a copy of h that shares nothing with it.
-func cloneContractHash(h map[string]string) map[string]string {
-	if h == nil {
-		return nil
-	}
-	return maps.Clone(h)
 }

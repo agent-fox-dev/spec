@@ -42,7 +42,7 @@ type fileEntry struct {
 // every fault found.
 func readEvidenceFile(path string) ([]fileEntry, *cli.ErrorInfo) {
 	usage := func(format string, args ...any) *cli.ErrorInfo {
-		return usageInfo(fmt.Errorf("--evidence %s: "+format, append([]any{path}, args...)...), nil)
+		return cli.UsageFailure(fmt.Errorf("--evidence %s: "+format, append([]any{path}, args...)...), nil)
 	}
 	info, err := os.Stat(path)
 	switch {
@@ -119,7 +119,7 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	}
 	name := specpkg.Display(dir, c.root)
 	if specpkg.Legacy(spec) {
-		return nil, usageInfo(fmt.Errorf("%s is format version %d, and speca records evidence for format version %d only",
+		return nil, cli.UsageFailure(fmt.Errorf("%s is format version %d, and speca records evidence for format version %d only",
 			name, spec.SchemaVersion, afspec.SchemaVersion), nil)
 	}
 	if refusal := unwritable(name, spec); refusal != nil {

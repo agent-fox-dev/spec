@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/agent-fox-dev/agentkit-go/core"
 	"github.com/agent-fox-dev/agentkit-go/schema"
@@ -29,23 +28,7 @@ var severities = []string{envelope.SeverityCritical, envelope.SeverityMajor, env
 var rubrics = []string{envelope.RubricPRD, envelope.RubricSteering}
 
 // reviewSink is the guarded destination the review tool writes into.
-type reviewSink struct {
-	mu       sync.Mutex
-	findings []Finding
-	done     bool
-}
-
-func (s *reviewSink) set(v []Finding) {
-	s.mu.Lock()
-	s.findings, s.done = v, true
-	s.mu.Unlock()
-}
-
-func (s *reviewSink) get() ([]Finding, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.findings, s.done
-}
+type reviewSink = sink[[]Finding]
 
 // rubricDescriptions say what each rubric is, for a schema's enum.
 var rubricDescriptions = map[string]string{

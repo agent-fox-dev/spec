@@ -6,8 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -248,11 +249,7 @@ func toolErrorTotal(p PhaseInfo) int {
 }
 
 func toolErrorSummary(p PhaseInfo) string {
-	keys := make([]string, 0, len(p.ToolErrors))
-	for k := range p.ToolErrors {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(p.ToolErrors))
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("%s ×%d", k, p.ToolErrors[k]))

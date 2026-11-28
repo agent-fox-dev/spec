@@ -68,10 +68,10 @@ const DefaultMaxParallel = 3
     DefaultMaxParallel is how many packages of a split the command generates at
     once when --max-parallel is not given.
 
-const DefaultSpecDirName = ".specs"
+const DefaultSpecDirName = afspec.DefaultSpecDirName
     DefaultSpecDirName is where spec packages live under the repository root.
 
-const SpecDirEnv = "AF_SPEC_DIR"
+const SpecDirEnv = afspec.SpecDirEnv
     SpecDirEnv overrides the spec root. The --specs-dir flag wins over it.
 
 const SplitPlanSuffix = ".split.json"

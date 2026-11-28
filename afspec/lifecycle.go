@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 )
@@ -24,6 +25,18 @@ func deepCopyJSON[T any](v *T) *T {
 		panic(fmt.Sprintf("deepCopyJSON: unmarshal failed: %v", err))
 	}
 	return &out
+}
+
+// endsWork reports whether a status ends the work on a package: a sealed,
+// superseded or archived package takes no write and has nothing left to
+// implement.
+func endsWork(status string) bool {
+	switch status {
+	case string(PrdFrontmatterV3JsonStatusSealed), string(PrdFrontmatterV3JsonStatusSuperseded),
+		string(PrdFrontmatterV3JsonStatusArchived):
+		return true
+	}
+	return false
 }
 
 // validTransitions maps each spec status to the set of statuses it can transition to.
@@ -86,7 +99,7 @@ func (s *Spec) Transition(target, dir string) (*Spec, error) {
 	// to the returned spec cannot alias back to the original.
 	newSpec := *s
 	newSpec.Supersedes = append([]string{}, s.Supersedes...)
-	newSpec.ContractHash = cloneContractHash(s.ContractHash)
+	newSpec.ContractHash = maps.Clone(s.ContractHash)
 	newSpec.Requirements = deepCopyJSON(s.Requirements)
 	newSpec.Tasks = deepCopyJSON(s.Tasks)
 	newSpec.Progress = deepCopyJSON(s.Progress)
