@@ -3,11 +3,45 @@
   "spec_id": "31",
   "spec_name": "af_impl_rework",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-11-28T12:23:36Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplFindingsSchema_AcceptsAFindingsFile",
+              "failed": {
+                "at": "2026-11-28T12:18:52Z",
+                "tree": "123581981ca29ab773d18bed808defad7302a3ab"
+              },
+              "passed": {
+                "at": "2026-11-28T12:23:36Z",
+                "tree": "3a3e4566560681766e75e86fa822cdc726a7e085"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplFindingsSchema_RefusesAFileThatIsNotFindings",
+              "failed": {
+                "at": "2026-11-28T12:18:52Z",
+                "tree": "123581981ca29ab773d18bed808defad7302a3ab"
+              },
+              "passed": {
+                "at": "2026-11-28T12:23:36Z",
+                "tree": "3a3e4566560681766e75e86fa822cdc726a7e085"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,
