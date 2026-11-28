@@ -16,8 +16,8 @@ import (
 
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
-	"github.com/agent-fox-dev/spec/internal/agentrun"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/codeindex"
 )
 
 func TestMain(m *testing.M) {
@@ -51,9 +51,9 @@ func cleanEnv(t testing.TB) {
 // withIndex makes the shell build idx as the run's one code-search index.
 func withIndex(t *testing.T, idx tools.Index) {
 	t.Helper()
-	old := agentrun.NewIndex
-	agentrun.NewIndex = func(*workspace.Workspace) (tools.Index, error) { return idx, nil }
-	t.Cleanup(func() { agentrun.NewIndex = old })
+	old := codeindex.NewIndex
+	codeindex.NewIndex = func(*workspace.Workspace) (tools.Index, error) { return idx, nil }
+	t.Cleanup(func() { codeindex.NewIndex = old })
 }
 
 // goRepo is an empty Go module to run spec in.
