@@ -2,35 +2,41 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agent-fox.dev/schemas/af-impl-result.v1.json",
   "title": "af-impl result",
-  "description": "Schema for the result file an af-impl --no-merge run writes at the path --result names: one JSON document, written once as the last thing the run does, refusals included, that says how the run ended, what it produced and what it left open. A caller reads this file and nothing else of the session.",
+  "description": "Schema for the result file an af-impl --no-merge or --rework run writes at the path --result names: one JSON document, written once as the last thing the run does, refusals included, that says how the run ended, what it produced and what it left open. A --no-merge run reports its tasks; a --rework run reports one reply per finding instead. A caller reads this file and nothing else of the session.",
   "type": "object",
   "properties": {
     "skill": { "type": "string", "const": "af-impl", "description": "The skill that wrote the file." },
-    "mode": { "type": "string", "const": "no_merge", "description": "The mode the skill ran in." },
+    "mode": { "type": "string", "enum": ["no_merge", "rework"], "description": "The mode the skill ran in: no_merge for --no-merge, which implements a package; rework for --rework, which answers findings on a package whose tasks are all done." },
     "outcome": {
       "type": "string",
-      "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package"],
-      "description": "How the run ended. complete: every task is done or dropped, the full gate and, where the package requires evidence, the evidence check passed on the branch tip, nothing is left open, and the branch is pushed. complete_with_open_items: the same, with at least one open item. parked: a task failed twice and was committed as a wip: commit, which is pushed. gate_failed: every task is done and the full gate or the evidence check on the tip is not landable; the branch is pushed. push_failed: the work is committed and the push was refused. refused_branch: the checked-out branch is the base branch. refused_dependency: a dependency is neither sealed nor has its last task done. refused_dirty: the working tree has uncommitted changes. refused_package: a required file is missing, or the package does not resolve, does not validate, is neither draft nor active, has drifted, names a linter or all_tests the project does not have, or refuses the first task move; or the survey found it cannot be implemented as written. A refusal changes nothing."
+      "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package", "reworked", "nothing_changed", "rework_failed", "refused_findings", "refused_open_tasks"],
+      "description": "How the run ended. complete: every task is done or dropped, the full gate and, where the package requires evidence, the evidence check passed on the branch tip, nothing is left open, and the branch is pushed. complete_with_open_items: the same, with at least one open item. parked: a task failed twice and was committed as a wip: commit, which is pushed. gate_failed: every task is done and the full gate or the evidence check on the tip is not landable; the branch is pushed. push_failed: the work is committed and the push was refused. refused_branch: the checked-out branch is the base branch. refused_dependency: a dependency is neither sealed nor has its last task done. refused_dirty: the working tree has uncommitted changes. refused_package: a required file is missing, or the package does not resolve, does not validate, is neither draft nor active, has drifted, names a linter or all_tests the project does not have, or refuses the first task move; or the survey found it cannot be implemented as written. A refusal changes nothing. push_failed and the four refusals are outcomes of a rework too; the outcomes of a rework alone: reworked: at least one finding is fixed and none failed, the full gate passed on the tip, and the branch is pushed. nothing_changed: no finding is fixed and none failed; nothing is pushed. rework_failed: a finding failed, or the full gate on the tip is not landable; nothing is pushed. refused_findings: the findings file is missing, is not an array of findings of the published shape, is empty or repeats an id. refused_open_tasks: a task of the package is pending or in_progress, and af-impl <package> --no-merge finishes it."
     },
     "reason": { "type": "string", "minLength": 1, "description": "Why the run refused, or git's message for a refused push. Required for every refused_ outcome and for push_failed." },
     "package": { "$ref": "#/$defs/package" },
     "branch": { "type": "string", "minLength": 1, "description": "The branch that was checked out, which the run committed to and pushed; the run creates and switches to none." },
     "head": { "type": "string", "minLength": 1, "description": "The commit the branch's HEAD is at when the run ends, in full hex." },
-    "pushed": { "type": "boolean", "description": "Whether the branch's head is on origin: true for complete, complete_with_open_items, parked and gate_failed, false for push_failed. A refusal pushes nothing of its own; the schema takes either value for it." },
+    "pushed": { "type": "boolean", "description": "Whether the branch's head is on origin: true for complete, complete_with_open_items, parked, gate_failed and reworked, false for push_failed. For nothing_changed and rework_failed it says what is true of the tip: false once the run made a local commit. A refusal pushes nothing of its own; the schema takes either value for it." },
     "tasks": {
       "type": "array",
       "items": { "$ref": "#/$defs/task" },
-      "description": "Every task of the package, in order, with the state it ended in. Required when the run got past its refusals."
+      "description": "Every task of the package, in order, with the state it ended in. Required when a --no-merge run got past its refusals."
     },
     "deviations": {
       "type": "array",
       "items": { "$ref": "#/$defs/deviation" },
-      "description": "Every deviation the tasks declared, each with the ADR that records it. Required when the run got past its refusals."
+      "description": "Every deviation the tasks declared, each with the ADR that records it. Required when a --no-merge run got past its refusals."
     },
     "open_items": {
       "type": "array",
       "items": { "$ref": "#/$defs/open_item" },
-      "description": "What a landing would have filed as issues, one entry per entry of the conformance pass's unmet list and per outbound handoff its receiver does not take yet, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items."
+      "description": "What a landing would have filed as issues, one entry per entry of the conformance pass's unmet list and per outbound handoff its receiver does not take yet, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items. A rework reports what its findings and its conformance leave open the same way."
+    },
+    "replies": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/reply" },
+      "minItems": 1,
+      "description": "One reply per finding of the findings file, in the file's order: what the rework did about it, and why. Required for every rework that did not refuse."
     },
     "summary": { "type": "string", "minLength": 1, "description": "The record a merge commit would have held, in Markdown. Required for complete, complete_with_open_items and gate_failed." },
     "run": { "$ref": "#/$defs/run" },
@@ -45,11 +51,15 @@
       "then": { "required": ["reason"] }
     },
     {
-      "if": { "properties": { "outcome": { "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed"] } }, "required": ["outcome"] },
+      "if": { "properties": { "mode": { "const": "no_merge" }, "outcome": { "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed"] } }, "required": ["mode", "outcome"] },
       "then": {
         "required": ["package", "tasks", "deviations", "open_items"],
         "properties": { "package": { "properties": { "status": { "enum": ["draft", "active"] } } } }
       }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "rework" }, "outcome": { "not": { "pattern": "^refused_" } } }, "required": ["mode", "outcome"] },
+      "then": { "required": ["replies"] }
     },
     {
       "if": { "properties": { "outcome": { "enum": ["complete", "complete_with_open_items", "gate_failed"] } }, "required": ["outcome"] },
@@ -87,7 +97,7 @@
   "$defs": {
     "package": {
       "type": "object",
-      "description": "The package the run implemented, or the one a refusal names. A package the run got past its refusals with is draft or active; one a refusal names may hold any lifecycle status.",
+      "description": "The package the run implemented or reworked, or the one a refusal names. A package a --no-merge run got past its refusals with is draft or active; one a refusal names may hold any lifecycle status.",
       "properties": {
         "spec_dir": { "type": "string", "minLength": 1, "description": "The package's directory, as speca reports it (.specs/62_retry_budget)." },
         "spec_id": { "type": "string", "minLength": 1, "description": "The package's number, zero-padded as in its directory name." },
@@ -112,6 +122,29 @@
       "additionalProperties": false,
       "if": { "properties": { "outcome": { "const": "done" } }, "required": ["outcome"] },
       "then": { "required": ["commit", "verdict"] }
+    },
+    "reply": {
+      "type": "object",
+      "description": "What a rework did about one finding. A fixed reply carries the commit of the fix, and the test that failed first where the finding is about behaviour; a not_reproduced reply carries the test that passed on the unchanged code and the commit that keeps it.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "The id of the finding, as the findings file gives it." },
+        "action": { "type": "string", "enum": ["fixed", "declined", "not_reproduced", "failed"], "description": "What was done: fixed, declined (the finding is answered with the reason, never one of source person or marked binding), not_reproduced (a test of the behaviour passed on the unchanged code) or failed (the run could not fix it)." },
+        "text": { "type": "string", "minLength": 1, "description": "What was done, or why not; for a failed finding, what was tried and why it did not work." },
+        "commit": { "type": "string", "minLength": 1, "description": "The commit of the fix, or of the test a not_reproduced finding leaves, in full hex; for a fixed conflict finding, the tip of the rebased branch. Required for fixed and not_reproduced." },
+        "test": { "type": "string", "minLength": 1, "description": "The test that failed before the fix, or that passed on the unchanged code for not_reproduced. Required for not_reproduced." }
+      },
+      "required": ["id", "action", "text"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "action": { "const": "fixed" } }, "required": ["action"] },
+          "then": { "required": ["commit"] }
+        },
+        {
+          "if": { "properties": { "action": { "const": "not_reproduced" } }, "required": ["action"] },
+          "then": { "required": ["commit", "test"] }
+        }
+      ]
     },
     "deviation": {
       "type": "object",

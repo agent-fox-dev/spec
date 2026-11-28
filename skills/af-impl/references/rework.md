@@ -72,3 +72,80 @@ as its outcome.
 3. Take the findings in the file's order, each answered before the next is
    begun, with every finding of source `conflict` before every other: the
    rest are answered on the tree the conflict leaves.
+
+## A finding about behaviour
+
+A finding is about behaviour when the code does something other than what
+the package asks, or than the finding's text shows it should. Write that
+behaviour as a test first, at the level where it lives, in the test file of
+the area it exercises and named for the behaviour, as
+[test-first.md](test-first.md) says, and run it on the unchanged code; keep
+the command and its output.
+
+- When the test fails, change the code until it passes: the finding is
+  `fixed`, and its reply names the test.
+- When the test passes on the unchanged code, change nothing else: keep the
+  test as one commit of its own (*The commit*), and the finding is
+  `not_reproduced`.
+
+A test that passes before the fix proves nothing about the fix, so a
+finding about behaviour is never `fixed` without a test that failed first.
+
+## A finding that is not about behaviour
+
+A finding about a document, a name, a structure, or a test that asserts too
+little has no behaviour to fail first: fix it directly, or decline it. A
+test that asserts too little is fixed by making it assert what it should,
+never by weakening it; it is run once on the unchanged code, and the reply
+says what it saw.
+
+## Declining
+
+A declined finding is answered with the reason it is not followed: what is
+right instead, and where the package or the code says so. A finding of
+source `person`, and one with `binding: true`, cannot be declined: a
+person's answer outranks the implementer's judgement. When the run cannot
+fix such a finding, it is `failed`, and its reply says what was tried and
+why it did not work. A finding of any source that the run set out to fix
+and could not is `failed` as well, with the same account.
+
+## The commit
+
+Each fix is one `fix: <subject>` commit on the work branch. Its body names
+the finding's id and the test that failed first (or says the finding is not
+about behaviour), and ends in the trailer `Spec: <NN_name>, rework`. The
+test a `not_reproduced` finding leaves is one `test: <subject>` commit, with
+the same body and trailer. Reference documentation that a fix makes wrong
+is corrected in the same commit as the fix, not after it. No spec,
+requirement, criterion or finding id goes into code, a test name, a test
+file name or a comment: the commit body is where they go.
+
+A declined or a failed finding leaves no commit: what a failed attempt
+changed is discarded (reset to the last commit, new files removed) before
+the next finding is begun.
+
+## The reply
+
+One reply per finding, in the file's order, each written when its finding
+is answered: the finding's `id`; the `action`, `fixed`, `declined`,
+`not_reproduced` or `failed`; a `text` that says what was done, or why not;
+and the `commit` and the `test` where there are any. A `fixed` reply always
+names its commit, and its test when the finding is about behaviour; a
+`not_reproduced` reply names both. With `--result`, the replies are the
+result's `replies`, in the shape
+`specification/schemas/af-impl-result.v1.json` publishes.
+
+## With --unattended
+
+Each finding's fix runs in a subagent, one at a time, in this working tree,
+as [unattended.md](unattended.md) has it for a task. This session gives it
+the finding, the path of the package's render, the files the finding names
+and the replies so far, and the paths of the skill's `SKILL.md` (§5 and
+*Never*), this file and [test-first.md](test-first.md). The subagent
+writes the test, runs it on the unchanged code and makes the fix; it does
+not commit. It returns the reply, the commit's subject and body, and the
+test it saw fail with the command and the failure. This session checks the
+return as it checks a task's, and commits the fix with the subject and body
+the subagent returned. A subagent that returns no reply, or a fix of a
+finding about behaviour whose test it did not see fail, is a failed
+attempt, handled as unattended.md says for a task.

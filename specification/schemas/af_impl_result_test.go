@@ -427,3 +427,111 @@ func TestImplResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 		})
 	}
 }
+
+// reworkResult is the result of a rework that fixed its one finding with a
+// test, gated and pushed the branch and left nothing open; every case starts
+// from a fresh copy.
+func reworkResult() map[string]any {
+	fixed := reply("f1", "fixed", "the scheduler now stops at the fifth retry")
+	fixed["commit"] = "fedcba9876543210fedcba9876543210fedcba98"
+	fixed["test"] = "TestBudget_CapsTheRetries"
+	return map[string]any{
+		"skill":      "af-impl",
+		"mode":       "rework",
+		"outcome":    "reworked",
+		"package":    pkg(implResult()),
+		"branch":     "work/62",
+		"head":       "0123456789abcdef0123456789abcdef01234567",
+		"pushed":     true,
+		"replies":    []any{fixed},
+		"open_items": []any{},
+	}
+}
+
+// withReply adds a reply after the first: the entry given, changed as given.
+func withReply(entry map[string]any, change func(map[string]any)) func(map[string]any) {
+	return func(doc map[string]any) {
+		if change != nil {
+			change(entry)
+		}
+		doc["replies"] = append(doc["replies"].([]any), entry)
+	}
+}
+
+// atReply changes the first reply as given.
+func atReply(change func(map[string]any)) func(map[string]any) {
+	return func(doc map[string]any) { change(doc["replies"].([]any)[0].(map[string]any)) }
+}
+
+// validateRework validates the case's document, the rework base with the
+// case's change, against the published schema.
+func validateRework(t *testing.T, schema *jsonschema.Schema, compileErr error, c implCase) error {
+	t.Helper()
+	doc := reworkResult()
+	if c.change != nil {
+		c.change(doc)
+	}
+	return validateDocument(t, schema, compileErr, doc)
+}
+
+func TestImplResultSchema_AcceptsEveryResultAReworkWrites(t *testing.T) {
+	schema, compileErr := jsonschema.NewCompiler().Compile("af-impl-result.v1.json")
+	for _, c := range []implCase{
+		{"a rework that fixed its finding with a test", nil},
+		{"a second fix with a commit and no test", withReply(reply("f2", "fixed", "the field is renamed"),
+			set("commit", "76543210fedcba9876543210fedcba9876543210"))},
+		{"a second finding declined", withReply(reply("f2", "declined", "the name is the one the API uses"), nil)},
+		{"a second finding not reproduced, with its commit and test", withReply(
+			reply("f2", "not_reproduced", "the sixth retry is already refused"),
+			set("commit", "76543210fedcba9876543210fedcba9876543210", "test", "TestBudget_RefusesTheSixthRetry"))},
+		{"a declined reply that names a test", withReply(reply("f2", "declined", "the test already asserts the cap"),
+			set("test", "TestBudget_CapsTheRetries"))},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if err := validateRework(t, schema, compileErr, c); err != nil {
+				t.Errorf("refused: %v", err)
+			}
+		})
+	}
+}
+
+func TestImplResultSchema_RefusesAReworkDocumentThatBreaksARule(t *testing.T) {
+	schema, compileErr := jsonschema.NewCompiler().Compile("af-impl-result.v1.json")
+	notReproduced := func() map[string]any {
+		entry := reply("f2", "not_reproduced", "the sixth retry is already refused")
+		entry["commit"] = "76543210fedcba9876543210fedcba9876543210"
+		entry["test"] = "TestBudget_RefusesTheSixthRetry"
+		return entry
+	}
+	for _, c := range []struct {
+		implCase
+		member string
+	}{
+		{implCase{"without replies", without("replies")}, "replies"},
+		{implCase{"no replies", set("replies", []any{})}, "replies"},
+		{implCase{"replies given as an object", set("replies", map[string]any{"f1": "fixed"})}, "replies"},
+		{implCase{"a reply without id", atReply(without("id"))}, "id"},
+		{implCase{"a reply without action", atReply(without("action"))}, "action"},
+		{implCase{"a reply without text", atReply(without("text"))}, "text"},
+		{implCase{"a reply with an empty id", atReply(set("id", ""))}, "id"},
+		{implCase{"a reply with an empty text", atReply(set("text", ""))}, "text"},
+		{implCase{"a reply of action changed", atReply(set("action", "changed"))}, "action"},
+		{implCase{"a reply of action done", atReply(set("action", "done"))}, "action"},
+		{implCase{"a fixed reply without commit", atReply(without("commit"))}, "commit"},
+		{implCase{"a reply with an empty commit", atReply(set("commit", ""))}, "commit"},
+		{implCase{"a reply not reproduced without test", withReply(notReproduced(), without("test"))}, "test"},
+		{implCase{"a reply not reproduced without commit", withReply(notReproduced(), without("commit"))}, "commit"},
+		{implCase{"a reply with an empty test", atReply(set("test", ""))}, "test"},
+		{implCase{"a reply naming its finding", atReply(set("finding", "f1"))}, "finding"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := validateRework(t, schema, compileErr, c.implCase)
+			if err == nil {
+				t.Fatal("accepted")
+			}
+			if !namesWithin(err, c.member) {
+				t.Errorf("the error does not name %s: %v", c.member, err)
+			}
+		})
+	}
+}
