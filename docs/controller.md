@@ -230,7 +230,7 @@ answer copied.
 | `summary` | non-empty Markdown string: what the merge commit's message would have held | `complete`, `complete_with_open_items`, `gate_failed`; allowed on `parked` and `push_failed` |
 | `run` | `{gate: {full, task, baseline_full_seconds, last_full_seconds}, open_items: {opened, closed, passed_on, reclassified}}`, the `AF-Run:` trailer's object; `full` and `task` each `{runs, seconds, reused}`, the four `open_items` members objects of counts keyed by kind (`defect:<severity>` for a defect) | as `summary` |
 | `parked` | `{task ≥ 1, output}` | `parked` |
-| `gate` | speca's `result.gate` object: `verdict` (`pass`, `fail`, `not_run`) and `commands`, each with `name`, `exit_code` and `seconds`, and whatever else speca puts there | required for `gate_failed`; on `complete` and `complete_with_open_items` its `verdict` is `pass` |
+| `gate` | speca's `result.gate` object: `verdict` (`pass`, `fail`, `not_run`) and `commands`, each with `name` and `seconds`, an `exit_code` unless `timed_out` is `true` (a command ended at the timeout has none), and whatever else speca puts there | required for `gate_failed`; on `complete` and `complete_with_open_items` its `verdict` is `pass` |
 
 An open item:
 
