@@ -30,7 +30,7 @@
     "open_items": {
       "type": "array",
       "items": { "$ref": "#/$defs/open_item" },
-      "description": "What a landing would have filed as issues, one entry per entry of the conformance pass's unmet list and per outbound handoff its receiver does not take yet, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items. A rework reports what its findings and its conformance leave open the same way."
+      "description": "What a landing would have filed as issues, one entry per entry of the conformance pass's unmet list and per outbound handoff its receiver does not take yet, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items. A rework reports what it leaves open the same way: a declined finding that is a real gap in the work, and a finding whose fix was attempted and taken out."
     },
     "replies": {
       "type": "array",

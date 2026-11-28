@@ -163,7 +163,7 @@ answer every finding, in the file's order.
 |---|---|---|
 | `--no-merge` | a package | Implements the package on the branch that is checked out and ends when that branch is pushed. It merges nothing, does not touch the base branch and calls no forge command (`issue`, `gh`, `glab`). Combines with `--unattended`, which runs each implement task in a subagent and changes nothing else. |
 | `--rework <findings file>` | a package whose tasks are all done | Changes the finished work on the checked-out branch in answer to the findings in the file ([Rework](#rework) below), moves no task state, and ends when that branch is pushed. It implies everything `--no-merge` says about the work branch, the base, the forge and the end. Combines with `--unattended`, which answers each finding in a subagent, one at a time. |
-| `--base <branch>` | `--no-merge` or `--rework` | Names the base branch, a branch of `origin`; without it, the base is origin's default branch. The run fetches it and never checks it out: it tells the work branch from it and measures the conformance pass's diff from it (`origin/<base>...HEAD`). |
+| `--base <branch>` | `--no-merge` or `--rework` | Names the base branch, a branch of `origin`; without it, the base is origin's default branch. The run fetches it and never checks it out: it tells the work branch from it and reads the work's diff from it (`origin/<base>...HEAD`), which `--no-merge`'s conformance pass measures; a rework rebases onto it for a finding of source `conflict`. |
 | `--result <file>` | `--no-merge` or `--rework` | Writes the result file (below) at `<file>`. Given without either, the skill says `--result needs --unattended, --no-merge or --rework` and does nothing. |
 
 `af-impl` run without these arguments behaves as it always has, `specrun`'s
@@ -386,8 +386,8 @@ pushed commits, and it rewrites none of the base branch.
 | `outcome` | Meaning | Pushed |
 |---|---|---|
 | `reworked` | At least one finding is `fixed`, none `failed`, the full gate (and the evidence check) on the tip is landable, and the branch is pushed. | yes |
-| `nothing_changed` | Every finding is `declined` or `not_reproduced`; a kept test's `test:` commit stays local. | no |
-| `rework_failed` | A finding is `failed`, or the gate is not landable after the second try; the commits stay local, and `gate` holds speca's answer. | no |
+| `nothing_changed` | Every finding is `declined` or `not_reproduced`; a kept test's `test:` commit stays local. | not by the run |
+| `rework_failed` | A finding is `failed`, or the gate is not landable after the second try; the commits stay local, and `gate` holds speca's answer. | not by the run |
 | `push_failed` | The push was refused; `reason` holds git's message, and the commits stay local. | no |
 | `refused_findings` | The findings file is missing, does not parse, is not an array of findings of the published shape, is empty or repeats an `id`. | nothing changed |
 | `refused_open_tasks` | A task of the package is `pending` or `in_progress`; `reason` names it and says to run `af-impl <package> --no-merge`. | nothing changed |
