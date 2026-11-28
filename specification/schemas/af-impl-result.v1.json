@@ -6,11 +6,11 @@
   "type": "object",
   "properties": {
     "skill": { "type": "string", "const": "af-impl", "description": "The skill that wrote the file." },
-    "mode": { "type": "string", "enum": ["no_merge", "rework"], "description": "The mode the skill ran in: no_merge for --no-merge, which implements a package; rework for --rework, which answers findings on a package whose tasks are all done." },
+    "mode": { "type": "string", "enum": ["no_merge", "rework"], "description": "The mode the skill ran in: no_merge for --no-merge, which implements a package; rework for --rework, which answers findings on a package whose tasks are all done. Each outcome belongs to its mode: a rework ends with push_failed, the four refusals or an outcome of a rework alone, and a --no-merge run with none of the latter. A rework carries no tasks, deviations, summary, run or parked, and a --no-merge run no replies." },
     "outcome": {
       "type": "string",
       "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package", "reworked", "nothing_changed", "rework_failed", "refused_findings", "refused_open_tasks"],
-      "description": "How the run ended. complete: every task is done or dropped, the full gate and, where the package requires evidence, the evidence check passed on the branch tip, nothing is left open, and the branch is pushed. complete_with_open_items: the same, with at least one open item. parked: a task failed twice and was committed as a wip: commit, which is pushed. gate_failed: every task is done and the full gate or the evidence check on the tip is not landable; the branch is pushed. push_failed: the work is committed and the push was refused. refused_branch: the checked-out branch is the base branch. refused_dependency: a dependency is neither sealed nor has its last task done. refused_dirty: the working tree has uncommitted changes. refused_package: a required file is missing, or the package does not resolve, does not validate, is neither draft nor active, has drifted, names a linter or all_tests the project does not have, or refuses the first task move; or the survey found it cannot be implemented as written. A refusal changes nothing. push_failed and the four refusals are outcomes of a rework too; the outcomes of a rework alone: reworked: at least one finding is fixed and none failed, the full gate passed on the tip, and the branch is pushed. nothing_changed: no finding is fixed and none failed; nothing is pushed. rework_failed: a finding failed, or the full gate on the tip is not landable; nothing is pushed. refused_findings: the findings file is missing, is not an array of findings of the published shape, is empty or repeats an id. refused_open_tasks: a task of the package is pending or in_progress, and af-impl <package> --no-merge finishes it."
+      "description": "How the run ended. complete: every task is done or dropped, the full gate and, where the package requires evidence, the evidence check passed on the branch tip, nothing is left open, and the branch is pushed. complete_with_open_items: the same, with at least one open item. parked: a task failed twice and was committed as a wip: commit, which is pushed. gate_failed: every task is done and the full gate or the evidence check on the tip is not landable; the branch is pushed. push_failed: the work is committed and the push was refused. refused_branch: the checked-out branch is the base branch. refused_dependency: a dependency is neither sealed nor has its last task done. refused_dirty: the working tree has uncommitted changes. refused_package: a required file is missing, or the package does not resolve, does not validate, is neither draft nor active, has drifted, names a linter or all_tests the project does not have, or refuses the first task move; or the survey found it cannot be implemented as written. A refusal changes nothing. push_failed and the four refusals are outcomes of a rework too; the outcomes of a rework alone: reworked: at least one finding is fixed and none failed, the full gate passed on the tip, and the branch is pushed. nothing_changed: no finding is fixed and none failed; nothing is pushed. rework_failed: a finding failed, or the full gate on the tip is not landable, which gate then holds; nothing is pushed. refused_findings: the findings file is missing, is not an array of findings of the published shape, is empty or repeats an id. refused_open_tasks: a task of the package is pending or in_progress, and af-impl <package> --no-merge finishes it."
     },
     "reason": { "type": "string", "minLength": 1, "description": "Why the run refused, or git's message for a refused push. Required for every refused_ outcome and for push_failed." },
     "package": { "$ref": "#/$defs/package" },
@@ -20,12 +20,12 @@
     "tasks": {
       "type": "array",
       "items": { "$ref": "#/$defs/task" },
-      "description": "Every task of the package, in order, with the state it ended in. Required when a --no-merge run got past its refusals."
+      "description": "Every task of the package, in order, with the state it ended in. Required when a --no-merge run got past its refusals; a rework moves no task and carries none."
     },
     "deviations": {
       "type": "array",
       "items": { "$ref": "#/$defs/deviation" },
-      "description": "Every deviation the tasks declared, each with the ADR that records it. Required when a --no-merge run got past its refusals."
+      "description": "Every deviation the tasks declared, each with the ADR that records it. Required when a --no-merge run got past its refusals; a rework carries none."
     },
     "open_items": {
       "type": "array",
@@ -36,9 +36,9 @@
       "type": "array",
       "items": { "$ref": "#/$defs/reply" },
       "minItems": 1,
-      "description": "One reply per finding of the findings file, in the file's order: what the rework did about it, and why. Required for every rework that did not refuse."
+      "description": "One reply per finding of the findings file, in the file's order: what the rework did about it, and why. Required for every rework that did not refuse; a --no-merge run carries none. reworked holds a fixed reply and no failed one, nothing_changed neither, and rework_failed a failed one unless its gate is not pass."
     },
-    "summary": { "type": "string", "minLength": 1, "description": "The record a merge commit would have held, in Markdown. Required for complete, complete_with_open_items and gate_failed." },
+    "summary": { "type": "string", "minLength": 1, "description": "The record a merge commit would have held, in Markdown. Required for complete, complete_with_open_items and gate_failed; a rework carries none." },
     "run": { "$ref": "#/$defs/run" },
     "parked": { "$ref": "#/$defs/parked" },
     "gate": { "$ref": "#/$defs/gate" }
@@ -58,8 +58,52 @@
       }
     },
     {
-      "if": { "properties": { "mode": { "const": "rework" }, "outcome": { "not": { "pattern": "^refused_" } } }, "required": ["mode", "outcome"] },
-      "then": { "required": ["replies"] }
+      "if": { "properties": { "mode": { "const": "no_merge" } }, "required": ["mode"] },
+      "then": {
+        "properties": {
+          "outcome": { "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package"] },
+          "replies": false
+        }
+      }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "rework" } }, "required": ["mode"] },
+      "then": {
+        "properties": {
+          "outcome": { "enum": ["reworked", "nothing_changed", "rework_failed", "push_failed", "refused_findings", "refused_open_tasks", "refused_branch", "refused_dependency", "refused_dirty", "refused_package"] },
+          "tasks": false,
+          "deviations": false,
+          "summary": false,
+          "run": false,
+          "parked": false
+        }
+      }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "rework" }, "outcome": { "enum": ["reworked", "nothing_changed", "rework_failed", "push_failed"] } }, "required": ["mode", "outcome"] },
+      "then": { "required": ["package", "replies", "open_items"] }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "reworked" } }, "required": ["outcome"] },
+      "then": {
+        "properties": {
+          "replies": { "contains": { "$ref": "#/$defs/fixed_reply" }, "not": { "contains": { "$ref": "#/$defs/failed_reply" } } },
+          "pushed": { "const": true }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "nothing_changed" } }, "required": ["outcome"] },
+      "then": { "properties": { "replies": { "not": { "contains": { "anyOf": [{ "$ref": "#/$defs/fixed_reply" }, { "$ref": "#/$defs/failed_reply" }] } } } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "rework_failed" } }, "required": ["outcome"] },
+      "then": {
+        "anyOf": [
+          { "properties": { "replies": { "contains": { "$ref": "#/$defs/failed_reply" } } }, "required": ["replies"] },
+          { "properties": { "gate": { "properties": { "verdict": { "enum": ["fail", "not_run"] } } } }, "required": ["gate"] }
+        ]
+      }
     },
     {
       "if": { "properties": { "outcome": { "enum": ["complete", "complete_with_open_items", "gate_failed"] } }, "required": ["outcome"] },
@@ -146,6 +190,16 @@
         }
       ]
     },
+    "fixed_reply": {
+      "description": "A reply whose action is fixed.",
+      "properties": { "action": { "const": "fixed" } },
+      "required": ["action"]
+    },
+    "failed_reply": {
+      "description": "A reply whose action is failed.",
+      "properties": { "action": { "const": "failed" } },
+      "required": ["action"]
+    },
     "deviation": {
       "type": "object",
       "description": "A deviation a task declared, and the ADR that records it.",
@@ -198,7 +252,7 @@
     },
     "run": {
       "type": "object",
-      "description": "The object of the AF-Run trailer a merge commit would have carried: the gate report and the open items by kind. Required for complete, complete_with_open_items and gate_failed.",
+      "description": "The object of the AF-Run trailer a merge commit would have carried: the gate report and the open items by kind. Required for complete, complete_with_open_items and gate_failed; a rework carries none.",
       "properties": {
         "gate": { "$ref": "#/$defs/gate_report" },
         "open_items": { "$ref": "#/$defs/open_item_counts" }
@@ -248,7 +302,7 @@
     },
     "gate": {
       "type": "object",
-      "description": "speca's answer to the last full gate on the branch tip, its result.gate object copied. Required for gate_failed; on complete and complete_with_open_items its verdict is pass. The object and its commands may carry members of speca's answer this schema does not name, so that a new one does not make a result invalid.",
+      "description": "speca's answer to the last full gate on the branch tip, its result.gate object copied. Required for gate_failed, and for a rework_failed that holds no failed reply, whose gate's verdict is then fail or not_run; on complete and complete_with_open_items its verdict is pass. The object and its commands may carry members of speca's answer this schema does not name, so that a new one does not make a result invalid.",
       "properties": {
         "level": { "type": "string", "description": "The gate's level, full for the gate on the tip." },
         "verdict": { "type": "string", "enum": ["pass", "fail", "not_run"], "description": "The gate's verdict." },
@@ -285,7 +339,7 @@
     },
     "parked": {
       "type": "object",
-      "description": "Where a parked run stopped: the task that failed twice and the output of the check that failed. Required for parked.",
+      "description": "Where a parked run stopped: the task that failed twice and the output of the check that failed. Required for parked; a rework carries none.",
       "properties": {
         "task": { "type": "integer", "minimum": 1, "description": "The number of the parked task." },
         "output": { "type": "string", "minLength": 1, "description": "The output of the check that failed, as the check gave it." }

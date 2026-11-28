@@ -426,8 +426,9 @@ leaves, and the fallbacks when `issue` is not installed.
   *Run to the end* does not list.
 - Commit to the base branch anything but the one merge of §7 (with
   `--no-merge`, anything: the run ends at the push of the work branch),
-  merge on a verdict that is not landable, or squash. Force-push, or rewrite
-  a landed commit.
+  merge on a verdict that is not landable, or squash. Force-push (the
+  replacing push of a rework after a rebase is the one exception), or
+  rewrite a landed commit.
 - Stash, reset or otherwise change the user's uncommitted work.
 - Widen the change to things no task asked for.
 - Put a spec, requirement, criterion or path id in code, a test name, a test

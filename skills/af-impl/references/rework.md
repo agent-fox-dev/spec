@@ -149,3 +149,105 @@ return as it checks a task's, and commits the fix with the subject and body
 the subagent returned. A subagent that returns no reply, or a fix of a
 finding about behaviour whose test it did not see fail, is a failed
 attempt, handled as unattended.md says for a task.
+
+## A conflict at landing
+
+A finding of source `conflict` says the work branch no longer applies to
+the base. Before any other finding, the run fetches the base
+(`git fetch origin <base>`) and the work branch (`git fetch origin
+<branch>`), and notes the commit `origin/<branch>` is at: the push replaces
+the branch only while it is still there (*The push*). It then rebases the
+work branch onto the base (`git rebase origin/<base>`), resolving each
+conflict with the finding's report in view, so that every commit of the
+branch applies to the base as it is now. It never merges the base branch
+into the work branch: the hub this mode is written for refuses a change
+that holds a merge commit.
+
+The finding is `fixed` when the rebase completed and the gate (*The gate*)
+passed; its reply's `commit` is the tip the rebase left, and it names no
+test, since a conflict is not about behaviour; when the gate is still not
+landable after its second try, the finding is `failed`. A rebase the run
+cannot complete is aborted (`git rebase --abort`), which leaves the branch
+as it was checked out, and the finding is `failed`, its reply saying which
+commit and which files would not apply and what was tried.
+
+## The gate
+
+After the last finding, on the tip of the work branch, the run takes
+`speca <package> --gate full` and, in a package that requires evidence
+(`evidence_required`), `speca <package> --verify-evidence` after it: a fix
+must not break a test a task was closed on. Each verdict is read with the
+§5 table against the baseline (*Before the first finding*); for the
+evidence check, a `fail` is not landable.
+
+When a verdict is not landable, the run fixes what the gate names once
+more, in a `fix: <subject>` commit of the form *The commit* gives, its body
+naming the check that failed in place of a finding's id, and takes both
+again. A second verdict that is not landable ends the run as
+`rework_failed`.
+
+## The push
+
+On a landable verdict, with at least one finding `fixed` and none
+`failed`, the run pushes the work branch: `git push -u origin <branch>`,
+and after a rebase
+
+```sh
+git push --force-with-lease=<branch>:<commit fetched> origin <branch>
+```
+
+`<commit fetched>` being the commit `origin/<branch>` was at when the run
+fetched it (*A conflict at landing*), so that the push replaces the branch
+on `origin` only while it is still where the run fetched it, and loses
+nothing someone else pushed since. This is the one case in which af-impl
+rewrites commits that were pushed: those of the work branch, which the
+rebase replaced, and none of the base branch, which it never pushes. A
+refused push is `push_failed`, its `reason` git's message; it is not tried
+again, with or without the lease, and the commits stay local.
+
+No other outcome pushes anything.
+
+## The outcomes
+
+- `reworked`: at least one finding is `fixed`, none is `failed`, the
+  verdicts of *The gate* are landable, and the branch is pushed.
+- `nothing_changed`: every finding is `declined` or `not_reproduced`.
+  Nothing is pushed: the `test:` commit a `not_reproduced` finding leaves
+  stays local, since a push would record a new version of a change in
+  which nothing was fixed.
+- `rework_failed`: a finding is `failed`, or a verdict of *The gate* is not
+  landable after the second try. The commits stay local, nothing is
+  pushed, and `gate` holds `speca`'s answer to the last full gate.
+- `push_failed`: the push was refused (*The push*).
+- `refused_findings`, `refused_open_tasks`, `refused_branch`,
+  `refused_dirty`, `refused_package`, `refused_dependency`: as *The
+  refusals* says.
+
+## The result
+
+With `--result <file>`, the run writes the document as *The result file*
+of [no-merge.md](no-merge.md) says: once, as the last thing it does, after
+a refusal too. It validates against
+`specification/schemas/af-impl-result.v1.json`, which holds each outcome
+to its mode, and to its replies, its gate and `pushed`. Its members:
+
+- `skill`: `af-impl`. `mode`: `rework`. `outcome`: one of *The outcomes*.
+- `reason`, `package`, `branch`, `head` and `gate`, as no-merge.md gives
+  them; `reason` is required for every refusal and for `push_failed`, and
+  `gate` for a `rework_failed` that holds no `failed` reply.
+- `pushed`: whether `head` is on `origin`: `true` for `reworked`, `false`
+  for `push_failed`; for `nothing_changed` and `rework_failed`, what is
+  true of the tip, `false` once the run made a local commit.
+- `replies`: the replies (*The reply*), one per finding, in the file's
+  order.
+- `open_items`: what the rework itself leaves open, each entry in the
+  shape of *The open items* of no-merge.md: a declined finding that is a
+  real gap in the work, and a finding whose fix was attempted and taken
+  out. Its `ids` hold the finding's `criterion` where it names one, and
+  its `id` otherwise. `[]` when the rework leaves nothing open.
+
+`package`, `replies` and `open_items` are present on every outcome past the
+refusals, and left out on a refusal, save `package`, which names the
+package where `speca` could read it. A rework writes no `tasks`,
+`deviations`, `summary`, `run` or `parked`: no task moved, and the record of
+a fix is its commit and its reply.
