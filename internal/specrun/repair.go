@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -213,23 +212,15 @@ func (r *run) repair(issue int) *Stopped {
 		RunID: r.runID}
 	r.saveState()
 
-	reason, outcome := "", outcomeFixed
+	outcome := outcomeFixed
 	var failedIssue *StopIssue
-	o, err := r.session(step).run(r.ctx, fmt.Sprintf("/af-impl --repair %d", issue))
-	switch {
-	case err != nil:
-		reason = reasonNoSession
-	case o.interrupted:
-		reason = reasonInterrupted
-	case o.stalled:
-		reason = reasonStalled
-	default:
+	o, reason := r.runSession(step, fmt.Sprintf("/af-impl --repair %d", issue))
+	if reason == "" {
 		outcome, failedIssue, reason = r.repairLeft(issue)
 		if reason != reasonRepairFailed {
 			reason = o.explain(reason)
 		}
 	}
-	_ = os.WriteFile(filepath.Join(r.runDir, step+".log"), []byte(o.final), 0o644)
 	ended := r.host.now().UTC().Truncate(time.Second)
 	line := ledgerLine{Kind: kindRepair, Subject: subject, StartedAt: started.Format(time.RFC3339), EndedAt: ended.Format(time.RFC3339),
 		WallMinutes: ended.Sub(started).Minutes(), Outcome: outcome, ClaudeSessionID: o.sessionID}

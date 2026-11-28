@@ -67,18 +67,14 @@ type adoptEntry struct {
 }
 
 // adoptable selects the open issues a reconcile may hand over for adoption:
-// those that carry no af: label and whose title starts with the directory
-// name of a package under the spec root or its archive and a colon, as
-// af-impl titled an open item before the label scheme.
-func (r *run) adoptable() ([]adoptEntry, error) {
+// those of open that carry no af: label and whose title starts with the
+// directory name of a package under the spec root or its archive and a colon,
+// as af-impl titled an open item before the label scheme.
+func (r *run) adoptable(open []issuex.Issue) []adoptEntry {
 	var dirs []string
 	for _, sub := range []string{"", "archive"} {
 		names, _ := afspec.ListSpecDirs(filepath.Join(r.specsDir, sub))
 		dirs = append(dirs, names...)
-	}
-	open, err := r.listOpen(nil)
-	if err != nil {
-		return nil, err
 	}
 	out := []adoptEntry{}
 	for _, is := range open {
@@ -92,7 +88,7 @@ func (r *run) adoptable() ([]adoptEntry, error) {
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 func hasAfLabel(labels []string) bool {
@@ -124,18 +120,15 @@ func (r *run) reconcile() *Stopped {
 		}
 		return &Stopped{Step: step, Kind: kindReconcile, Subject: kindReconcile, Reason: reason}
 	}
-	adopt, err := r.adoptable()
+	openNow, err := r.listOpen(nil)
 	if err != nil {
 		return stop(fmt.Sprintf("reconcile: listing the issues to adopt: %v", err))
 	}
+	adopt := r.adoptable(openNow)
 	adoptPath, reportPath := filepath.Join(r.runDir, step+"-adopt.json"), filepath.Join(r.runDir, step+"-report.md")
 	b, _ := json.MarshalIndent(adopt, "", "  ")
 	if err := os.WriteFile(adoptPath, append(b, '\n'), 0o644); err != nil {
 		return stop(fmt.Sprintf("reconcile: the adopt file could not be written: %v", err))
-	}
-	openNow, err := r.listOpen(nil)
-	if err != nil {
-		return stop(fmt.Sprintf("reconcile: listing the open issues: %v", err))
 	}
 	openBefore := map[int]bool{}
 	for _, is := range openNow {
@@ -146,19 +139,10 @@ func (r *run) reconcile() *Stopped {
 		Head: before, PID: os.Getpid(), RunID: r.runID}
 	r.saveState()
 
-	reason := ""
-	o, err := r.session(step).run(r.ctx, "/af-impl --reconcile "+adoptPath+" --report "+reportPath)
-	switch {
-	case err != nil:
-		reason = reasonNoSession
-	case o.interrupted:
-		reason = reasonInterrupted
-	case o.stalled:
-		reason = reasonStalled
-	default:
+	o, reason := r.runSession(step, "/af-impl --reconcile "+adoptPath+" --report "+reportPath)
+	if reason == "" {
 		reason = o.explain(r.unmoved(before))
 	}
-	_ = os.WriteFile(filepath.Join(r.runDir, step+".log"), []byte(o.final), 0o644)
 	line := ledgerLine{Kind: kindReconcile, Subject: kindReconcile, StartedAt: started.Format(time.RFC3339), Outcome: outcomeReconciled,
 		ClaudeSessionID: o.sessionID}
 	if reason == "" {
@@ -366,22 +350,18 @@ func (r *run) reconcileRules(adopt []adoptEntry, openBefore map[int]bool, base s
 		return n, err
 	}
 	n.settled = len(devs)
+	// One listing serves every package and the awaits rule: nothing changes
+	// on the forge between the deviations applied above and the labels
+	// applied below.
+	open, err = r.listOpen(nil)
+	if err != nil {
+		return n, fmt.Errorf("%s: listing the open issues: %w", ruleIncompleteLabels, err)
+	}
 	var labels []labelChange
 	for dir, id := range ids {
-		issues, err := r.packageIssues(id, dir)
-		if err != nil {
-			return n, fmt.Errorf("%s: listing the issues of %s: %w", ruleIncompleteLabels, dir, err)
-		}
-		labels = append(labels, incompleteLabels(issues, id, base)...)
+		labels = append(labels, incompleteLabels(issuesOf(open, id, dir), id, base)...)
 	}
-	awaiting, err := r.listOpen([]string{"af:awaits"})
-	if err != nil {
-		return n, fmt.Errorf("%s: listing the awaits issues: %w", ruleAwaitsFinished, err)
-	}
-	awaiting = slices.DeleteFunc(awaiting, func(is issuex.Issue) bool {
-		return slices.ContainsFunc(labels, func(c labelChange) bool { return c.Issue == is.Number })
-	})
-	if err := r.apply(append(labels, awaitsFinished(awaiting, r.knownPackages(), base)...)); err != nil {
+	if err := r.apply(append(labels, awaitsFinished(awaitingAmong(open, labels), r.knownPackages(), base)...)); err != nil {
 		return n, err
 	}
 	after, err := r.listOpen(nil)
@@ -409,15 +389,11 @@ func (r *run) reconcileRules(adopt []adoptEntry, openBefore map[int]bool, base s
 // issues it would hand over, and the deviation changes it would make.
 func (r *run) wouldReconcile() *envelope.ErrorInfo {
 	r.result.NextStep = &NextStep{Kind: kindReconcile}
-	adopt, err := r.adoptable()
+	open, err := r.listOpen(nil)
 	if err != nil {
 		return failure("forge", "forge", "reconcile: listing the issues to adopt: %v", err)
 	}
-	r.result.WouldAdopt = adopt
-	open, err := r.listOpen(nil)
-	if err != nil {
-		return failure("forge", "forge", "reconcile: listing the open issues: %v", err)
-	}
+	r.result.WouldAdopt = r.adoptable(open)
 	base, _ := gitOutput(r.root, "rev-parse", "HEAD")
 	devs, _ := deviationRules(open, base)
 	r.result.WouldChange = append(r.result.WouldChange, devs...)

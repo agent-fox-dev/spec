@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -157,4 +159,21 @@ func (s *session) end(cmd *exec.Cmd, out io.Closer, lines <-chan string) {
 	_ = out.Close()
 	for range lines {
 	}
+}
+
+// runSession runs the one session of a step and saves its final message as
+// <step>.log. The reason is why the step ends without its own checks (no
+// session, an interrupt, a stall), or "" when the session ran to its end.
+func (r *run) runSession(step, prompt string) (o outcome, reason string) {
+	o, err := r.session(step).run(r.ctx, prompt)
+	switch {
+	case err != nil:
+		reason = reasonNoSession
+	case o.interrupted:
+		reason = reasonInterrupted
+	case o.stalled:
+		reason = reasonStalled
+	}
+	_ = os.WriteFile(filepath.Join(r.runDir, step+".log"), []byte(o.final), 0o644)
+	return o, reason
 }
