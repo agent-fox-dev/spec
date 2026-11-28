@@ -1,7 +1,7 @@
 ---
 name: af-spec
 description: Write a version 3 specification package in the session, as the spec command's own pipeline writes one, without an unattended model run. Reads a PRD, orients itself in the spec root and the code, reserves the next number, then writes prd.md, requirements.json and tasks.json in that order, taking speca's verdict after each one, and activates the package only on a clean verdict. Never writes the code the package specifies and never edits another package.
-argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing] [--unattended [--result <file>]] [--number <NN>] [--no-activate] [--defect]"
+argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing] [--unattended [--result <file>]] [--number <NN>] [--no-activate] [--defect] [--findings <file>]"
 ---
 
 # af-spec
@@ -195,7 +195,8 @@ oversized package. Propose the split: every scope, each with the `snake_case`
 name its package will carry and a sentence of what it covers, **in the order
 they are to be implemented**, the foundational one first: a scope builds only
 on the scopes before it. Ask which to write now, recommending the first one
-not yet written: packages are implemented in number order. Then
+not yet written: packages are implemented in number order (an unattended
+run writes the first without asking). Then
 write that scope alone, name the later scopes in the PRD's `## Non-goals`,
 and say in the report which remain, in order, each a package of its own run
 of this skill (`spec` splits a large PRD by itself; here the person chooses).

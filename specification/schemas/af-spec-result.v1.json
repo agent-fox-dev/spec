@@ -29,6 +29,7 @@
     },
     "remaining_scopes": {
       "type": "array",
+      "items": { "$ref": "#/$defs/scope" },
       "description": "The scopes of work too large for one package that the run did not write, in implementation order. Required when the run wrote a package; empty when the work fitted."
     },
     "failing_rules": {
@@ -39,6 +40,7 @@
     },
     "replies": {
       "type": "array",
+      "items": { "$ref": "#/$defs/reply" },
       "description": "What a revision did about each finding of the findings file."
     },
     "activate_with": { "type": "string", "pattern": "^speca [0-9]+ --status active$", "description": "The one call that activates a package that validates and was left a draft (--no-activate): speca <spec_id> --status active. Required on a written draft, refused on an active package and on an invalid one." },
@@ -127,6 +129,28 @@
         "decision": { "type": "string", "minLength": 1, "description": "What the run decided about it, and why." }
       },
       "required": ["finding", "decision"],
+      "additionalProperties": false
+    },
+    "scope": {
+      "type": "object",
+      "description": "One scope of work too large for one package that the run did not write, complete enough to be the input of a later run.",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$", "description": "The snake_case name the scope's package would carry." },
+        "summary": { "type": "string", "minLength": 1, "description": "One sentence of what the scope covers." },
+        "text": { "type": "string", "minLength": 1, "description": "The part of the input the scope comes from, as the input of a later run." }
+      },
+      "required": ["name", "summary", "text"],
+      "additionalProperties": false
+    },
+    "reply": {
+      "type": "object",
+      "description": "What a revision did about one finding of the findings file.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "The id of the finding answered." },
+        "action": { "type": "string", "enum": ["changed", "unchanged"], "description": "changed: the package was changed for the finding. unchanged: it was not." },
+        "text": { "type": "string", "minLength": 1, "description": "What was changed, or why nothing was." }
+      },
+      "required": ["id", "action", "text"],
       "additionalProperties": false
     }
   }

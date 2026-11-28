@@ -84,16 +84,41 @@ func decision(number any) map[string]any {
 	return map[string]any{"number": number, "decision": "retry budget is per delivery", "reason": "the PRD counts per delivery"}
 }
 
+func scope(name, summary, text any) map[string]any {
+	return map[string]any{"name": name, "summary": summary, "text": text}
+}
+
+func reply(id, action, text any) map[string]any {
+	return map[string]any{"id": id, "action": action, "text": text}
+}
+
+// withEntry sets the list member to one entry, changed as given.
+func withEntry(member string, entry map[string]any, change func(map[string]any)) func(map[string]any) {
+	return func(doc map[string]any) {
+		if change != nil {
+			change(entry)
+		}
+		doc[member] = []any{entry}
+	}
+}
+
 // validateResult validates the case's document, as JSON bytes, against the
 // published schema; a schema that does not compile fails the case.
 func validateResult(t *testing.T, schema *jsonschema.Schema, compileErr error, c resultCase) error {
 	t.Helper()
-	if compileErr != nil {
-		t.Fatalf("the published schema does not compile: %v", compileErr)
-	}
 	doc := writtenResult()
 	if c.change != nil {
 		c.change(doc)
+	}
+	return validateDocument(t, schema, compileErr, doc)
+}
+
+// validateDocument validates a document, as JSON bytes, against a published
+// schema; a schema that does not compile fails the case.
+func validateDocument(t *testing.T, schema *jsonschema.Schema, compileErr error, doc any) error {
+	t.Helper()
+	if compileErr != nil {
+		t.Fatalf("the published schema does not compile: %v", compileErr)
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
@@ -149,6 +174,17 @@ func TestResultSchema_AcceptsEveryResultARunWrites(t *testing.T) {
 		{"a lite package whose fault was located", all(withPackage("profile", "lite"), set("fault_located", true))},
 		{"a lite draft whose fault was not located", all(withPackage("profile", "lite"), withPackage("status", "draft"),
 			set("activate_with", "speca 62 --status active", "fault_located", false))},
+		{"the scopes a split left over", set("remaining_scopes", []any{
+			scope("af_impl_no_merge", "Stop af-impl at the push", "Implement a package on the checked-out branch and push it."),
+			scope("af_impl_rework", "Fix findings on finished work", "Rework a pushed branch from the findings of its review."),
+		})},
+		{"a reply to each finding of a revision", all(withPackage("status", "draft"),
+			set("activate_with", "speca 62 --status active", "replies", []any{
+				reply("f1", "changed", "the budget is now bounded at five"),
+				reply("f2", "unchanged", "the PRD counts per delivery, not per attempt"),
+			}))},
+		{"refused_findings naming its draft", all(set("outcome", "refused_findings", "reason", "no findings"),
+			without("decisions", "escalated", "remaining_scopes"), withPackage("status", "draft"))},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := validateResult(t, schema, compileErr, c); err != nil {
@@ -220,6 +256,20 @@ func TestResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 			set("activate_with", "speca 62 --status active"))}, "activate_with"},
 		{resultCase{"fault_located as a string", all(withPackage("profile", "lite"), set("fault_located", "no"))}, "fault_located"},
 		{resultCase{"fault_located on a full package", set("fault_located", true)}, "profile"},
+		{resultCase{"a remaining scope without name", withEntry("remaining_scopes", scope("a", "b", "c"), without("name"))}, "name"},
+		{resultCase{"a remaining scope without summary", withEntry("remaining_scopes", scope("a", "b", "c"), without("summary"))}, "summary"},
+		{resultCase{"a remaining scope without text", withEntry("remaining_scopes", scope("a", "b", "c"), without("text"))}, "text"},
+		{resultCase{"a remaining scope named in capitals and hyphens", withEntry("remaining_scopes", scope("Af-Impl", "b", "c"), nil)}, "name"},
+		{resultCase{"a remaining scope named with a double underscore", withEntry("remaining_scopes", scope("af__impl", "b", "c"), nil)}, "name"},
+		{resultCase{"a remaining scope with an empty name", withEntry("remaining_scopes", scope("", "b", "c"), nil)}, "name"},
+		{resultCase{"a remaining scope with an empty summary", withEntry("remaining_scopes", scope("a", "", "c"), nil)}, "summary"},
+		{resultCase{"a remaining scope with an empty text", withEntry("remaining_scopes", scope("a", "b", ""), nil)}, "text"},
+		{resultCase{"a reply without id", withEntry("replies", reply("f1", "changed", "c"), without("id"))}, "id"},
+		{resultCase{"a reply without action", withEntry("replies", reply("f1", "changed", "c"), without("action"))}, "action"},
+		{resultCase{"a reply without text", withEntry("replies", reply("f1", "changed", "c"), without("text"))}, "text"},
+		{resultCase{"a reply whose action is neither changed nor unchanged", withEntry("replies", reply("f1", "fixed", "c"), nil)}, "action"},
+		{resultCase{"a reply with an empty id", withEntry("replies", reply("", "changed", "c"), nil)}, "id"},
+		{resultCase{"replies given as an object", set("replies", reply("f1", "changed", "c"))}, "replies"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateResult(t, schema, compileErr, c.resultCase)

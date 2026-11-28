@@ -17,7 +17,7 @@ The input is one of three, and nothing else:
 - a path to a text file holding the idea;
 - a path to a PRD;
 - a draft package (`.specs/17_name`, or `17`), to finish or repair as §1
-  says.
+  says, or, with `--findings <file>`, to revise (below).
 
 An issue URL or an idea in prose is not an input here: the controller hands
 the text it has as a file.
@@ -36,6 +36,8 @@ the text it has as a file.
 - **A finding the review would escalate** ([review.md](review.md)). The run
   decides it the same way, from the code and the documents, and records the
   finding and the decision in the result's `escalated`.
+- **The split (§4).** Work too large for one package is not proposed and
+  asked about: the run writes its first scope (below).
 
 ## The refusals
 
@@ -53,6 +55,8 @@ outcome in the result file and nothing written to the repository:
   is not writable.
 - `refused_number`: the number `--number` gives is not free (below).
 - `refused_input` too when `--defect` is given a draft package (below).
+- `refused_findings`, and `refused_input` for a package that is not a
+  draft, in a revision (below).
 
 ## The branch
 
@@ -144,6 +148,50 @@ draft numbered 62 and names the call that activates it.
 who has the same two needs. There a refusal is said in the session, nothing
 is changed, and no result file is written.
 
+## Work too large: the first scope
+
+Where §4 would propose a split and ask which scope to write, the run writes
+the first scope, the foundational one, as the package, and names the other
+scopes in the PRD's `## Non-goals`, as §4 says. It lists them in the
+result's `remaining_scopes`, in the order they are to be implemented, each
+with:
+
+- `name`: the `snake_case` name its package would carry;
+- `summary`: one sentence of what it covers;
+- `text`: the part of the input it comes from, complete enough to be the
+  input of a later run on its own.
+
+`--defect` never splits: a fix that does not fit one requirement is written
+as its first part, and the rest is listed the same way.
+
+## A revision: `--findings <file>`
+
+`{{invoke af-spec}} <draft package> --findings <file>` revises the draft
+from the findings of a reviewer or a person. The file is a JSON array of
+findings, each with an `id`, a `source` (`review` or `person`), a `text`,
+and at most one of `criterion` (`REQ-N.C`) and `task` (its number); its
+shape is published as `specification/schemas/af-spec-findings.v1.json`.
+
+The run reads the findings and takes each in the file's order: it either
+changes the package for it or does not, and writes a reply saying what was
+changed or why nothing was. A finding of source `person` is always
+followed, unless following it would make the package invalid, which its
+reply then says. Each reply goes into the result's `replies`.
+
+The revised package is validated (§9) and committed as one commit,
+`docs: revise <NN_name>`, on the checked-out branch, and pushed, with the
+outcomes of the run above: `written`, `invalid` or `push_failed`.
+
+Each refusal of a revision is checked before anything is changed:
+
+- `refused_findings`, `reason` holding the parser's message, when the file
+  does not exist, does not parse, is not an array of findings of the
+  published shape, or repeats an `id` (the schema cannot say that ids are
+  unique: check it);
+- `refused_findings`, `no findings`, for an empty array;
+- `refused_input`, `<NN> is <status>; only a draft is revised`, for a
+  package that is not a draft.
+
 ## The result file
 
 `--result <file>` is taken with `--unattended` only. Without it the skill
@@ -160,8 +208,8 @@ members:
 - `skill`: `af-spec`. `mode`: `unattended`.
 - `outcome`: how the run ended, one of the outcomes above (`written`,
   `invalid`, `push_failed`, `refused_input`, `refused_dirty`,
-  `refused_already_specified`, `refused_spec_root`, `refused_number`), or
-  one that the sections of the other arguments name.
+  `refused_already_specified`, `refused_spec_root`, `refused_number`,
+  `refused_findings`).
 - `reason`: why the run refused, or git's message for `push_failed`;
   required for every refusal and for `push_failed`, left out otherwise.
 - `package`: the package the run wrote, as `speca <NN>` reports it when the
@@ -179,7 +227,8 @@ members:
   PRD's `## Design Decisions`.
 - `escalated`: every finding the review would have escalated, each
   `{"finding", "decision"}`.
-- `remaining_scopes`: the scopes the run did not write; `[]` when the work
+- `remaining_scopes`: the scopes the run did not write, in implementation
+  order, each `{"name", "summary", "text"}` (above); `[]` when the work
   fits one package.
 - `failing_rules`: for `invalid`, and for `push_failed` when the package
   did not validate, the rule names `speca` reports (`C5`, `json_schema`),
@@ -189,7 +238,10 @@ members:
   required there, and never on an `active` package or an `invalid` one.
 - `fault_located`: under `--defect`, `true` when the run found the fault in
   the code, `false` when it did not; only on a `lite` package.
-- `replies`: written only by a revision from findings.
+- `replies`: written only by a revision, one per finding in the file's
+  order, each `{"id", "action", "text"}`: the finding's `id`, `action`
+  `changed` or `unchanged`, and `text` saying what was changed or why
+  nothing was.
 
 `decisions`, `escalated` and `remaining_scopes` are present, as lists, on
 every outcome that wrote a package (`written`, `invalid`, `push_failed`),
