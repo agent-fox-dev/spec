@@ -146,7 +146,9 @@ draft numbered 62 and names the call that activates it.
 
 `--number` and `--no-activate` also work in a watched run, for a person
 who has the same two needs. There a refusal is said in the session, nothing
-is changed, and no result file is written.
+is changed, and no result file is written. `--defect` and `--findings` are
+arguments of the unattended mode: given without `--unattended`, the skill
+says `<argument> needs --unattended` and does nothing, as for `--result`.
 
 ## Work too large: the first scope
 
@@ -166,7 +168,7 @@ as its first part, and the rest is listed the same way.
 
 ## A revision: `--findings <file>`
 
-`{{invoke af-spec}} <draft package> --findings <file>` revises the draft
+`{{invoke af-spec}} <draft package> --unattended --findings <file>` revises the draft
 from the findings of a reviewer or a person. The file is a JSON array of
 findings, each with an `id`, a `source` (`review` or `person`), a `text`,
 and at most one of `criterion` (`REQ-N.C`) and `task` (its number); its
@@ -194,9 +196,9 @@ Each refusal of a revision is checked before anything is changed:
 
 ## The result file
 
-`--result <file>` is taken with `--unattended` only. Without it the skill
-says `--result needs --unattended, --no-merge or --rework` and does
-nothing.
+`--result <file>` is taken with `--unattended` only. Given without
+`--unattended`, the skill says `--result needs --unattended, --no-merge or
+--rework` and does nothing.
 
 The run writes the document once, as the last thing it does, after a
 refusal too: a caller should not have to tell a refusal from a crash by a
@@ -219,9 +221,11 @@ members:
   there is none.
 - `branch`: the checked-out branch. `head`: the full hash of its `HEAD`
   when the run ends.
-- `pushed`: `true` when the branch with the package's commit is on
-  `origin`, as it is for `written` and `invalid`; `false` for
-  `push_failed`. A refusal pushes nothing, and says `false`.
+- `pushed`: whether `head` is on `origin`: `true` for `written` and
+  `invalid`, whose push went through; `false` for `push_failed`. A refusal
+  pushes nothing and reports `head` as it stands: `true` when that commit
+  is already on `origin` (`git branch -r --contains <head>` lists an
+  `origin/` branch), `false` otherwise.
 - `decisions`: every open question the run decided, each
   `{"number", "decision", "reason"}`, `number` being its number in the
   PRD's `## Design Decisions`.
@@ -232,10 +236,13 @@ members:
   fits one package.
 - `failing_rules`: for `invalid`, and for `push_failed` when the package
   did not validate, the rule names `speca` reports (`C5`, `json_schema`),
-  each once; never on `written`.
-- `activate_with`: under `--no-activate`, on a `written` package left in
-  `draft`, the call that activates it, `speca <spec_id> --status active`;
-  required there, and never on an `active` package or an `invalid` one.
+  each once; never on `written`. A package with failing rules is a
+  `draft`, and its result names no `activate_with`.
+- `activate_with`: under `--no-activate`, on a package that validates and
+  was left in `draft`, the call that activates it,
+  `speca <spec_id> --status active`: required on `written`, and given on
+  `push_failed` too, so the caller still learns the call; never on an
+  `active` package or one that does not validate.
 - `fault_located`: under `--defect`, `true` when the run found the fault in
   the code, `false` when it did not; only on a `lite` package.
 - `replies`: written only by a revision, one per finding in the file's

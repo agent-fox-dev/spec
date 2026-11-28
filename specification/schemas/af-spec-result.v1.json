@@ -35,8 +35,9 @@
     "failing_rules": {
       "type": "array",
       "minItems": 1,
+      "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 },
-      "description": "The rules speca --validate reports broken (C5, json_schema), each once. Required for invalid, allowed on push_failed, refused on written."
+      "description": "The rules speca --validate reports broken (C5, json_schema), each once. Required for invalid, allowed on push_failed, refused on written. A package with failing rules is a draft, and names no activate_with."
     },
     "replies": {
       "type": "array",
@@ -70,6 +71,10 @@
           "activate_with": false
         }
       }
+    },
+    {
+      "if": { "required": ["failing_rules"] },
+      "then": { "properties": { "package": { "properties": { "status": { "const": "draft" } } }, "activate_with": false } }
     },
     {
       "if": { "properties": { "outcome": { "const": "written" } }, "required": ["outcome"] },

@@ -9,7 +9,7 @@ package's state. It is one Go module, `github.com/agent-fox-dev/spec`.
 ## Layout
 
 ```
-specification/              # The format (no code)
+specification/              # The format (no production code)
   spec-format-v3.md         #   The current format reference
   spec-format-v2.md         #   Version 2, superseded, kept for reference
   spec-format.md            #   Version 1.3, kept for reference

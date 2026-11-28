@@ -91,7 +91,9 @@ The argument the skill was given is one of:
 
 With `--unattended` the run goes from its input, a path to a text file
 holding the idea, a path to a PRD, or a draft package, to its report
-without asking anything: [references/unattended.md](references/unattended.md).
+without asking anything: [references/unattended.md](references/unattended.md),
+which also says what `--result`, `--number`, `--no-activate`, `--defect`
+and `--findings` do, with or without `--unattended`.
 
 Say in one line, once, that `spec <prd>` does the whole of this run
 unattended where it is installed and a model credential is set, and that here

@@ -22,12 +22,15 @@ What the skill does in each mode is in its own text,
 | `--result <file>` | `--unattended` | Writes the result file (below) at `<file>`. Without `--unattended` the skill says `--result needs --unattended, --no-merge or --rework` and does nothing. |
 | `--number <NN>` | | Writes the package under `<NN>` in place of the next free number. `<NN>` is a positive integer, with or without leading zeros; the directory pads it to two digits, three past 99. It must be above every number in the spec root and under `archive/`. |
 | `--no-activate` | | Leaves a package that validates in `draft`; the report and the result's `activate_with` name the call that activates it, `speca <NN> --status active`. |
-| `--defect` | | The input describes a fault in existing behaviour: the run writes a `lite` package of exactly one requirement, at most 8 criteria and at most 2 tasks, and writes no test and changes no source file. |
-| `--findings <file>` | a draft package as input | Revises the draft from the findings in `<file>` (below) and answers each one. |
+| `--defect` | `--unattended` | The input describes a fault in existing behaviour: the run writes a `lite` package of exactly one requirement, at most 8 criteria and at most 2 tasks, and writes no test and changes no source file. |
+| `--findings <file>` | `--unattended`, a draft package as input | Revises the draft from the findings in `<file>` (below) and answers each one. |
 
 `--number`, `--no-activate` and `--defect` combine with `--unattended` and
 with each other. `--number` and `--no-activate` also work in a watched run,
 where a refusal is said in the session and no result file is written.
+`--defect` and `--findings` belong to the unattended mode: given without
+`--unattended`, the skill says `<argument> needs --unattended` and does
+nothing.
 `af-spec` run without any of these arguments behaves as it always has.
 
 The input of an unattended run is a path to a text file holding the idea, a
@@ -76,12 +79,12 @@ schema does not name is refused.
 | `package` | object: `spec_dir`, `spec_id`, `spec_name`, `title`, `status`, `profile` | `written`, `invalid`, `push_failed`; on a refusal when it is about a package |
 | `branch` | non-empty string | always |
 | `head` | non-empty string, the full commit hash | always |
-| `pushed` | boolean | always: `true` for `written` and `invalid`, `false` for `push_failed`; either on a refusal |
+| `pushed` | boolean | always: whether `head` is on `origin`; `true` for `written` and `invalid`, `false` for `push_failed`; on a refusal, whether `head` was already there |
 | `decisions` | list of `{number ≥ 1, decision, reason}` | `written`, `invalid`, `push_failed` |
 | `escalated` | list of `{finding, decision}` | `written`, `invalid`, `push_failed` |
 | `remaining_scopes` | list of `{name, summary, text}`, `name` matching `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`, none empty | `written`, `invalid`, `push_failed` (empty when the work fitted one package) |
-| `failing_rules` | non-empty list of rule names (`C5`, `json_schema`) | required on `invalid`, allowed on `push_failed`, refused on `written` |
-| `activate_with` | `speca <digits> --status active` | required on `written` with a `draft` package; refused on an `active` package and on `invalid` |
+| `failing_rules` | non-empty list of rule names (`C5`, `json_schema`), each once | required on `invalid`, allowed on `push_failed`, refused on `written`; its package is a `draft` and names no `activate_with` |
+| `activate_with` | `speca <digits> --status active` | required on `written` with a `draft` package, given on `push_failed` for a valid draft; refused on an `active` package and on a package with failing rules |
 | `fault_located` | boolean | under `--defect`; only with a package of profile `lite` |
 | `replies` | list of `{id, action, text}`, `action` `changed` or `unchanged`, `id` non-empty | a revision |
 
