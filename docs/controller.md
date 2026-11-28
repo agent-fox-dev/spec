@@ -11,8 +11,9 @@ This page is the contract between such a caller and the skills: the
 arguments that make a skill run with nobody watching, the result file it
 writes, and the published JSON Schemas a caller validates that file against.
 What the skill does in each mode is in its own text,
-[`skills/af-spec/references/unattended.md`](../skills/af-spec/references/unattended.md)
-and [`skills/af-impl/references/no-merge.md`](../skills/af-impl/references/no-merge.md).
+[`skills/af-spec/references/unattended.md`](../skills/af-spec/references/unattended.md),
+[`skills/af-impl/references/no-merge.md`](../skills/af-impl/references/no-merge.md)
+and [`skills/af-impl/references/rework.md`](../skills/af-impl/references/rework.md).
 
 ## af-spec
 
@@ -161,11 +162,13 @@ answer every finding, in the file's order.
 | Argument | With | What it does |
 |---|---|---|
 | `--no-merge` | a package | Implements the package on the branch that is checked out and ends when that branch is pushed. It merges nothing, does not touch the base branch and calls no forge command (`issue`, `gh`, `glab`). Combines with `--unattended`, which runs each implement task in a subagent and changes nothing else. |
-| `--base <branch>` | `--no-merge` | Names the base branch, a branch of `origin`; without it, the base is origin's default branch. The run fetches it and never checks it out: it tells the work branch from it and measures the conformance pass's diff from it (`origin/<base>...HEAD`). |
-| `--result <file>` | `--no-merge` | Writes the result file (below) at `<file>`. Given without it, the skill says `--result needs --unattended, --no-merge or --rework` and does nothing. |
+| `--rework <findings file>` | a package whose tasks are all done | Changes the finished work on the checked-out branch in answer to the findings in the file ([Rework](#rework) below), moves no task state, and ends when that branch is pushed. It implies everything `--no-merge` says about the work branch, the base, the forge and the end. Combines with `--unattended`, which answers each finding in a subagent, one at a time. |
+| `--base <branch>` | `--no-merge` or `--rework` | Names the base branch, a branch of `origin`; without it, the base is origin's default branch. The run fetches it and never checks it out: it tells the work branch from it and reads the work's diff from it (`origin/<base>...HEAD`), which `--no-merge`'s conformance pass measures; a rework rebases onto it for a finding of source `conflict`. |
+| `--result <file>` | `--no-merge` or `--rework` | Writes the result file (below) at `<file>`. Given without either, the skill says `--result needs --unattended, --no-merge or --rework` and does nothing. |
 
 `af-impl` run without these arguments behaves as it always has, `specrun`'s
-`--unattended` call included.
+`--unattended` call included. The sections below up to [Rework](#rework)
+describe `--no-merge`.
 
 ### Branches and commits
 
@@ -217,7 +220,7 @@ answer copied.
 | Member | Type | Present |
 |---|---|---|
 | `skill` | `"af-impl"` | always |
-| `mode` | `"no_merge"` | always |
+| `mode` | `"no_merge"` (a rework writes `"rework"`, below) | always |
 | `outcome` | one of the nine above | always |
 | `reason` | non-empty string | every `refused_*` outcome and `push_failed` |
 | `package` | object: `spec_dir`, `spec_id`, `spec_name`, `title`, `status`, `profile` | every outcome but a refusal, with status `draft` or `active`; on `refused_package` and `refused_dependency` when `speca` could read the package, with any status |
@@ -230,6 +233,7 @@ answer copied.
 | `summary` | non-empty Markdown string: what the merge commit's message would have held | `complete`, `complete_with_open_items`, `gate_failed`; allowed on `parked` and `push_failed` |
 | `run` | `{gate: {full, task, baseline_full_seconds, last_full_seconds}, open_items: {opened, closed, passed_on, reclassified}}`, the `AF-Run:` trailer's object; `full` and `task` each `{runs, seconds, reused}`, the four `open_items` members objects of counts keyed by kind (`defect:<severity>` for a defect) | as `summary` |
 | `parked` | `{task ≥ 1, output}` | `parked` |
+| `replies` | — | never: a `no_merge` result that carries it is refused |
 | `gate` | speca's `result.gate` object: `verdict` (`pass`, `fail`, `not_run`) and `commands`, each with `name` and `seconds`, an `exit_code` unless `timed_out` is `true` (a command ended at the timeout has none), and whatever else speca puts there | required for `gate_failed`; on `complete` and `complete_with_open_items` its `verdict` is `pass` |
 
 An open item:
@@ -299,6 +303,157 @@ claude -p "/af-impl .specs/62_retry_budget --unattended --no-merge --result impl
 }
 ```
 
+### Rework
+
+`af-impl <package> --rework <findings file>` is for work a controller sends
+back: its gate failed, a reviewer objected, a person rejected it, or landing
+it conflicted with the base. The package's tasks are all done; the run
+changes the finished work in answer to each finding, answers every one, and
+moves no task state: it claims nothing, records no evidence, writes no
+`progress.json` and never edits `prd.md`, `requirements.json` or
+`tasks.json`. A package with a task still `pending` or `in_progress` is
+refused and finished with `af-impl <package> --no-merge`.
+
+```sh
+claude -p "/af-impl .specs/62_retry_budget --unattended --rework findings.json --result rework.json"
+```
+
+#### The findings file
+
+A JSON array of findings. Schema:
+[`specification/schemas/af-impl-findings.v1.json`](../specification/schemas/af-impl-findings.v1.json),
+`$id` `https://agent-fox.dev/schemas/af-impl-findings.v1.json`.
+
+| Member | Type | Required |
+|---|---|---|
+| `id` | non-empty string, unique in the file | yes |
+| `source` | `gate`, `review`, `person`, `health` or `conflict` | yes |
+| `text` | non-empty string | yes |
+| `file` | non-empty string, the file it is about | no |
+| `line` | integer ≥ 1, only with `file` | no |
+| `criterion` | `REQ-N.C` | no |
+| `output` | string, the output it was read from (a failing command's tail) | no |
+| `binding` | boolean; `true`: it must be fixed, not declined | no |
+
+The array is not empty, and a finding carries no other member. That `id`s do
+not repeat is the skill's check, not the schema's: a file that breaks it, or
+one that is missing, does not parse or does not validate, is refused with
+`refused_findings` before anything changes. The findings are answered in the
+file's order, every finding of source `conflict` first.
+
+```json
+[
+  { "id": "f1", "source": "review", "text": "The error of Save is not checked.", "file": "retry/budget.go", "line": 41 },
+  { "id": "f2", "source": "person", "text": "The cap has no test.", "criterion": "REQ-2.3", "binding": true }
+]
+```
+
+#### What a rework does with each finding
+
+- **About behaviour** (the code does something else than the package asks,
+  or than the finding shows it should): a test of the behaviour first, run on
+  the unchanged code. When it fails, the code is fixed until it passes: the
+  finding is `fixed`. When it passes, nothing is fixed, the test is kept as a
+  `test:` commit, and the finding is `not_reproduced`.
+- **Not about behaviour** (a document, a name, a structure, a test that
+  asserts too little): fixed directly, or `declined` with the reason. A
+  finding of source `person`, or with `binding: true`, cannot be declined:
+  when the run cannot fix it, it is `failed`.
+- **Of source `conflict`**: before any other finding, the run fetches the
+  base and the work branch, notes where `origin/<branch>` is, and rebases the
+  work branch onto the base, resolving the conflicts with the finding's
+  report in view. It never merges the base into the work branch. The finding
+  is `fixed` when the rebase completed and the gate passed; a rebase that
+  cannot complete is aborted and the finding is `failed`.
+
+Each fix is one `fix: <subject>` commit (a kept test one `test: <subject>`
+commit) whose body names the finding's `id` and the test, ending in the
+trailer `Spec: <NN_name>, rework`; documentation a fix makes wrong is
+corrected in the same commit.
+
+After the last finding the run takes `speca <package> --gate full` on the tip
+and, in a package that requires evidence, `speca <package>
+--verify-evidence`. A verdict that is not landable gets one more fix and one
+more gate; a second one ends the run as `rework_failed`. On a landable verdict
+with a finding fixed, the run pushes the work branch. After a rebase the push
+replaces the branch on `origin` with `git push
+--force-with-lease=<branch>:<commit fetched>`, so only while `origin`'s branch
+is still where the run fetched it: the one case in which `af-impl` rewrites
+pushed commits, and it rewrites none of the base branch.
+
+#### Outcomes of a rework
+
+| `outcome` | Meaning | Pushed |
+|---|---|---|
+| `reworked` | At least one finding is `fixed`, none `failed`, the full gate (and the evidence check) on the tip is landable, and the branch is pushed. | yes |
+| `nothing_changed` | Every finding is `declined` or `not_reproduced`; a kept test's `test:` commit stays local. | not by the run |
+| `rework_failed` | A finding is `failed`, or the gate is not landable after the second try; the commits stay local, and `gate` holds speca's answer. | not by the run |
+| `push_failed` | The push was refused; `reason` holds git's message, and the commits stay local. | no |
+| `refused_findings` | The findings file is missing, does not parse, is not an array of findings of the published shape, is empty or repeats an `id`. | nothing changed |
+| `refused_open_tasks` | A task of the package is `pending` or `in_progress`; `reason` names it and says to run `af-impl <package> --no-merge`. | nothing changed |
+| `refused_branch`, `refused_dirty`, `refused_package`, `refused_dependency` | As for `--no-merge`, without the dry run of a task move. | nothing changed |
+
+#### The result file of a rework
+
+The same file, schema and rules as `--no-merge`'s, with `mode` `"rework"`.
+The schema holds each outcome to its mode: a `no_merge` result cannot end
+`reworked`, `nothing_changed`, `rework_failed`, `refused_findings` or
+`refused_open_tasks`, and a rework cannot end with an outcome of `no_merge`
+alone.
+
+| Member | Type | Present |
+|---|---|---|
+| `skill` | `"af-impl"` | always |
+| `mode` | `"rework"` | always |
+| `outcome` | one of the ten above | always |
+| `reason` | non-empty string | every `refused_*` outcome and `push_failed` |
+| `package` | as for `--no-merge` | `reworked`, `nothing_changed`, `rework_failed`, `push_failed`; on a refusal when `speca` could read the package |
+| `branch`, `head` | as for `--no-merge` | always |
+| `pushed` | boolean | always: `true` for `reworked`, `false` for `push_failed`; for `nothing_changed` and `rework_failed`, whether the tip is on `origin`, `false` once the run made a local commit |
+| `replies` | non-empty list of replies (below), one per finding, in the file's order | every outcome but a refusal |
+| `open_items` | list of open items, as for `--no-merge`: what the rework leaves open (a declined finding that is a real gap, a fix whose attempt was taken out) | every outcome but a refusal |
+| `gate` | speca's `result.gate`, as for `--no-merge` | required for a `rework_failed` without a `failed` reply, its `verdict` then `fail` or `not_run` |
+| `tasks`, `deviations`, `summary`, `run`, `parked` | — | never: a rework moves no task, and the record of a fix is its commit and its reply |
+
+A reply:
+
+| Member | Type | Required |
+|---|---|---|
+| `id` | non-empty string, the finding's `id` | yes |
+| `action` | `fixed`, `declined`, `not_reproduced` or `failed` | yes |
+| `text` | non-empty string: what was done, or why not | yes |
+| `commit` | non-empty string, the full hash of the fix or of the kept test; for a fixed `conflict` finding, the rebased tip | on `fixed` and `not_reproduced` |
+| `test` | non-empty string, the test that failed first, or that passed on the unchanged code | on `not_reproduced` |
+
+The replies must agree with the outcome: `reworked` holds a `fixed` reply and
+no `failed` one; `nothing_changed` holds neither a `fixed` nor a `failed`
+one; `rework_failed` holds a `failed` reply or a `gate` whose verdict is not
+`pass`.
+
+```json
+{
+  "skill": "af-impl",
+  "mode": "rework",
+  "outcome": "reworked",
+  "package": {
+    "spec_dir": ".specs/62_retry_budget",
+    "spec_id": "62",
+    "spec_name": "retry_budget",
+    "title": "Give each call a retry budget",
+    "status": "active",
+    "profile": "full"
+  },
+  "branch": "work/62",
+  "head": "3c5e7b9d0f3f1c9e2a7b4d6f8e0a1c3e5b7d9f1a",
+  "pushed": true,
+  "replies": [
+    { "id": "f1", "action": "fixed", "text": "Save's error is returned; a test that fails the store saw it dropped.", "commit": "1a3c5e7b9d0f3f1c9e2a7b4d6f8e0a1c3e5b7d9f", "test": "TestBudget_ReturnsTheSaveError" },
+    { "id": "f2", "action": "fixed", "text": "Added the missing test of the cap.", "commit": "3c5e7b9d0f3f1c9e2a7b4d6f8e0a1c3e5b7d9f1a" }
+  ],
+  "open_items": []
+}
+```
+
 ## Validating a result
 
 The repository ships no command for it: validate with any JSON Schema
@@ -308,7 +463,7 @@ validator for draft 2020-12. In Go, with
 
 ```go
 c := jsonschema.NewCompiler()
-schema, err := c.Compile("specification/schemas/af-spec-result.v1.json") // or af-impl-result.v1.json
+schema, err := c.Compile("specification/schemas/af-spec-result.v1.json") // or af-impl-result.v1.json, or a findings schema
 // …
 doc, err := jsonschema.UnmarshalJSON(file)
 // …

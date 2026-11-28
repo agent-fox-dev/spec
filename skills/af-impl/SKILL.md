@@ -1,7 +1,7 @@
 ---
 name: af-impl
 description: Implement a version 3 specification package with the user watching. Reads the spec's three artefacts, surveys how they map onto the code, then implements the tasks in order on one branch, each claimed with speca, test-first, verified by the spec's own checks, and recorded done with speca before it is committed, and runs from the survey to the merge into the base branch on its own, without waiting to be told to continue. Opens an issue for every open item the merge leaves, linked both ways, with the issue command. Never edits the spec, and merges only on checks that pass on the merged tree.
-argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended | <package> --no-merge [--base <branch>] [--result <file>]"
+argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended | <package> --no-merge [--base <branch>] [--result <file>] | <package> --rework <findings file> [--base <branch>] [--result <file>]"
 disable-model-invocation: false
 ---
 
@@ -90,9 +90,13 @@ the package, runs each implement task in a subagent:
 package, implements it on the checked-out branch and ends when that branch is
 pushed, with `--unattended` or without; `--base <branch>` names the base
 branch, a branch of origin, by default origin's default branch:
-[references/no-merge.md](references/no-merge.md). `--result <file>` is taken
-with `--no-merge` only; otherwise say `--result needs --unattended,
---no-merge or --rework` and do nothing.
+[references/no-merge.md](references/no-merge.md). `--rework <findings file>`,
+after the package, changes its finished work in answer to findings; it
+implies all no-merge.md says of the work branch, the base, the forge and
+ending at the push, and takes `--base`, `--result` and `--unattended`:
+[references/rework.md](references/rework.md). `--result <file>` is taken
+with `--no-merge` or `--rework` only; otherwise say `--result needs
+--unattended, --no-merge or --rework` and do nothing.
 
 The argument the skill was given is a path to a spec package, such as
 `.specs/16_indexed_code_search`. It may also be a bare id (`16`), a name, or a
@@ -422,8 +426,9 @@ leaves, and the fallbacks when `issue` is not installed.
   *Run to the end* does not list.
 - Commit to the base branch anything but the one merge of §7 (with
   `--no-merge`, anything: the run ends at the push of the work branch),
-  merge on a verdict that is not landable, or squash. Force-push, or rewrite
-  a landed commit.
+  merge on a verdict that is not landable, or squash. Force-push (the
+  replacing push of a rework after a rebase is the one exception), or
+  rewrite a landed commit.
 - Stash, reset or otherwise change the user's uncommitted work.
 - Widen the change to things no task asked for.
 - Put a spec, requirement, criterion or path id in code, a test name, a test
