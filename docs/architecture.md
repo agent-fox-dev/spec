@@ -14,6 +14,8 @@ specification/              # The format (no code)
   spec-format-v2.md         #   Version 2, superseded, kept for reference
   spec-format.md            #   Version 1.3, kept for reference
   schemas/                  #   Canonical JSON Schemas, v1, v2 and v3, and those of specrun's ledger and run.json
+                            #   and of af-spec's result and findings files (af-spec-result.v1.json,
+                            #   af-spec-findings.v1.json), with their tests, a test-only Go package
 afspec/                     # The reference library, package afspec
   schemas/                  #   Embedded copies of the v3 schemas
   testdata/                 #   Spec package fixtures for the tests
