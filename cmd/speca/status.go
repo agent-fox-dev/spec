@@ -301,10 +301,10 @@ func (c *call) locateBy(dir string) (string, *cli.ErrorInfo) {
 	}
 	byDir, err := specpkg.Locate(tool, ref, c.root, c.specsDir)
 	if err != nil {
-		return "", usageInfo(fmt.Errorf("--by: %w", err), nil)
+		return "", cli.UsageFailure(fmt.Errorf("--by: %w", err), nil)
 	}
 	if specpkg.SameDir(dir, byDir) {
-		return "", usageInfo(fmt.Errorf("--by: %s is the package itself: name the package that replaces it", specpkg.Display(dir, c.root)), nil)
+		return "", cli.UsageFailure(fmt.Errorf("--by: %s is the package itself: name the package that replaces it", specpkg.Display(dir, c.root)), nil)
 	}
 	return byDir, nil
 }
@@ -336,7 +336,7 @@ func checkLoaded(sc *statusCall) *cli.ErrorInfo {
 		return legacyRefusal("the --by package "+byName, by)
 	}
 	if by.SpecID == spec.SpecID {
-		return usageInfo(fmt.Errorf("--by: %s has spec_id %s, the same as %s: a package is superseded by another one",
+		return cli.UsageFailure(fmt.Errorf("--by: %s has spec_id %s, the same as %s: a package is superseded by another one",
 			byName, by.SpecID, sc.name), nil)
 	}
 	sc.by = by

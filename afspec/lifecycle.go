@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 )
@@ -86,7 +87,7 @@ func (s *Spec) Transition(target, dir string) (*Spec, error) {
 	// to the returned spec cannot alias back to the original.
 	newSpec := *s
 	newSpec.Supersedes = append([]string{}, s.Supersedes...)
-	newSpec.ContractHash = cloneContractHash(s.ContractHash)
+	newSpec.ContractHash = maps.Clone(s.ContractHash)
 	newSpec.Requirements = deepCopyJSON(s.Requirements)
 	newSpec.Tasks = deepCopyJSON(s.Tasks)
 	newSpec.Progress = deepCopyJSON(s.Progress)

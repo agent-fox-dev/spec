@@ -3,8 +3,6 @@ package main
 import (
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/agent-fox-dev/spec/afspec"
@@ -27,14 +25,11 @@ type call struct {
 // the verdict on one package, or the report on it. A form returns a result or a failure, never both, except where
 // a form says otherwise.
 func execute(ref string, o *options, run *cli.Run) (*Result, *cli.ErrorInfo) {
-	root, err := filepath.Abs(o.dir)
+	root, specsDir, err := cli.ResolveRoot(o.dir, o.specsDir)
 	if err != nil {
-		return nil, usageInfo(fmt.Errorf("resolving --dir %q: %w", o.dir, err), nil)
+		return nil, cli.UsageFailure(err, nil)
 	}
-	if info, serr := os.Stat(root); serr != nil || !info.IsDir() {
-		return nil, usageInfo(fmt.Errorf("--dir %s is not a directory", root), nil)
-	}
-	c := &call{opts: o, run: run, root: root, specsDir: afspec.ResolveSpecsDir(o.specsDir, root)}
+	c := &call{opts: o, run: run, root: root, specsDir: specsDir}
 
 	if o.list {
 		return list(c)
@@ -50,7 +45,7 @@ func execute(ref string, o *options, run *cli.Run) (*Result, *cli.ErrorInfo) {
 	}
 	dir, err := specpkg.Locate(tool, ref, root, c.specsDir)
 	if err != nil {
-		return nil, usageInfo(err, nil)
+		return nil, cli.UsageFailure(err, nil)
 	}
 	if o.gateForm() {
 		return executeGate(c, dir)

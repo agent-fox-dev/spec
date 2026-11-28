@@ -10,6 +10,7 @@ package specpkg
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/agent-fox-dev/spec/afspec"
@@ -36,20 +37,11 @@ func Rules(entries []afspec.ValidationEntry) []string {
 		if name == "" {
 			name = e.Category
 		}
-		if !contains(out, name) {
+		if !slices.Contains(out, name) {
 			out = append(out, name)
 		}
 	}
 	return out
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 // TaskInfos lists the plan's tasks without their bodies, in plan order, the

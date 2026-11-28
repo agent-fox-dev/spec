@@ -1,6 +1,9 @@
 package afspec
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // ---------------------------------------------------------------------------
 // requirements.json
@@ -24,9 +27,9 @@ func deepCopyRequirements(req RequirementsV3Json) RequirementsV3Json {
 			out.ExecutionPaths[i] = p
 			out.ExecutionPaths[i].Steps = make([]PathStep, len(p.Steps))
 			copy(out.ExecutionPaths[i].Steps, p.Steps)
-			out.ExecutionPaths[i].Smoke.RealComponents = copyStrings(p.Smoke.RealComponents)
-			out.ExecutionPaths[i].Smoke.Setup = copyStrings(p.Smoke.Setup)
-			out.ExecutionPaths[i].Smoke.EndState = copyStrings(p.Smoke.EndState)
+			out.ExecutionPaths[i].Smoke.RealComponents = slices.Clone(p.Smoke.RealComponents)
+			out.ExecutionPaths[i].Smoke.Setup = slices.Clone(p.Smoke.Setup)
+			out.ExecutionPaths[i].Smoke.EndState = slices.Clone(p.Smoke.EndState)
 		}
 	}
 
@@ -48,7 +51,7 @@ func deepCopyRequirement(r Requirement) Requirement {
 		out.Criteria = make([]Criterion, len(r.Criteria))
 		for i, c := range r.Criteria {
 			out.Criteria[i] = c
-			out.Criteria[i].Check.Setup = copyStrings(c.Check.Setup)
+			out.Criteria[i].Check.Setup = slices.Clone(c.Check.Setup)
 		}
 	}
 	return out
@@ -138,7 +141,7 @@ func GetCriterion(r Requirement, id string) (*Criterion, bool) {
 	for _, c := range r.Criteria {
 		if c.Id == id {
 			out := c
-			out.Check.Setup = copyStrings(c.Check.Setup)
+			out.Check.Setup = slices.Clone(c.Check.Setup)
 			return &out, true
 		}
 	}

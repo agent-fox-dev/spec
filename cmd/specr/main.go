@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/agent-fox-dev/spec"
@@ -106,10 +107,10 @@ func (f *sectionFlag) String() string { return strings.Join(*f, ",") }
 func (f *sectionFlag) Set(raw string) error {
 	for _, s := range strings.Split(raw, ",") {
 		s = strings.TrimSpace(s)
-		if !has(Sections, s) {
+		if !slices.Contains(Sections, s) {
 			return fmt.Errorf("unknown section %q: the sections are %s", s, strings.Join(Sections, ", "))
 		}
-		if !has(*f, s) {
+		if !slices.Contains(*f, s) {
 			*f = append(*f, s)
 		}
 	}
@@ -177,7 +178,7 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 			return cli.ExitOK
 		}
 		fmt.Fprintf(stderr, "%s: %v\n", tool, err)
-		return emit(stdout, run, cli.ExitUsage, nil, usageInfo(err, nil))
+		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(err, nil))
 	}
 	if o.version {
 		fmt.Fprintf(stdout, "%s %s\n", tool, spec.Identity())
@@ -193,14 +194,14 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 	}
 	if verr := o.validate(); verr != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", tool, verr)
-		return emit(stdout, run, cli.ExitUsage, nil, usageInfo(verr, nil))
+		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(verr, nil))
 	}
 	if strings.TrimSpace(ref) == "" {
 		fs.Usage()
 		if cli.IsTerminal(stdout) {
 			return cli.ExitUsage
 		}
-		return emit(stdout, run, cli.ExitUsage, nil, usageInfo(errors.New(noInputMessage), nil))
+		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(errors.New(noInputMessage), nil))
 	}
 
 	code, result, failure := execute(ref, &o, run)
@@ -214,18 +215,14 @@ const noInputMessage = "no input: give a spec package's directory, a file inside
 
 // execute resolves the reference, loads the package and renders it.
 func execute(ref string, o *options, run *cli.Run) (int, *Result, *cli.ErrorInfo) {
-	root, err := filepath.Abs(o.dir)
+	root, specsDir, err := cli.ResolveRoot(o.dir, o.specsDir)
 	if err != nil {
-		return cli.ExitUsage, nil, usageInfo(fmt.Errorf("resolving --dir %q: %w", o.dir, err), nil)
+		return cli.ExitUsage, nil, cli.UsageFailure(err, nil)
 	}
-	if info, serr := os.Stat(root); serr != nil || !info.IsDir() {
-		return cli.ExitUsage, nil, usageInfo(fmt.Errorf("--dir %s is not a directory", root), nil)
-	}
-	specsDir := afspec.ResolveSpecsDir(o.specsDir, root)
 
 	dir, err := specpkg.Locate(tool, ref, root, specsDir)
 	if err != nil {
-		return cli.ExitUsage, nil, usageInfo(err, nil)
+		return cli.ExitUsage, nil, cli.UsageFailure(err, nil)
 	}
 	spec, err := afspec.LoadSpec(dir)
 	if err != nil {
@@ -247,7 +244,7 @@ func execute(ref string, o *options, run *cli.Run) (int, *Result, *cli.ErrorInfo
 	legacy := specpkg.Legacy(spec)
 	if o.task > 0 {
 		if legacy {
-			return cli.ExitUsage, nil, usageInfo(fmt.Errorf(
+			return cli.ExitUsage, nil, cli.UsageFailure(fmt.Errorf(
 				"%s is format version %d, and specr reads version %d only: none of its tasks can be read, so it cannot be scoped to one; "+
 					"render it whole without --task, or convert it to version %d (speca <package> --migrate converts a version 2 package)",
 				res.SpecDir, spec.SchemaVersion, afspec.SchemaVersion, afspec.SchemaVersion), nil)
@@ -259,9 +256,9 @@ func execute(ref string, o *options, run *cli.Run) (int, *Result, *cli.ErrorInfo
 				ids[i] = fmt.Sprint(ti.ID)
 			}
 			if len(ids) == 0 {
-				return cli.ExitUsage, nil, usageInfo(fmt.Errorf("%s has no task %d; it has no tasks", res.SpecDir, o.task), nil)
+				return cli.ExitUsage, nil, cli.UsageFailure(fmt.Errorf("%s has no task %d; it has no tasks", res.SpecDir, o.task), nil)
 			}
-			return cli.ExitUsage, nil, usageInfo(
+			return cli.ExitUsage, nil, cli.UsageFailure(
 				fmt.Errorf("%s has no task %d; its tasks are %s", res.SpecDir, o.task, strings.Join(ids, ", ")),
 				&cli.FixHint{Flag: "--task", Valid: ids})
 		}
@@ -296,10 +293,6 @@ func execute(ref string, o *options, run *cli.Run) (int, *Result, *cli.ErrorInfo
 	return cli.ExitOK, res, nil
 }
 
-func usageInfo(err error, hint *cli.FixHint) *cli.ErrorInfo {
-	return &cli.ErrorInfo{Stage: "usage", Category: "usage", Message: err.Error(), FixHint: hint}
-}
-
 // emit builds the envelope and writes it. A nil *Result is no result.
 func emit(stdout io.Writer, run *cli.Run, code int, result *Result, failure *cli.ErrorInfo) int {
 	var r any
@@ -309,28 +302,13 @@ func emit(stdout io.Writer, run *cli.Run, code int, result *Result, failure *cli
 	return cli.Emit(stdout, run.Envelope(code, r, failure))
 }
 
-// selfDescription is the document --schema prints in place of running.
-type selfDescription struct {
-	Tool        string           `json:"tool"`
-	Description string           `json:"description"`
-	Input       selfDescribeIn   `json:"input"`
-	Flags       cli.SchemaObject `json:"flags"`
-	Result      cli.SchemaObject `json:"result"`
-	ExitCodes   map[int]string   `json:"exit_codes"`
-}
-
-type selfDescribeIn struct {
-	Description string   `json:"description"`
-	Examples    []string `json:"examples"`
-}
-
 // describe builds the self-description from the flag set and the Go types.
 // It reads nothing else: no directory, no environment.
-func describe(fs *flag.FlagSet) selfDescription {
-	return selfDescription{
+func describe(fs *flag.FlagSet) cli.SelfDescription {
+	return cli.SelfDescription{
 		Tool:        tool,
 		Description: description,
-		Input: selfDescribeIn{
+		Input: cli.SelfDescribeIn{
 			Description: inputDescription,
 			Examples:    []string{".specs/16_indexed_code_search", "16", "indexed_code_search", ".specs/16_indexed_code_search/tasks.json"},
 		},

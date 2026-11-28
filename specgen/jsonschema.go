@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -134,7 +135,7 @@ func (c *schemaConv) object(o orderedObject, path string, resolving []string) *s
 	if ref, ok := o.Get("$ref"); ok && ref.Kind == kindString {
 		name := defName(scalarString(ref))
 		if name != "" {
-			if contains(resolving, name) {
+			if slices.Contains(resolving, name) {
 				return &schema.Schema{}
 			}
 			if def, exists := c.defs[name]; exists {
@@ -349,15 +350,6 @@ func defName(ref string) string {
 		return ref[len(prefix):]
 	}
 	return ""
-}
-
-func contains(ss []string, s string) bool {
-	for _, v := range ss {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 // joinPath names a property's position from the root, for a message a person

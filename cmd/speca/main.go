@@ -500,14 +500,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 		errs = append(errs, errors.New("--all adds the packages under archive/ to --list, and means nothing without it"))
 	}
 	if o.taskForm() {
-		for _, f := range []struct {
-			name  string
-			given bool
-		}{{"--validate", o.validate}, {"--list", o.list}} {
-			if f.given {
-				errs = append(errs, fmt.Errorf("the task form (--task, --state) and %s are two operations: give one", f.name))
-			}
-		}
+		errs = append(errs, clashes("the task form (--task, --state)", []namedFlag{{"--validate", o.validate}, {"--list", o.list}})...)
 		if len(o.tasks) == 0 {
 			errs = append(errs, errors.New("--state needs --task: say which task to move (an id, several ids, next or all)"))
 		} else if _, err := parseTaskSpec(o.tasks); err != nil {
@@ -552,10 +545,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 		errs = append(errs, fmt.Errorf("--timeout %s: a command's time limit must be greater than zero", o.timeout.value))
 	}
 	if !o.taskForm() && !o.statusForm() && !o.render && !o.migrate && !o.evidenceForm() {
-		for _, f := range []struct {
-			name  string
-			given bool
-		}{{"--force", o.force}, {"--dry-run", o.dryRun}} {
+		for _, f := range []namedFlag{{"--force", o.force}, {"--dry-run", o.dryRun}} {
 			if f.given {
 				errs = append(errs, fmt.Errorf("%s has no effect without --task or --status: it applies to the task form and the status form", f.name))
 			}
@@ -564,7 +554,26 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if len(errs) == 0 {
 		return nil
 	}
-	return usageInfo(errors.Join(errs...), hint)
+	return cli.UsageFailure(errors.Join(errs...), hint)
+}
+
+// namedFlag is a flag or a form of the call under the name a refusal gives
+// it, with whether the call gives it.
+type namedFlag struct {
+	name  string
+	given bool
+}
+
+// clashes are the refusals of a call that gives subject together with any of
+// others: one for each that is given, in their order.
+func clashes(subject string, others []namedFlag) []error {
+	var errs []error
+	for _, f := range others {
+		if f.given {
+			errs = append(errs, fmt.Errorf("%s and %s are two operations: give one", subject, f.name))
+		}
+	}
+	return errs
 }
 
 // gateFlagErrors are the faults of a call that is not the gate form and gives
@@ -599,18 +608,11 @@ func (o *options) verifyErrors(ref string) []error {
 	if ref == "" {
 		errs = append(errs, errors.New("--verify-evidence needs a package: name the package whose evidence to check"))
 	}
-	for _, f := range []struct {
-		name  string
-		given bool
-	}{
+	errs = append(errs, clashes("--verify-evidence", []namedFlag{
 		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
 		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
 		{"--evidence", o.evidenceForm()}, {"--gate", o.gateForm()}, {"--gate-report", o.gateReport},
-	} {
-		if f.given {
-			errs = append(errs, fmt.Errorf("--verify-evidence and %s are two operations: give one", f.name))
-		}
-	}
+	})...)
 	return errs
 }
 
@@ -640,17 +642,10 @@ func (o *options) evidenceErrors(ref string) []error {
 	if o.force {
 		errs = append(errs, errors.New("--force has no effect with --evidence: no test's rule can be skipped when its runs are recorded"))
 	}
-	for _, f := range []struct {
-		name  string
-		given bool
-	}{
+	errs = append(errs, clashes("--evidence", []namedFlag{
 		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
 		{"the status form (--status, --by)", o.statusForm()}, {"--gate", o.gateForm()}, {"--gate-report", o.gateReport},
-	} {
-		if f.given {
-			errs = append(errs, fmt.Errorf("--evidence and %s are two operations: give one", f.name))
-		}
-	}
+	})...)
 	return errs
 }
 
@@ -661,17 +656,10 @@ func (o *options) nextErrors(ref string) []error {
 	if ref != "" {
 		errs = append(errs, fmt.Errorf("--next takes no input, got %q: it chooses among every package under the spec root", ref))
 	}
-	for _, f := range []struct {
-		name  string
-		given bool
-	}{
+	errs = append(errs, clashes("--next", []namedFlag{
 		{"--validate", o.validate}, {"--list", o.list}, {"--render", o.render}, {"--migrate", o.migrate},
 		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-	} {
-		if f.given {
-			errs = append(errs, fmt.Errorf("--next and %s are two operations: give one", f.name))
-		}
-	}
+	})...)
 	return errs
 }
 
@@ -691,18 +679,11 @@ func (o *options) gateErrors(ref string) ([]error, *cli.FixHint) {
 	if o.base.given && o.gate.value != gateLevels[0] {
 		errs = append(errs, fmt.Errorf("--base goes with --gate task: the %s level runs all_tests, from no base", o.gate.value))
 	}
-	for _, f := range []struct {
-		name  string
-		given bool
-	}{
+	errs = append(errs, clashes("--gate", []namedFlag{
 		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
 		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
 		{"--gate-report", o.gateReport},
-	} {
-		if f.given {
-			errs = append(errs, fmt.Errorf("--gate and %s are two operations: give one", f.name))
-		}
-	}
+	})...)
 	return errs, hint
 }
 
@@ -714,17 +695,10 @@ func (o *options) gateReportErrors(ref string) []error {
 	if ref == "" {
 		errs = append(errs, errors.New("--gate-report needs a package: name the package whose gate runs to sum"))
 	}
-	for _, f := range []struct {
-		name  string
-		given bool
-	}{
+	errs = append(errs, clashes("--gate-report", []namedFlag{
 		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
 		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-	} {
-		if f.given {
-			errs = append(errs, fmt.Errorf("--gate-report and %s are two operations: give one", f.name))
-		}
-	}
+	})...)
 	return errs
 }
 
@@ -734,17 +708,10 @@ func (o *options) gateReportErrors(ref string) []error {
 // the sweep and not with one package.
 func (o *options) sweepErrors(flag, forceInert, ref string) []error {
 	var errs []error
-	for _, f := range []struct {
-		name  string
-		given bool
-	}{
+	errs = append(errs, clashes(flag, []namedFlag{
 		{"--validate", o.validate}, {"--list", o.list},
 		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-	} {
-		if f.given {
-			errs = append(errs, fmt.Errorf("%s and %s are two operations: give one", flag, f.name))
-		}
-	}
+	})...)
 	if o.force {
 		errs = append(errs, fmt.Errorf("--force has no effect with %s: %s", flag, forceInert))
 	}
@@ -765,14 +732,7 @@ func (o *options) statusErrors() ([]error, *cli.FixHint) {
 	if o.taskForm() {
 		errs = append(errs, errors.New("the status form (--status) and the task form (--task, --state) are two operations: give one"))
 	}
-	for _, f := range []struct {
-		name  string
-		given bool
-	}{{"--validate", o.validate}, {"--list", o.list}} {
-		if f.given {
-			errs = append(errs, fmt.Errorf("the status form (--status) and %s are two operations: give one", f.name))
-		}
-	}
+	errs = append(errs, clashes("the status form (--status)", []namedFlag{{"--validate", o.validate}, {"--list", o.list}})...)
 	status := o.status.value
 	switch {
 	case !o.status.given:
@@ -826,7 +786,7 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 			return cli.ExitOK
 		}
 		fmt.Fprintf(stderr, "%s: %v\n", tool, err)
-		return emit(stdout, run, cli.ExitUsage, nil, usageInfo(err, nil))
+		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(err, nil))
 	}
 	if o.version {
 		fmt.Fprintf(stdout, "%s %s\n", tool, spec.Identity())
@@ -846,7 +806,7 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 		if cli.IsTerminal(stdout) {
 			return cli.ExitUsage
 		}
-		return emit(stdout, run, cli.ExitUsage, nil, usageInfo(errors.New(noInputMessage), nil))
+		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(errors.New(noInputMessage), nil))
 	}
 	if refusal := o.check(ref); refusal != nil {
 		fmt.Fprintf(stderr, "%s: %s\n", tool, refusal.Message)
@@ -866,10 +826,6 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 
 const noInputMessage = "no input: give a spec package's directory, a file inside it, or its number or name under the spec root, or --list or --next"
 
-func usageInfo(err error, hint *cli.FixHint) *cli.ErrorInfo {
-	return &cli.ErrorInfo{Stage: "usage", Category: "usage", Message: err.Error(), FixHint: hint}
-}
-
 // emit builds the envelope and writes it. A nil *Result is no result.
 func emit(stdout io.Writer, run *cli.Run, code int, result *Result, failure *cli.ErrorInfo) int {
 	var r any
@@ -883,28 +839,13 @@ func emit(stdout io.Writer, run *cli.Run, code int, result *Result, failure *cli
 	return cli.Emit(stdout, run.Envelope(code, r, failure))
 }
 
-// selfDescription is the document --schema prints in place of running.
-type selfDescription struct {
-	Tool        string           `json:"tool"`
-	Description string           `json:"description"`
-	Input       selfDescribeIn   `json:"input"`
-	Flags       cli.SchemaObject `json:"flags"`
-	Result      cli.SchemaObject `json:"result"`
-	ExitCodes   map[int]string   `json:"exit_codes"`
-}
-
-type selfDescribeIn struct {
-	Description string   `json:"description"`
-	Examples    []string `json:"examples"`
-}
-
 // describe builds the self-description from the flag set and the Go types.
 // It reads nothing else: no directory, no environment.
-func describe(fs *flag.FlagSet) selfDescription {
-	return selfDescription{
+func describe(fs *flag.FlagSet) cli.SelfDescription {
+	return cli.SelfDescription{
 		Tool:        tool,
 		Description: description,
-		Input: selfDescribeIn{
+		Input: cli.SelfDescribeIn{
 			Description: inputDescription,
 			Examples:    []string{".specs/16_indexed_code_search", "16", "indexed_code_search", ".specs/16_indexed_code_search/tasks.json"},
 		},

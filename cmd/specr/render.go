@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agent-fox-dev/spec/afspec"
@@ -187,7 +188,7 @@ func render(spec *afspec.Spec, opts renderOptions, res *Result, run *cli.Run) {
 		res.Markdown = spec.RenderCombined(budget...)
 		res.Reduced = reducedCombined(spec, res.Markdown)
 		for _, key := range Sections {
-			if key == "architecture" && (spec.Architecture == "" || has(res.Reduced, ReducedArchitecture)) {
+			if key == "architecture" && (spec.Architecture == "" || slices.Contains(res.Reduced, ReducedArchitecture)) {
 				continue
 			}
 			res.Sections = append(res.Sections, key)
@@ -202,7 +203,7 @@ func render(spec *afspec.Spec, opts renderOptions, res *Result, run *cli.Run) {
 				code(res.SpecID+"_"+res.SpecName), res.Task.ID, res.Task.Title)
 		}
 		for _, key := range Sections {
-			if opts.sections != nil && !has(opts.sections, key) {
+			if opts.sections != nil && !slices.Contains(opts.sections, key) {
 				continue
 			}
 			body, ok := parts[key]
@@ -253,15 +254,6 @@ func reducedParts(spec *afspec.Spec, got, full map[string]string) []string {
 		out = append(out, ReducedCheckDetail)
 	}
 	return out
-}
-
-func has(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 // code renders s as a Markdown code span.

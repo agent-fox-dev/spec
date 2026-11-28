@@ -3,7 +3,9 @@ package afspec
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -41,11 +43,7 @@ func unknownIn(v any, t reflect.Type, path string) []string {
 			return nil
 		}
 		fields := jsonFields(t)
-		keys := make([]string, 0, len(obj))
-		for k := range obj {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(obj))
 		for _, k := range keys {
 			if IsExtensionKey(k) {
 				continue
