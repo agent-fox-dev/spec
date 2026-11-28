@@ -83,6 +83,102 @@ func untestedItem() map[string]any {
 	}
 }
 
+// defectItem is an open item for a fault the branch left, of the severity
+// given.
+func defectItem(severity string) map[string]any {
+	return map[string]any{
+		"kind":     "defect",
+		"severity": severity,
+		"title":    "the retry log repeats the delivery id",
+		"missing":  "one log line per retry",
+		"why":      "the scheduler logs before and after the backoff",
+		"ids":      []any{"REQ-1.2"},
+		"evidence": []any{"retry/log.go:17"},
+		"closes":   "a test that counts one log line per retry",
+	}
+}
+
+// deviationEntry is a deviation a task declared, with the ADR that records
+// it.
+func deviationEntry() map[string]any {
+	return map[string]any{
+		"key":    "D-2",
+		"reason": "the cap is counted per delivery, not per message",
+		"adr":    "docs/adr/31-cap-the-retries.md",
+	}
+}
+
+// passingGate is speca's answer to a full gate that ran both commands and
+// passed.
+func passingGate() map[string]any {
+	return map[string]any{
+		"level":     "full",
+		"verdict":   "pass",
+		"clean_env": false,
+		"commands": []any{
+			map[string]any{"name": "linter", "exit_code": 0, "seconds": 0.137},
+			map[string]any{"name": "all_tests", "exit_code": 0, "seconds": 0.148},
+		},
+		"seconds": 0.285,
+	}
+}
+
+// reusedGate is speca's answer to a full gate answered from a recorded pass,
+// which ran nothing.
+func reusedGate() map[string]any {
+	return map[string]any{
+		"level":     "full",
+		"verdict":   "pass",
+		"clean_env": false,
+		"reused":    map[string]any{"commit": "4388b9495c00bde4933113a81f32c2aeb7e5ea1d", "at": "2026-11-12T16:59:27Z", "seconds": 0.285},
+		"commands":  []any{},
+		"seconds":   0,
+		"slowest": []any{
+			map[string]any{"unit": "github.com/acme/search", "seconds": 1.208},
+			map[string]any{"unit": "github.com/acme/index", "seconds": 0.64},
+		},
+	}
+}
+
+// at applies the change to the object the key holds.
+func at(key string, change func(map[string]any)) func(map[string]any) {
+	return func(doc map[string]any) { change(doc[key].(map[string]any)) }
+}
+
+// withTask sets tasks to one done task, changed as given.
+func withTask(change func(map[string]any)) func(map[string]any) {
+	return withEntry("tasks", taskEntry(1, "done"), change)
+}
+
+// withDeviation sets deviations to one deviation, changed as given.
+func withDeviation(change func(map[string]any)) func(map[string]any) {
+	return withEntry("deviations", deviationEntry(), change)
+}
+
+// withRun sets run to the trailer's object, changed as given.
+func withRun(change func(map[string]any)) func(map[string]any) {
+	return func(doc map[string]any) {
+		run := implRun()
+		change(run)
+		doc["run"] = run
+	}
+}
+
+// withGate sets gate to a passing full gate, changed as given.
+func withGate(change func(map[string]any)) func(map[string]any) {
+	return func(doc map[string]any) {
+		gate := passingGate()
+		change(gate)
+		doc["gate"] = gate
+	}
+}
+
+// withCommand sets gate to a passing full gate whose first command is
+// changed as given.
+func withCommand(change func(map[string]any)) func(map[string]any) {
+	return withGate(func(gate map[string]any) { change(gate["commands"].([]any)[0].(map[string]any)) })
+}
+
 // failedGate is speca's answer to a full gate whose suite failed.
 func failedGate() map[string]any {
 	return map[string]any{
@@ -145,6 +241,21 @@ func TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites(t *testing.T) {
 			set("package", pkg(implResult())), withPackage("status", "sealed"))},
 		{"refused_dependency naming its package and pushing nothing", all(implRefusal("refused_dependency"),
 			set("package", pkg(implResult()), "pushed", false))},
+		{"tasks done on a failing baseline, dropped and done", all(set("tasks", []any{
+			taskEntry(1, "done"), taskEntry(2, "dropped"), taskEntry(3, "done")}),
+			func(doc map[string]any) {
+				set("verdict", "pass_baseline_failing")(doc["tasks"].([]any)[0].(map[string]any))
+			})},
+		{"a deviation with its ADR", set("deviations", []any{deviationEntry()})},
+		{"open items counted by kind", all(set("outcome", "complete_with_open_items",
+			"open_items", []any{untestedItem(), defectItem("minor"), defectItem("minor")}),
+			withRun(at("open_items", set("opened", map[string]any{"untested": 1, "defect:minor": 2}))))},
+		{"a reused full gate as speca answers it", set("gate", reusedGate())},
+		{"a gate command with its log and tail", all(set("outcome", "gate_failed", "gate", failedGate()),
+			func(doc map[string]any) {
+				command := doc["gate"].(map[string]any)["commands"].([]any)[0].(map[string]any)
+				command["log"] = "~/.local/state/agent-fox/speca/docrepo-348918aa290c4691/logs/20261112T165928Z-all_tests-250984260.log"
+			})},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := validateImpl(t, schema, compileErr, c); err != nil {
@@ -199,6 +310,32 @@ func TestImplResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 		{implCase{"a parked run at task zero", parkedAt(0)}, "parked"},
 		{implCase{"a failed gate without gate", set("outcome", "gate_failed")}, "gate"},
 		{implCase{"a complete run with a failing gate", set("gate", failedGate())}, "gate"},
+		{implCase{"a task without number", withTask(without("number"))}, "number"},
+		{implCase{"a task without outcome", withTask(without("outcome"))}, "outcome"},
+		{implCase{"a task numbered zero", withTask(set("number", 0))}, "number"},
+		{implCase{"a task parked as its outcome", withTask(set("outcome", "parked"))}, "outcome"},
+		{implCase{"a done task without commit", withTask(without("commit"))}, "commit"},
+		{implCase{"a done task without verdict", withTask(without("verdict"))}, "verdict"},
+		{implCase{"a task of verdict green", withTask(set("verdict", "green"))}, "verdict"},
+		{implCase{"a task with an empty commit", withTask(set("commit", ""))}, "commit"},
+		{implCase{"a task with a title", withTask(set("title", "Bound the retries"))}, "title"},
+		{implCase{"a deviation without key", withDeviation(without("key"))}, "key"},
+		{implCase{"a deviation without reason", withDeviation(without("reason"))}, "reason"},
+		{implCase{"a deviation without adr", withDeviation(without("adr"))}, "adr"},
+		{implCase{"a deviation with an empty reason", withDeviation(set("reason", ""))}, "reason"},
+		{implCase{"a run without gate", withRun(without("gate"))}, "gate"},
+		{implCase{"a run without open_items", withRun(without("open_items"))}, "open_items"},
+		{implCase{"a run gate without full", withRun(at("gate", without("full")))}, "full"},
+		{implCase{"a run gate whose full has no runs", withRun(at("gate", at("full", without("runs"))))}, "runs"},
+		{implCase{"run open items without opened", withRun(at("open_items", without("opened")))}, "opened"},
+		{implCase{"an opened count that is not a number", withRun(at("open_items",
+			set("opened", map[string]any{"untested": "one"})))}, "untested"},
+		{implCase{"a gate without verdict", withGate(without("verdict"))}, "verdict"},
+		{implCase{"a gate without commands", withGate(without("commands"))}, "commands"},
+		{implCase{"a gate of verdict green", withGate(set("verdict", "green"))}, "verdict"},
+		{implCase{"a gate command without name", withCommand(without("name"))}, "name"},
+		{implCase{"a gate command without exit_code", withCommand(without("exit_code"))}, "exit_code"},
+		{implCase{"a gate command without seconds", withCommand(without("seconds"))}, "seconds"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateImpl(t, schema, compileErr, c.implCase)

@@ -19,12 +19,12 @@
     "pushed": { "type": "boolean", "description": "Whether the branch's head is on origin: true for complete, complete_with_open_items, parked and gate_failed, false for push_failed. A refusal pushes nothing of its own; the schema takes either value for it." },
     "tasks": {
       "type": "array",
-      "items": { "type": "object" },
+      "items": { "$ref": "#/$defs/task" },
       "description": "Every task of the package, in order, with the state it ended in. Required when the run got past its refusals."
     },
     "deviations": {
       "type": "array",
-      "items": { "type": "object" },
+      "items": { "$ref": "#/$defs/deviation" },
       "description": "Every deviation the tasks declared, each with the ADR that records it. Required when the run got past its refusals."
     },
     "open_items": {
@@ -33,15 +33,9 @@
       "description": "What a landing would have filed as issues, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items."
     },
     "summary": { "type": "string", "minLength": 1, "description": "The record a merge commit would have held, in Markdown. Required for complete, complete_with_open_items and gate_failed." },
-    "run": { "type": "object", "description": "The object of the AF-Run trailer: the gate report and the open items by kind. Required for complete, complete_with_open_items and gate_failed." },
+    "run": { "$ref": "#/$defs/run" },
     "parked": { "$ref": "#/$defs/parked" },
-    "gate": {
-      "type": "object",
-      "description": "speca's answer to the last full gate on the branch tip, its result.gate object copied. Required for gate_failed; on complete and complete_with_open_items its verdict is pass.",
-      "properties": {
-        "verdict": { "type": "string", "enum": ["pass", "fail", "not_run"], "description": "The gate's verdict." }
-      }
-    }
+    "gate": { "$ref": "#/$defs/gate" }
   },
   "required": ["skill", "mode", "outcome", "branch", "head", "pushed"],
   "additionalProperties": false,
@@ -104,6 +98,116 @@
       },
       "required": ["spec_dir", "spec_id", "spec_name", "title", "status", "profile"],
       "additionalProperties": false
+    },
+    "task": {
+      "type": "object",
+      "description": "One task of the package in the state it ended in. A done task carries the commit that landed it and its gate verdict.",
+      "properties": {
+        "number": { "type": "integer", "minimum": 1, "description": "The task's number in tasks.json." },
+        "outcome": { "type": "string", "enum": ["done", "dropped", "in_progress", "pending"], "description": "The task's state: done, dropped, in_progress for the parked task, pending for the tasks after it." },
+        "commit": { "type": "string", "minLength": 1, "description": "The commit that landed the task, in full hex. Required for a done task." },
+        "verdict": { "type": "string", "enum": ["pass", "pass_baseline_failing", "regressed", "still_failing", "gate_failed"], "description": "The task gate's verdict, a row of the table in af-impl's section 5: pass, pass_baseline_failing, regressed, still_failing or gate_failed. Required for a done task." }
+      },
+      "required": ["number", "outcome"],
+      "additionalProperties": false,
+      "if": { "properties": { "outcome": { "const": "done" } }, "required": ["outcome"] },
+      "then": { "required": ["commit", "verdict"] }
+    },
+    "deviation": {
+      "type": "object",
+      "description": "A deviation a task declared, and the ADR that records it.",
+      "properties": {
+        "key": { "type": "string", "minLength": 1, "description": "The deviation's key, as the Deviation trailer of its task's commit gives it." },
+        "reason": { "type": "string", "minLength": 1, "description": "Why the implementation diverged." },
+        "adr": { "type": "string", "minLength": 1, "description": "The path of the ADR that records the decision, or of the document the repository's instructions put decisions in." }
+      },
+      "required": ["key", "reason", "adr"],
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "description": "The object of the AF-Run trailer a merge commit would have carried: the gate report and the open items by kind. Required for complete, complete_with_open_items and gate_failed.",
+      "properties": {
+        "gate": { "$ref": "#/$defs/gate_report" },
+        "open_items": { "$ref": "#/$defs/open_item_counts" }
+      },
+      "required": ["gate", "open_items"],
+      "additionalProperties": false
+    },
+    "gate_report": {
+      "type": "object",
+      "description": "The gate runs since the baseline, copied from speca <package> --gate-report --since <baseline commit>.",
+      "properties": {
+        "full": { "$ref": "#/$defs/gate_runs" },
+        "task": { "$ref": "#/$defs/gate_runs" },
+        "baseline_full_seconds": { "type": "number", "minimum": 0, "description": "The full gate's seconds at the baseline." },
+        "last_full_seconds": { "type": "number", "minimum": 0, "description": "The last full gate's seconds, on the branch tip." }
+      },
+      "required": ["full", "task", "baseline_full_seconds", "last_full_seconds"],
+      "additionalProperties": false
+    },
+    "gate_runs": {
+      "type": "object",
+      "description": "The gate runs of one level.",
+      "properties": {
+        "runs": { "type": "integer", "minimum": 0, "description": "How many gates of the level ran or were reused." },
+        "seconds": { "type": "number", "minimum": 0, "description": "Their seconds, summed." },
+        "reused": { "type": "integer", "minimum": 0, "description": "How many of them were answered from a recorded pass." }
+      },
+      "required": ["runs", "seconds", "reused"],
+      "additionalProperties": false
+    },
+    "open_item_counts": {
+      "type": "object",
+      "description": "The open items of the run by kind, a defect as defect:<severity>. opened counts the result's open_items; closed, passed_on and reclassified are empty, because the run reads and writes no issue.",
+      "properties": {
+        "opened": { "$ref": "#/$defs/counts" },
+        "closed": { "$ref": "#/$defs/counts" },
+        "passed_on": { "$ref": "#/$defs/counts" },
+        "reclassified": { "$ref": "#/$defs/counts" }
+      },
+      "required": ["opened", "closed", "passed_on", "reclassified"],
+      "additionalProperties": false
+    },
+    "counts": {
+      "type": "object",
+      "description": "Counts keyed by kind, a defect as defect:<severity>.",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "gate": {
+      "type": "object",
+      "description": "speca's answer to the last full gate on the branch tip, its result.gate object copied. Required for gate_failed; on complete and complete_with_open_items its verdict is pass. The object and its commands may carry members of speca's answer this schema does not name, so that a new one does not make a result invalid.",
+      "properties": {
+        "level": { "type": "string", "description": "The gate's level, full for the gate on the tip." },
+        "verdict": { "type": "string", "enum": ["pass", "fail", "not_run"], "description": "The gate's verdict." },
+        "reason": { "type": "string", "description": "Why the gate is not_run." },
+        "clean_env": { "type": "boolean", "description": "Whether the commands ran with --clean-env." },
+        "base": { "type": "string", "description": "A task gate that ran affected_tests only: the commit that replaced {base}." },
+        "seconds": { "type": "number", "description": "The sum of the commands' seconds; 0 when a pass was reused." },
+        "reused": { "type": "object", "description": "The recorded pass the gate was answered from: its commit, at and seconds; absent when the commands ran." },
+        "commands": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/gate_command" },
+          "description": "One entry per command that ran, in run order; empty when a pass was reused."
+        },
+        "slowest": { "type": "array", "description": "A full gate's slowest units, each {unit, seconds}, at most five." },
+        "budget": { "type": "object", "description": "A full gate's time budget: seconds, exceeded and over_by_seconds." },
+        "growth": { "type": "object", "description": "A full gate's growth against the full gate of the merge base: base_seconds and grew_by." }
+      },
+      "required": ["verdict", "commands"]
+    },
+    "gate_command": {
+      "type": "object",
+      "description": "One command the gate ran.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "The command's name: linter, all_tests or affected_tests." },
+        "exit_code": { "type": "integer", "description": "The command's exit code." },
+        "seconds": { "type": "number", "minimum": 0, "description": "The command's seconds, to the millisecond." },
+        "log": { "type": "string", "description": "The path of the command's log." },
+        "tail": { "type": "string", "description": "The last 40 lines of a failed command's output." },
+        "timed_out": { "type": "boolean", "description": "Whether the command was ended at the timeout." }
+      },
+      "required": ["name", "exit_code", "seconds"]
     },
     "parked": {
       "type": "object",

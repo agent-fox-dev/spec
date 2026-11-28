@@ -43,8 +43,9 @@ What they say to read first, §3 settles.
 ## Run to the end
 
 This is one run, not a conversation: read the package, survey, every task,
-conformance, the merge, the report. Nobody has to say "continue". The
-person watching reads what you write as it appears and may interrupt; you do
+conformance, the merge, the report; with `--no-merge` it ends at the push of
+the work branch and commits nothing to the base branch. Nobody has to say
+"continue". The person watching reads what you write as it appears and may interrupt; you do
 not wait for them. If their request asks for a stop (after the survey, after
 task N), stop there and say which command continues; otherwise go to the end.
 A subagent's return is not a stop.
@@ -416,9 +417,10 @@ leaves, and the fallbacks when `issue` is not installed.
 - Start the next task before the current one has landed or been parked.
 - Stop between tasks, ask whether to go on, or end a turn for any reason
   *Run to the end* does not list.
-- Commit to the base branch anything but the one merge of §7, merge on a
-  verdict that is not landable, or squash. Force-push, or rewrite a landed
-  commit.
+- Commit to the base branch anything but the one merge of §7 (with
+  `--no-merge`, anything: the run ends at the push of the work branch),
+  merge on a verdict that is not landable, or squash. Force-push, or rewrite
+  a landed commit.
 - Stash, reset or otherwise change the user's uncommitted work.
 - Widen the change to things no task asked for.
 - Put a spec, requirement, criterion or path id in code, a test name, a test

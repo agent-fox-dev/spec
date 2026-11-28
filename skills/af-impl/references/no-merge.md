@@ -35,9 +35,9 @@ This takes the place of §2's check of the branch and of all of §4.
 - The package must resolve with `speca <package>` in the checked-out tree:
   a package that is on another branch, or on none, is not on this one.
 - The branch may already hold commits ahead of the base: the package's own,
-  and earlier work of the same package. The run continues that work as §4
-  describes for a branch that exists: a `wip:` commit at the tip is dropped,
-  and `speca <package>`, run on the branch, says where the plan stands.
+  and earlier work of the same package. The run continues that work as
+  *Continuing* below says, and `speca <package>`, run on the branch, says
+  where the plan stands.
 - The run creates no branch and switches to none: the controller made this
   one for the work, and a branch of the run's own would leave the
   controller's empty.
@@ -80,3 +80,147 @@ branch, merge into the base branch and push it, which is what the caller
 asked the run not to do. Every other instruction of the repository still
 holds: the steering, where documents live, the tests, the commit style. A
 run without `--no-merge` is unchanged.
+
+## The end
+
+This takes the place of §7 and of [landing.md](landing.md): there is no
+merged tree, and the caller that lands the work gates what it lands.
+
+After the conformance pass (§6), on the tip of the work branch:
+
+1. `speca <package> --gate full`, and, in a package that requires evidence
+   (`evidence_required`), `speca <package> --verify-evidence` after it,
+   which runs every recorded test of every done task again. Each verdict is
+   read with the §5 table; for the evidence check, a `fail` is not
+   landable, and a `not_run` is reported with its `reason`.
+2. `speca <package> --gate-report --since <baseline commit>`, for the
+   record (below).
+3. Push the work branch: `git push -u origin <branch>`. A refused push is
+   never forced.
+
+On a landable verdict of both, the push ends the run, on the work branch,
+with `complete` or `complete_with_open_items`; on one that is not, the
+branch is pushed all the same and the run ends with `gate_failed`. The run
+does not check out, pull, merge into or push the base branch, runs no
+merge and writes no merge commit. It does not seal the package.
+
+## The record
+
+What the merge commit's message would have held goes into the result, since
+there is no merge commit to carry it.
+
+`summary` is that message's body, in Markdown, section by section as
+[landing.md](landing.md) gives it: the open items first, under
+`## Not complete: open items`, each with its kind and without an issue,
+since none is opened; the deviations and how the tasks handled them; one
+entry per task with its commit, files changed, test verdicts, the test each
+of its criteria maps to, and any test-first deviation; the verification,
+before and after, with the gate report and the evidence check's verdict;
+and the conformance findings and what was done about each. It is assembled
+from `git log` and from what ran, never from memory. It carries no `Spec:`
+or `AF-Run:` line: `run` is the trailer.
+
+`run` is the object of the `AF-Run:` trailer. Its `gate` is copied from
+`speca <package> --gate-report --since <baseline commit>`: `full` and
+`task`, each with `runs`, `seconds` and `reused`, and
+`baseline_full_seconds` and `last_full_seconds`. Its `open_items.opened`
+counts the result's open items by kind, a defect as `defect:<severity>`;
+`closed`, `passed_on` and `reclassified` are `{}`, because the run reads
+and writes no issue.
+
+## The outcomes
+
+- `complete`: every task is `done` or `dropped`, the full gate and the
+  evidence check on the tip are landable, the branch is pushed, and no open
+  item remains.
+- `complete_with_open_items`: the same, with at least one open item.
+- `parked`: a task failed its second attempt (§5). Its `wip:` commit stays
+  at the tip of the work branch, and the branch is pushed with it, because
+  unfinished work is lost with the clone unless it is. The run stays on the
+  work branch instead of returning to the base branch, and `parked` holds
+  the task's number and the output of the check that failed. No
+  conformance pass and no full gate run.
+- `gate_failed`: every task is done, and the full gate or the evidence
+  check on the tip is not landable. The branch is pushed all the same, and
+  `gate` holds `speca`'s answer to the full gate; when the evidence check
+  failed, `summary` names each test that did not pass.
+- `push_failed`: the push was refused, whatever the run would otherwise
+  have ended with. `reason` is git's message, and the commits stay local.
+- `refused_branch`, `refused_dirty`, `refused_package`,
+  `refused_dependency`: as *The refusals* says.
+
+## The result file
+
+`--result <file>` is taken with `--no-merge`. Given without it (or
+`--rework`), the skill says `--result needs --unattended, --no-merge or
+--rework` and does nothing.
+
+The run writes the document once, as the last thing it does, after a
+refusal too: a caller should not have to tell a refusal from a crash by a
+missing file. It is one JSON object that validates against the schema the
+`spec` repository publishes, `specification/schemas/af-impl-result.v1.json`;
+a member the schema does not name is refused, so write no other, except
+inside `gate`, which is `speca`'s answer copied as it is. Its members:
+
+- `skill`: `af-impl`. `mode`: `no_merge`.
+- `outcome`: how the run ended, one of the outcomes above.
+- `reason`: why the run refused, or git's message for `push_failed`;
+  required for every refusal and for `push_failed`, left out otherwise.
+- `package`: the package, as `speca <package>` reports it when the run
+  ends: `spec_dir`, `spec_id`, `spec_name`, `title`, `status` (`draft` or
+  `active`) and `profile` (`full` or `lite`). On a refusal it names the
+  package the refusal is about, whatever its status, and is left out when
+  `speca` could not read one.
+- `branch`: the work branch. `head`: the full hash of its `HEAD` when the
+  run ends.
+- `pushed`: whether `head` is on `origin`: `true` for `complete`,
+  `complete_with_open_items`, `parked` and `gate_failed`; `false` for
+  `push_failed`. A refusal pushes nothing and reports `head` as it stands:
+  `true` when that commit is already on `origin` (`git branch -r
+  --contains <head>` lists an `origin/` branch), `false` otherwise.
+- `tasks`: every task `speca <package>` lists, in order, each
+  `{"number", "outcome"}`: `outcome` is the task's state, `done`,
+  `dropped`, `in_progress` for the parked one or `pending` for those after
+  it, and a done task adds `commit`, the commit that landed it, and
+  `verdict`, the row of §5's table its gate gave: `pass`,
+  `pass_baseline_failing`, `regressed`, `still_failing` or `gate_failed`.
+- `deviations`: every deviation the tasks declared, each
+  `{"key", "reason", "adr"}`, `adr` being the path of the ADR that records
+  it, or of the document the repository's instructions put decisions in.
+- `open_items`: what a landing would have filed as issues, each with its
+  kind; `[]` when none is left.
+- `summary` and `run`: the record (above); required for `complete`,
+  `complete_with_open_items` and `gate_failed`, and written for `parked`
+  and `push_failed` when the record exists.
+- `parked`: for `parked`, `{"task", "output"}`.
+- `gate`: `speca`'s `result.gate` of the last full gate on the tip, copied
+  whole; required for `gate_failed`, and on the two `complete` outcomes its
+  `verdict` is `pass`.
+
+`package`, `tasks`, `deviations` and `open_items` are present, the lists
+possibly empty, on every outcome that got past the refusals, and left out
+on a refusal, save `package` as above.
+
+A path that cannot be written is said in the last message as
+`result file not written: <error>`, and the work is left as it is: the
+commits and the push stand.
+
+Without `--result`, a `--no-merge` run behaves the same and reports in the
+session only.
+
+## Continuing
+
+The same command, run again on a branch that was parked or whose push
+failed, continues it as §4 continues a branch, on the checked-out branch:
+tasks that are `done` are skipped, and `next_task` is where it starts.
+
+- A `wip:` commit at the tip that is on `origin` (`git branch -r --contains
+  HEAD` lists an `origin/` branch), the push of a parked run, is not dropped
+  by a reset: the next push would not be a fast-forward, and the skill
+  never force-pushes. `git revert --no-edit HEAD` adds one commit that
+  undoes it, the task starts again from the tree of the last landed commit,
+  and it is claimed as §4 says.
+- A `wip:` commit that is not on `origin`, left by a push that failed, is
+  dropped as §4 says.
+- With every task done, the run goes on to §6 and the end, and its push
+  carries the commits the failed push left.
