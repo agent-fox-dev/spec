@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-fox.dev/schemas/af-impl-result.v1.json",
+  "title": "af-impl result",
+  "description": "Schema for the result file an af-impl --no-merge run writes at the path --result names: one JSON document, written once as the last thing the run does, refusals included, that says how the run ended, what it produced and what it left open. A caller reads this file and nothing else of the session.",
+  "type": "object",
+  "properties": {
+    "skill": { "type": "string", "const": "af-impl", "description": "The skill that wrote the file." },
+    "mode": { "type": "string", "const": "no_merge", "description": "The mode the skill ran in." },
+    "outcome": {
+      "type": "string",
+      "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package"],
+      "description": "How the run ended. complete: every task is done, the full gate passed on the branch tip, nothing is left open, and the branch is pushed. complete_with_open_items: the same, with at least one open item. parked: a task failed twice and was committed as a wip: commit, which is pushed. gate_failed: every task is done and the full gate on the tip is not landable; the branch is pushed. push_failed: the work is committed and the push was refused. refused_branch: the checked-out branch is the base branch. refused_dependency: a dependency is neither sealed nor has its last task done. refused_dirty: the working tree has uncommitted changes. refused_package: a required file is missing, or the package does not resolve, does not validate, is neither draft nor active, has drifted, or refuses the first task move. A refusal changes nothing."
+    },
+    "reason": { "type": "string", "minLength": 1, "description": "Why the run refused, or git's message for a refused push. Required for every refused_ outcome and for push_failed." },
+    "package": { "$ref": "#/$defs/package" },
+    "branch": { "type": "string", "minLength": 1, "description": "The branch that was checked out, which the run committed to and pushed; the run creates and switches to none." },
+    "head": { "type": "string", "minLength": 1, "description": "The commit the branch's HEAD is at when the run ends, in full hex." },
+    "pushed": { "type": "boolean", "description": "Whether the branch's head is on origin: true for complete, complete_with_open_items, parked and gate_failed, false for push_failed. A refusal pushes nothing of its own; the schema takes either value for it." },
+    "tasks": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "Every task of the package, in order, with the state it ended in. Required when the run got past its refusals."
+    },
+    "deviations": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "Every deviation the tasks declared, each with the ADR that records it. Required when the run got past its refusals."
+    },
+    "open_items": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "What a landing would have filed as issues, each with its kind. Required when the run got past its refusals; empty for complete, not empty for complete_with_open_items."
+    },
+    "summary": { "type": "string", "minLength": 1, "description": "The record a merge commit would have held, in Markdown. Required for complete, complete_with_open_items and gate_failed." },
+    "run": { "type": "object", "description": "The object of the AF-Run trailer: the gate report and the open items by kind. Required for complete, complete_with_open_items and gate_failed." },
+    "parked": { "$ref": "#/$defs/parked" },
+    "gate": {
+      "type": "object",
+      "description": "speca's answer to the last full gate on the branch tip, its result.gate object copied. Required for gate_failed; on complete and complete_with_open_items its verdict is pass.",
+      "properties": {
+        "verdict": { "type": "string", "enum": ["pass", "fail", "not_run"], "description": "The gate's verdict." }
+      }
+    }
+  },
+  "required": ["skill", "mode", "outcome", "branch", "head", "pushed"],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "outcome": { "pattern": "^(refused_|push_failed$)" } }, "required": ["outcome"] },
+      "then": { "required": ["reason"] }
+    },
+    {
+      "if": { "properties": { "outcome": { "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed"] } }, "required": ["outcome"] },
+      "then": {
+        "required": ["package", "tasks", "deviations", "open_items"],
+        "properties": { "package": { "properties": { "status": { "enum": ["draft", "active"] } } } }
+      }
+    },
+    {
+      "if": { "properties": { "outcome": { "enum": ["complete", "complete_with_open_items", "gate_failed"] } }, "required": ["outcome"] },
+      "then": { "required": ["summary", "run"] }
+    },
+    {
+      "if": { "properties": { "outcome": { "enum": ["complete", "complete_with_open_items", "parked", "gate_failed"] } }, "required": ["outcome"] },
+      "then": { "properties": { "pushed": { "const": true } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "push_failed" } }, "required": ["outcome"] },
+      "then": { "properties": { "pushed": { "const": false } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "complete" } }, "required": ["outcome"] },
+      "then": { "properties": { "open_items": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "complete_with_open_items" } }, "required": ["outcome"] },
+      "then": { "properties": { "open_items": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "enum": ["complete", "complete_with_open_items"] } }, "required": ["outcome"] },
+      "then": { "properties": { "gate": { "properties": { "verdict": { "const": "pass" } } } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "parked" } }, "required": ["outcome"] },
+      "then": { "required": ["parked"] }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "gate_failed" } }, "required": ["outcome"] },
+      "then": { "required": ["gate"] }
+    }
+  ],
+  "$defs": {
+    "package": {
+      "type": "object",
+      "description": "The package the run implemented, or the one a refusal names. A package the run got past its refusals with is draft or active; one a refusal names may hold any lifecycle status.",
+      "properties": {
+        "spec_dir": { "type": "string", "minLength": 1, "description": "The package's directory, as speca reports it (.specs/62_retry_budget)." },
+        "spec_id": { "type": "string", "minLength": 1, "description": "The package's number, zero-padded as in its directory name." },
+        "spec_name": { "type": "string", "minLength": 1, "description": "The package's snake_case name." },
+        "title": { "type": "string", "minLength": 1, "description": "The package's title, from its prd.md frontmatter." },
+        "status": { "type": "string", "enum": ["draft", "active", "sealed", "superseded", "archived"], "description": "The package's lifecycle status when the run ends." },
+        "profile": { "type": "string", "enum": ["full", "lite"], "description": "The package's profile." }
+      },
+      "required": ["spec_dir", "spec_id", "spec_name", "title", "status", "profile"],
+      "additionalProperties": false
+    },
+    "parked": {
+      "type": "object",
+      "description": "Where a parked run stopped: the task that failed twice and the output of the check that failed. Required for parked.",
+      "properties": {
+        "task": { "type": "integer", "minimum": 1, "description": "The number of the parked task." },
+        "output": { "type": "string", "minLength": 1, "description": "The output of the check that failed, as the check gave it." }
+      },
+      "required": ["task", "output"],
+      "additionalProperties": false
+    }
+  }
+}

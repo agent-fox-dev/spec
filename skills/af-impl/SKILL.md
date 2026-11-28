@@ -1,7 +1,7 @@
 ---
 name: af-impl
 description: Implement a version 3 specification package with the user watching. Reads the spec's three artefacts, surveys how they map onto the code, then implements the tasks in order on one branch, each claimed with speca, test-first, verified by the spec's own checks, and recorded done with speca before it is committed, and runs from the survey to the merge into the base branch on its own, without waiting to be told to continue. Opens an issue for every open item the merge leaves, linked both ways, with the issue command. Never edits the spec, and merges only on checks that pass on the merged tree.
-argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended"
+argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended | <package> --no-merge [--base <branch>] [--result <file>]"
 disable-model-invocation: false
 ---
 
@@ -85,7 +85,11 @@ write does, and what to do without them.
 implement no package: follow [references/reconcile.md](references/reconcile.md)
 or [references/repair.md](references/repair.md) instead. `--unattended`, after
 the package, runs each implement task in a subagent:
-[references/unattended.md](references/unattended.md).
+[references/unattended.md](references/unattended.md). `--no-merge`, after the
+package, implements it on the checked-out branch and ends when that branch is
+pushed, with `--unattended` or without; `--base <branch>` names the base
+branch, a branch of origin, by default origin's default branch:
+[references/no-merge.md](references/no-merge.md).
 
 The argument the skill was given is a path to a spec package, such as
 `.specs/16_indexed_code_search`. It may also be a bare id (`16`), a name, or a
@@ -194,9 +198,6 @@ Read only files `git ls-files` lists. Read
 what the brief records, and which of the repository's documents the survey
 reads and which nothing reads.
 
-The survey also reads back the open items this package must take up or not
-build on, as [references/survey.md](references/survey.md) says.
-
 Show the brief, in full, before writing code, then go straight on to §4 in the
 same turn. The user can steer by interrupting; you do not wait for them to.
 
@@ -257,15 +258,12 @@ must all be `done` first):
    [references/test-first.md](references/test-first.md) in full once, before
    the first task's tests, and work from it for every later task without
    reading it again. It says how a task's checks become the project's own
-   tests — at the level where the behaviour lives, named for the behaviour,
-   in the test file of the area they exercise — and what each check kind
-   asserts.
+   tests, and what each check kind asserts.
 
    The gate is this. Run the new and extended tests and watch them fail
    **before** any implementation file changes, and keep the command and the
-   failure, because you report them. If the tests cannot compile until the task
-   adds a signature, add the minimal stub first, then see them fail on
-   behaviour and not on a compile error. A test that passes before the
+   failure, because you report them; test-first.md says what to do when they
+   cannot compile yet. A test that passes before the
    implementation proves nothing about it: when a red first run is impossible,
    say so as a test-first deviation, with the existing test that covers it,
    rather than burying it in notes.
@@ -352,13 +350,9 @@ its `result.next_task` name. When there is no `next_task` and no task is
 `pending` or `in_progress`, begin §6 the same way.
 
 **The integration task** is last, task N+1: `speca` claims and records it
-like any other, and `specr <package> --task N+1` renders every path with its
-smoke check and a `## Contracts` section. It exists to catch the wiring gaps
-component tests cannot see. Its section of
+like any other, and its section of
 [references/test-first.md](references/test-first.md), already read in step 4,
-says what it writes, traces and searches. A path that is not live in production code fails this
-task, and a recorded decision or a deferral does not satisfy it. A `lite`
-package has none.
+says what it is for, writes, traces and searches. A `lite` package has none.
 
 ## 6. Conformance
 
@@ -386,31 +380,22 @@ while the list is non-empty.
 
 Read [references/landing.md](references/landing.md) in full before pushing. It
 gives the issue every open item gets and how to look for one that exists
-already, the merge commit's message section by section, the merge itself, and
-the fallbacks when `issue` is not installed.
+already, the merge commit's message section by section, the merge itself,
+what is closed and passed on after the push, what a failed push or merge
+leaves, and the fallbacks when `issue` is not installed.
 
 - Push the branch to origin, unless the repository's instructions or the user
   say the branch stays local.
 - **Track the open items.** Every entry of the `unmet` list gets an issue
   before the merge, so the gap is tracked after it and the merge commit can
-  link each one. An issue that cannot be opened at all stops nothing: the
-  entry stays in the merge commit with `(no issue: <the reason>)`, and the
-  report gives the call that opens it.
+  link each one.
 - **Merge** the branch into the up-to-date base branch with `--no-ff`, and
   commit the merge only on a landable `--gate full`, then thorough target, on
   the merged tree. Its message holds what the run measured, open items
   first, and every claim in it comes from something that ran. A conflict or a
   verdict that is not landable aborts the merge.
 - **Push the base branch**, unless the branch stays local, and stay on it.
-  Do not seal the spec, though `speca <package>` now suggests
-  `speca <package> --status sealed`: the lifecycle is the owner's. Name that
-  call in the report.
-
-After the push, close each listed item the branch resolved and pass on what
-awaited this package ([references/landing.md](references/landing.md)).
-
-If a push or the merge fails, say exactly what failed and leave the branch and
-commits in place.
+  Do not seal the spec: name `speca <package> --status sealed` in the report.
 
 ## Never
 
