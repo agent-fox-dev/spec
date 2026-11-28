@@ -20,11 +20,11 @@ import (
 	"github.com/agent-fox-dev/agentkit-go/tools"
 	"github.com/agent-fox-dev/agentkit-go/workspace"
 
+	"github.com/agent-fox-dev/aflib/issuex"
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/agentrun"
 	"github.com/agent-fox-dev/spec/internal/cli"
-	"github.com/agent-fox-dev/spec/internal/issuex"
 )
 
 // The tests drive the real pipeline — the scaffolding, afspec's validation,

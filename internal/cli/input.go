@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/agent-fox-dev/spec/internal/issuex"
+	"github.com/agent-fox-dev/aflib/issuex"
 )
 
 // SourceKind is what the single argument turned out to be.

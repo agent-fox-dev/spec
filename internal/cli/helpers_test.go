@@ -16,8 +16,8 @@ import (
 	"github.com/agent-fox-dev/agentkit-go/tools"
 	"github.com/agent-fox-dev/agentkit-go/workspace"
 
+	"github.com/agent-fox-dev/aflib/issuex"
 	"github.com/agent-fox-dev/spec/internal/agentrun"
-	"github.com/agent-fox-dev/spec/internal/issuex"
 )
 
 // newApp is an App whose Exec records the Deps it was given and, unless exec
