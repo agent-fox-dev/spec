@@ -184,7 +184,9 @@ branches, merging and pushing; every other instruction still holds.
 
 Running the same command again on a branch that was parked, or whose push
 failed, continues it. A `wip:` commit already on `origin` is undone with
-`git revert`, never reset and force-pushed; one that is not is dropped.
+`git revert`, never reset and force-pushed; one that is not is dropped. A
+branch whose tasks are all done goes straight on to the conformance pass and
+the push.
 
 ### Outcomes
 
@@ -192,12 +194,12 @@ failed, continues it. A `wip:` commit already on `origin` is undone with
 |---|---|---|
 | `complete` | Every task is `done` or `dropped`, the full gate (and the evidence check) on the tip is landable, the branch is pushed, and no open item remains. | yes |
 | `complete_with_open_items` | The same, with at least one entry in `open_items`. | yes |
-| `parked` | A task failed its second attempt; its `wip:` commit is the tip, and `parked` holds its number and the failing check's output. | yes |
+| `parked` | A task failed its second attempt, or `speca` refused its claim or its `done`; its `wip:` commit is the tip, and `parked` holds its number and the failing check's output (or speca's message). | yes |
 | `gate_failed` | Every task is done and the full gate or the evidence check on the tip is not landable; `gate` holds speca's answer. | yes |
 | `push_failed` | The push was refused; `reason` holds git's message, and the commits stay local. | no |
 | `refused_branch` | The checked-out branch is the base branch (`checked out on the base branch <name>`). | nothing changed |
 | `refused_dirty` | The working tree is not clean. | nothing changed |
-| `refused_package` | A required file is missing; `speca` cannot resolve the package on the branch, or it does not validate; its status is neither `draft` nor `active`; its intent or contract drifted; its `linter` or `all_tests` is not a command the project has; or `speca` refuses the dry run of the first task move. | nothing changed |
+| `refused_package` | A required file is missing; `speca` cannot resolve the package on the branch, or it does not validate; its status is neither `draft` nor `active`; its intent or contract drifted; its `linter` or `all_tests` is not a command the project has; or `speca` refuses the dry run of the first task move; or the survey finds the package cannot be implemented as written. | nothing changed |
 | `refused_dependency` | A dependency is neither sealed nor has its last task `done`, judged on the work branch; `reason` names it. | nothing changed |
 
 ### The result file

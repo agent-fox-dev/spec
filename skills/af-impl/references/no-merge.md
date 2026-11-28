@@ -18,7 +18,8 @@ takes the place of a check, a branch or a forge call.
 the base is origin's default branch (`git symbolic-ref
 refs/remotes/origin/HEAD`). The run fetches it (`git fetch origin <base>`)
 and never checks it out. It uses it to tell the work branch from it, for
-the diff the conformance pass measures (`origin/<base>...HEAD`), and as the
+the diffs the conformance pass measures (`origin/<base>...HEAD`, and
+`git diff origin/<base> -- <package>` for the package), and as the
 base the gate counts from: the baseline full gate (§2) runs on the work
 branch as it was checked out, before the first claim, and its commit is the
 `--since` of the gate report. Each task gate still takes `--base <the commit
@@ -201,6 +202,14 @@ and writes no issue.
 - `refused_branch`, `refused_dirty`, `refused_package`,
   `refused_dependency`: as *The refusals* says.
 
+The other stops the body names end with one of these too, so that every
+run leaves an outcome. A blocker the survey finds (§3) is `refused_package`,
+its reason the blocker with both readings; nothing has changed yet. `speca`
+refusing a claim or a `done` (§5), or changing the package's content when
+it writes, is `parked` at that task, `output` being speca's
+`error.message`: the work of the task is committed as its `wip:` commit
+and pushed, as for a second failed attempt.
+
 ## The result file
 
 `--result <file>` is taken with `--no-merge`. Given without it (or
@@ -208,7 +217,8 @@ and writes no issue.
 --rework` and does nothing.
 
 The run writes the document once, as the last thing it does, after a
-refusal too: a caller should not have to tell a refusal from a crash by a
+refusal too, at the path given, outside the repository's working tree when
+the path is outside it: a caller should not have to tell a refusal from a crash by a
 missing file. It is one JSON object that validates against the schema the
 `spec` repository publishes, `specification/schemas/af-impl-result.v1.json`;
 a member the schema does not name is refused, so write no other, except
@@ -274,5 +284,7 @@ tasks that are `done` are skipped, and `next_task` is where it starts.
   and it is claimed as §4 says.
 - A `wip:` commit that is not on `origin`, left by a push that failed, is
   dropped as §4 says.
-- With every task done, the run goes on to §6 and the end, and its push
-  carries the commits the failed push left.
+- With every task done or dropped, §2's stop for a package with nothing to
+  implement and its dry run of the first task move do not apply: the run
+  goes on to §6, which keeps the `docs:` commit the branch already holds,
+  and to the end, and its push carries the commits the failed push left.

@@ -30,10 +30,11 @@ and what it left open.
    refusal writes it too. The record a merge commit would have held goes into
    `summary` (Markdown) and `run` (the `AF-Run:` trailer's object); the
    open items a landing would file go into `open_items`, each with its kind.
-3. **The `gate` member is speca's answer, copied, and the only open object.**
-   Its `verdict` and `commands` (each with `name`, `exit_code` and `seconds`)
-   are required; any other member is allowed, so a new member of speca's
-   answer does not make a result invalid. Every other object is closed.
+3. **The `gate` member is speca's answer, copied, and open.** Its `verdict`
+   and `commands` (each with `name`, `exit_code` and `seconds`) are required;
+   the gate and its command entries allow any other member, so a new member
+   of speca's answer does not make a result invalid. The count maps of
+   `run.open_items` are keyed by kind; every other object is closed.
 4. **A parked or gate-failed branch is pushed.** Unfinished work is lost with
    the clone unless it is.
 5. **The base branch is fetched, never checked out.** `--base` (by default
@@ -51,8 +52,11 @@ and what it left open.
    `wip:` commit not on `origin` (a push that failed) is dropped as before.
 7. **`refused_package` covers every check about the package**, the check that
    its `linter` and `all_tests` are commands the project has included, so a
-   run always ends with an outcome. On `refused_dependency`, `package` is the
-   package the run was given, and `reason` names the dependency.
+   run always ends with an outcome; so is a blocker the survey finds. A
+   `speca` refusal of a claim or a `done` in the middle of the run is
+   `parked` at that task, with speca's message as `output`. On
+   `refused_dependency`, `package` is the package the run was given, and
+   `reason` names the dependency.
 8. **The skill's text for the mode is a reference file,
    `skills/af-impl/references/no-merge.md`.** The `SKILL.md` body is at its
    ceiling ([ADR 12](12-render-the-skills-for-every-agent-from-one-source.md));
@@ -66,5 +70,6 @@ and what it left open.
 - `specrun` is unchanged: it calls `af-impl --unattended` without the mode.
 - speca leaves `exit_code` out of a command that timed out, and the schema
   requires `exit_code` in every gate command, so a `gate_failed` result from a
-  timed-out gate does not validate. Tracked as an open item of
-  `30_af_impl_no_merge`; changing it means changing that rule of the schema.
+  timed-out gate does not validate. It is an open item of
+  `30_af_impl_no_merge`, tracked as an issue; changing it means changing that
+  rule of the schema.

@@ -90,7 +90,9 @@ the package, runs each implement task in a subagent:
 package, implements it on the checked-out branch and ends when that branch is
 pushed, with `--unattended` or without; `--base <branch>` names the base
 branch, a branch of origin, by default origin's default branch:
-[references/no-merge.md](references/no-merge.md).
+[references/no-merge.md](references/no-merge.md). `--result <file>` is taken
+with `--no-merge` only; otherwise say `--result needs --unattended,
+--no-merge or --rework` and do nothing.
 
 The argument the skill was given is a path to a spec package, such as
 `.specs/16_indexed_code_search`. It may also be a bare id (`16`), a name, or a
