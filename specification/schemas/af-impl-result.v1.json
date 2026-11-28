@@ -240,13 +240,15 @@
       "description": "One command the gate ran.",
       "properties": {
         "name": { "type": "string", "minLength": 1, "description": "The command's name: linter, all_tests or affected_tests." },
-        "exit_code": { "type": "integer", "description": "The command's exit code." },
+        "exit_code": { "type": "integer", "description": "The command's exit code; absent when the command ran past the timeout and was ended." },
         "seconds": { "type": "number", "minimum": 0, "description": "The command's seconds, to the millisecond." },
         "log": { "type": "string", "description": "The path of the command's log." },
         "tail": { "type": "string", "description": "The last 40 lines of a failed command's output." },
-        "timed_out": { "type": "boolean", "description": "Whether the command was ended at the timeout." }
+        "timed_out": { "type": "boolean", "description": "Whether the command was ended at the timeout; a command ended so has no exit_code." }
       },
-      "required": ["name", "exit_code", "seconds"]
+      "required": ["name", "seconds"],
+      "if": { "properties": { "timed_out": { "const": true } }, "required": ["timed_out"] },
+      "else": { "required": ["exit_code"] }
     },
     "parked": {
       "type": "object",

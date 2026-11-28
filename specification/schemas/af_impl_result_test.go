@@ -197,6 +197,19 @@ func failedGate() map[string]any {
 	}
 }
 
+// timedOutGate is speca's answer to a full gate whose suite ran past the
+// timeout: the command was ended, so it has no exit code.
+func timedOutGate() map[string]any {
+	return map[string]any{
+		"level":   "full",
+		"verdict": "fail",
+		"commands": []any{map[string]any{
+			"name": "all_tests", "seconds": 600.004, "timed_out": true,
+			"tail": "=== RUN   TestBudget_RefusesTheSixthRetry",
+		}},
+	}
+}
+
 // implRefusal is a run that refused before it changed anything: a reason,
 // and none of what a run past its refusals carries.
 func implRefusal(outcome string) func(map[string]any) {
@@ -235,6 +248,7 @@ func TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites(t *testing.T) {
 			set("tasks", []any{taskEntry(1, "done"), taskEntry(2, "in_progress"), taskEntry(3, "pending")}),
 			without("summary", "run"))},
 		{"a run whose full gate failed", set("outcome", "gate_failed", "gate", failedGate())},
+		{"a run whose full gate ran past the timeout", set("outcome", "gate_failed", "gate", timedOutGate())},
 		{"a push that failed", set("outcome", "push_failed", "pushed", false, "reason", "remote rejected: protected branch")},
 		{"a push that failed before the record was written", all(
 			set("outcome", "push_failed", "pushed", false, "reason", "remote rejected: protected branch"),
@@ -373,6 +387,8 @@ func TestImplResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 		{implCase{"a gate of verdict green", withGate(set("verdict", "green"))}, "verdict"},
 		{implCase{"a gate command without name", withCommand(without("name"))}, "name"},
 		{implCase{"a gate command without exit_code", withCommand(without("exit_code"))}, "exit_code"},
+		{implCase{"a gate command that did not time out without exit_code", withCommand(all(without("exit_code"),
+			set("timed_out", false)))}, "exit_code"},
 		{implCase{"a gate command without seconds", withCommand(without("seconds"))}, "seconds"},
 		{implCase{"an item without kind", withItem(untestedItem(), without("kind"))}, "kind"},
 		{implCase{"an item without title", withItem(untestedItem(), without("title"))}, "title"},
