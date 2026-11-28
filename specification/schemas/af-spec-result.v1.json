@@ -40,7 +40,9 @@
     "replies": {
       "type": "array",
       "description": "What a revision did about each finding of the findings file."
-    }
+    },
+    "activate_with": { "type": "string", "pattern": "^speca [0-9]+ --status active$", "description": "The one call that activates a package that validates and was left a draft (--no-activate): speca <spec_id> --status active. Required on a written draft, refused on an active package and on an invalid one." },
+    "fault_located": { "type": "boolean", "description": "For a defect (--defect): whether the run found, by reading, where the code does what the input describes. Only on a package of profile lite." }
   },
   "required": ["skill", "mode", "outcome", "branch", "head", "pushed"],
   "additionalProperties": false,
@@ -62,7 +64,8 @@
         "required": ["failing_rules"],
         "properties": {
           "package": { "properties": { "status": { "const": "draft" } } },
-          "pushed": { "const": true }
+          "pushed": { "const": true },
+          "activate_with": false
         }
       }
     },
@@ -73,6 +76,21 @@
     {
       "if": { "properties": { "outcome": { "const": "push_failed" } }, "required": ["outcome"] },
       "then": { "properties": { "pushed": { "const": false } } }
+    },
+    {
+      "if": {
+        "properties": { "outcome": { "const": "written" }, "package": { "properties": { "status": { "const": "draft" } }, "required": ["status"] } },
+        "required": ["outcome", "package"]
+      },
+      "then": { "required": ["activate_with"] }
+    },
+    {
+      "if": { "properties": { "package": { "properties": { "status": { "const": "active" } }, "required": ["status"] } }, "required": ["package"] },
+      "then": { "properties": { "activate_with": false } }
+    },
+    {
+      "if": { "required": ["fault_located"] },
+      "then": { "properties": { "package": { "properties": { "profile": { "const": "lite" } } } } }
     }
   ],
   "$defs": {

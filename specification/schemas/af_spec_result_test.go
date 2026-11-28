@@ -138,6 +138,17 @@ func TestResultSchema_AcceptsEveryResultARunWrites(t *testing.T) {
 			withPackage("status", "superseded"))},
 		{"a refusal naming an archived package", all(set("outcome", "refused_already_specified", "reason", "the intent is archived"),
 			withPackage("status", "archived"))},
+		{"refused_number for a value that is not a number", all(refusal("refused_number"),
+			set("reason", `not a package number: "6x"`))},
+		{"refused_number naming a draft of another number", all(set("outcome", "refused_number", "reason", "package is 61, not 62"),
+			without("decisions", "escalated", "remaining_scopes"), withPackage("status", "draft"))},
+		{"a draft left for the caller to activate", all(withPackage("status", "draft"),
+			set("activate_with", "speca 62 --status active"))},
+		{"a draft numbered past 99", all(withPackage("spec_id", "104"), withPackage("status", "draft"),
+			set("activate_with", "speca 104 --status active"))},
+		{"a lite package whose fault was located", all(withPackage("profile", "lite"), set("fault_located", true))},
+		{"a lite draft whose fault was not located", all(withPackage("profile", "lite"), withPackage("status", "draft"),
+			set("activate_with", "speca 62 --status active", "fault_located", false))},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := validateResult(t, schema, compileErr, c); err != nil {
@@ -150,6 +161,7 @@ func TestResultSchema_AcceptsEveryResultARunWrites(t *testing.T) {
 func TestResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 	schema, compileErr := jsonschema.NewCompiler().Compile("af-spec-result.v1.json")
 	invalidDraft := all(set("outcome", "invalid", "failing_rules", []any{"C5"}), withPackage("status", "draft"))
+	draft := withPackage("status", "draft")
 	for _, c := range []struct {
 		resultCase
 		member string
@@ -200,6 +212,14 @@ func TestResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 			map[string]any{"finding": "the budget is not bounded"}})}, "decision"},
 		{resultCase{"an escalated decision without its finding", set("escalated", []any{
 			map[string]any{"decision": "bounded at five"}})}, "finding"},
+		{resultCase{"a written draft without activate_with", draft}, "activate_with"},
+		{resultCase{"an active package with activate_with", set("activate_with", "speca 62 --status active")}, "activate_with"},
+		{resultCase{"activate_with to another status", all(draft, set("activate_with", "speca 62 --status sealed"))}, "activate_with"},
+		{resultCase{"activate_with that is not a speca call", all(draft, set("activate_with", "activate it"))}, "activate_with"},
+		{resultCase{"an invalid draft with activate_with", all(invalidDraft,
+			set("activate_with", "speca 62 --status active"))}, "activate_with"},
+		{resultCase{"fault_located as a string", all(withPackage("profile", "lite"), set("fault_located", "no"))}, "fault_located"},
+		{resultCase{"fault_located on a full package", set("fault_located", true)}, "profile"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateResult(t, schema, compileErr, c.resultCase)

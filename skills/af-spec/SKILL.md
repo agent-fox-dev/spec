@@ -1,7 +1,7 @@
 ---
 name: af-spec
 description: Write a version 3 specification package in the session, as the spec command's own pipeline writes one, without an unattended model run. Reads a PRD, orients itself in the spec root and the code, reserves the next number, then writes prd.md, requirements.json and tasks.json in that order, taking speca's verdict after each one, and activates the package only on a clean verdict. Never writes the code the package specifies and never edits another package.
-argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing] [--unattended [--result <file>]]"
+argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing] [--unattended [--result <file>]] [--number <NN>] [--no-activate] [--defect]"
 ---
 
 # af-spec
@@ -162,6 +162,8 @@ check's `pseudocode` is written in them.
   `archive/`**, plus one, as a string zero-padded to two digits — three once
   past 99, so the directories keep sorting lexically. An archived package
   keeps its number; reusing it would make two packages answer to one id.
+  `--number <NN>` replaces it, and `--defect` asks for a one-requirement
+  `lite` package: [references/unattended.md](references/unattended.md).
 - **The name** is `snake_case`, derived from the PRD title:
   `^[a-z][a-z0-9]*(_[a-z0-9]+)*$`. No uppercase, no hyphen, no double or
   trailing underscore. A name the person gives wins.
@@ -389,8 +391,9 @@ the intent then means a new package that supersedes this one — so if the
 person is still weighing the intent, leave the package in `draft`, say so,
 and give them the one call that activates it.
 
-Leave the package in `draft` when the person asks (`spec --no-activate` does
-the same), and when the verdict is not clean.
+Leave the package in `draft` when the person asks or `--no-activate` is
+given (`spec --no-activate` does the same), naming the call that activates
+it, and when the verdict is not clean.
 
 Commit as the repository's instructions say — package and PRD together, on a
 branch of its own, where they call for one. Where they say nothing, leave the
