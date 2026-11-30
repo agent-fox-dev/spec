@@ -14,8 +14,8 @@ github.com/agent-fox-dev/aflib v0.9.0 h1:sl6Uf1+Cafl5R1TAN4pz9d12d2FP1LuueqYq17I
 github.com/agent-fox-dev/aflib v0.9.0/go.mod h1:yTlt2eT6fI7rtJ3UfaQlbTar+NVkiFXx3Pq/b0ce79I=
 github.com/agent-fox-dev/agentkit-go v0.11.0 h1:S3QGH3SGL1k9vOtA0v+Pq3cj9quVhi9miKGIEc6CdBc=
 github.com/agent-fox-dev/agentkit-go v0.11.0/go.mod h1:5pDOULAggGq1z0q1PczzvH5HKJtiW01l7GHKG3f0DJ0=
-github.com/agent-fox-dev/agentkit-go/codesearch v0.9.0 h1:KSAnsZcfAmSjBA/zS4rDVP54YFbONmx0O9gDCHJP1UE=
-github.com/agent-fox-dev/agentkit-go/codesearch v0.9.0/go.mod h1:mJ/+Q2mNsDa7QGbhfXNnXPDlbiGCycTuolOFJz8NE44=
+github.com/agent-fox-dev/agentkit-go/codesearch v0.11.0 h1:vqoYyb6O+UzOBPYMPhU7TAEJhV02QbSROyruuYIc7Uc=
+github.com/agent-fox-dev/agentkit-go/codesearch v0.11.0/go.mod h1:wp+rQeMNZieoJGdXfbto7PrTgxX8xGc9hfzZ3r36QfY=
 github.com/anthropics/anthropic-sdk-go v1.84.0 h1:mnAhggc5H5A98JYmhQELT+j4J89PYBFKnnSvUTNwNd8=
 github.com/anthropics/anthropic-sdk-go v1.84.0/go.mod h1:GThfYqPJoaQ/6pmibCI98Cr4y5su2FXMUHn3NrSSnIc=
 github.com/aws/aws-sdk-go-v2 v1.48.2 h1:TDS0/5Z/UjdvmB0jg+8j6a80n5OCRyvrn3aOtZ6z0M4=
