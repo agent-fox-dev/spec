@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -140,13 +141,22 @@ func unwritableOutput(t *testing.T) string {
 }
 
 // mockForgeClient answers ReadIssue from readIssueFn, else with readErr, else
-// with thread.
+// with thread, and ListComments from commentPages by the position asked for.
 type mockForgeClient struct {
 	issuex.NoOpClient
 	authenticated bool
 	readErr       error
 	thread        issuex.IssueThread
 	readIssueFn   func(ctx context.Context, ref issuex.IssueRef) (issuex.IssueThread, error)
+	commentPages  map[string]issuex.List[issuex.Comment]
+}
+
+func (m *mockForgeClient) ListComments(_ context.Context, _ issuex.IssueRef, page issuex.Page) (issuex.List[issuex.Comment], error) {
+	l, ok := m.commentPages[page.Position]
+	if !ok {
+		return issuex.List[issuex.Comment]{}, fmt.Errorf("comments at %q: the forge said 502", page.Position)
+	}
+	return l, nil
 }
 
 func (m *mockForgeClient) Authenticated() bool { return m.authenticated }

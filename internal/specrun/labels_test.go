@@ -37,7 +37,7 @@ func TestLabels_TheSchemeIsCreatedBeforeTheFirstStep(t *testing.T) {
 	}
 	for i, n := range f.forge.startsAtLabels {
 		if n != 0 {
-			t.Errorf("CreateLabel call %d came after %d session(s) started", i+1, n)
+			t.Errorf("EnsureLabel call %d came after %d session(s) started", i+1, n)
 		}
 	}
 	if len(env.Warnings) != 0 {

@@ -319,12 +319,12 @@ type reconcileCounts struct {
 func (r *run) reconcileRules(adopt []adoptEntry, openBefore map[int]bool, base string) (reconcileCounts, error) {
 	var n reconcileCounts
 	r.result.OpenDeviations = nil // the list as this reconcile leaves it
-	all, err := r.forge.ListIssues(r.ctx, r.repo, issuex.IssueFilter{State: "all", Limit: 25600})
+	all, err := r.listIssues("all", nil)
 	if err != nil {
 		return n, fmt.Errorf("reconcile: listing the issues: %w", err)
 	}
 	byNumber := map[int]issuex.Issue{}
-	for _, is := range all.Issues {
+	for _, is := range all {
 		byNumber[is.Number] = is
 	}
 	for _, a := range adopt {
