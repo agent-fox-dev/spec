@@ -10,8 +10,8 @@ github.com/OpenRouterTeam/go-sdk v0.9.149 h1:qGMxYeuLNsS2+8eQZYZk3mnzDAnOIuONit9
 github.com/OpenRouterTeam/go-sdk v0.9.149/go.mod h1:4a0ze9dCIvO81DQGO5ZmCZsHLCmglMwwp8pZfKkEicE=
 github.com/RoaringBitmap/roaring/v2 v2.32.1 h1:D/7/G5Kopw1LgX7+f2bYQqcoseESkacpb3gHwzSuIzU=
 github.com/RoaringBitmap/roaring/v2 v2.32.1/go.mod h1:BZufmFbox589n3j5eOmyTaLSGXbRLc2LmQvjKjzSEGU=
-github.com/agent-fox-dev/aflib v0.10.0 h1:tjRs/Ry0/NGELGFPzkDy6DCuHht8oLorUo0z8RVaQxI=
-github.com/agent-fox-dev/aflib v0.10.0/go.mod h1:Zr2L4YZjAf+NrdOTjbbunj0MZ+K7Fj7U1E4IIT/1oD4=
+github.com/agent-fox-dev/aflib v0.11.0 h1:eNH6eRtXEgkEm3i8A8pwjAjKlEVe3pDMJGgGX22Wr9k=
+github.com/agent-fox-dev/aflib v0.11.0/go.mod h1:Zr2L4YZjAf+NrdOTjbbunj0MZ+K7Fj7U1E4IIT/1oD4=
 github.com/agent-fox-dev/agentkit-go v0.11.0 h1:S3QGH3SGL1k9vOtA0v+Pq3cj9quVhi9miKGIEc6CdBc=
 github.com/agent-fox-dev/agentkit-go v0.11.0/go.mod h1:5pDOULAggGq1z0q1PczzvH5HKJtiW01l7GHKG3f0DJ0=
 github.com/agent-fox-dev/agentkit-go/codesearch v0.11.0 h1:vqoYyb6O+UzOBPYMPhU7TAEJhV02QbSROyruuYIc7Uc=
