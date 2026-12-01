@@ -386,22 +386,33 @@ func usage(err error) (int, any, *ErrorInfo) {
 // the workspace's origin remote decides, and a workspace with no forge gets
 // the no-op client.
 func pickForge(argument, inputKind, root, userAgent string) (issuex.Client, error) {
+	env := issuex.ReadEnv()
+	req := issuex.EnvRequest{UserAgent: userAgent, Dir: root}
 	if inputKind == "" || inputKind == string(KindIssue) {
-		if ref, ok := issuex.ParseIssueURL(argument); ok && ref.Repo.Host != "" {
-			forge, err := issuex.NewWithOptions(issuex.Options{Repo: ref.Repo, UserAgent: userAgent, Dir: root})
+		if ref, ok := env.ParseIssueURL(argument); ok && ref.Repo.Host != "" {
+			req.Repo = ref.Repo
+			forge, err := newForge(env, req)
 			if err != nil {
 				return nil, fmt.Errorf("cannot read %s: %w", argument, err)
 			}
 			return forge, nil
 		}
 	}
-	opts := issuex.Options{UserAgent: userAgent, Dir: root}
-	if repo, ok := issuex.DetectRepo(root); ok {
-		opts.Repo = repo
+	if repo, ok := env.DetectRepo(root); ok {
+		req.Repo = repo
 	}
-	forge, err := issuex.NewWithOptions(opts)
+	forge, err := newForge(env, req)
 	if err != nil || forge == nil {
 		return issuex.NewNoOp(), nil
 	}
 	return forge, nil
+}
+
+// newForge makes the client of the forge the environment configures for req.
+func newForge(env issuex.Env, req issuex.EnvRequest) (issuex.Client, error) {
+	cfg, err := env.Config(req)
+	if err != nil {
+		return nil, err
+	}
+	return issuex.New(cfg)
 }

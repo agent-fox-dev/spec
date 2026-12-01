@@ -596,7 +596,7 @@ type memForge struct {
 	comments map[int][]string
 	calls    []string
 	fail     map[string]int // a method's name, and how many of its calls fail
-	// starts, when set, counts the sessions started so far; CreateLabel
+	// starts, when set, counts the sessions started so far; EnsureLabel
 	// records it, so a test can tell the labels came first.
 	starts         func() int
 	startsAtLabels []int
@@ -675,27 +675,25 @@ func (m *memForge) call(name, detail string) error {
 	return nil
 }
 
-func (m *memForge) CreateLabel(_ context.Context, _ issuex.Repo, l issuex.Label) error {
+func (m *memForge) EnsureLabel(_ context.Context, _ issuex.Repo, l issuex.Label) (issuex.Label, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.starts != nil {
 		m.startsAtLabels = append(m.startsAtLabels, m.starts())
 	}
-	if err := m.call("CreateLabel", l.Name); err != nil {
-		return err
+	if err := m.call("EnsureLabel", l.Name); err != nil {
+		return issuex.Label{}, false, err
 	}
-	if m.labels[l.Name] {
-		return issuex.ErrConflict
-	}
+	existed := m.labels[l.Name]
 	m.labels[l.Name] = true
-	return nil
+	return l, existed, nil
 }
 
-func (m *memForge) ListIssues(_ context.Context, _ issuex.Repo, f issuex.IssueFilter) (issuex.IssueList, error) {
+func (m *memForge) ListIssues(_ context.Context, _ issuex.Repo, f issuex.IssueFilter, _ issuex.Page) (issuex.List[issuex.Issue], error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.call("ListIssues", strings.Join(f.Labels, ",")); err != nil {
-		return issuex.IssueList{}, err
+		return issuex.List[issuex.Issue]{}, err
 	}
 	var out []issuex.Issue
 	for _, is := range m.issues {
@@ -707,7 +705,7 @@ func (m *memForge) ListIssues(_ context.Context, _ issuex.Repo, f issuex.IssueFi
 		}
 		out = append(out, is)
 	}
-	return issuex.IssueList{Issues: out}, nil
+	return issuex.List[issuex.Issue]{Items: out}, nil
 }
 
 func (m *memForge) AddLabels(_ context.Context, ref issuex.IssueRef, labels []string) error {

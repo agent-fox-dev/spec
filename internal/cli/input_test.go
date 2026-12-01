@@ -121,14 +121,15 @@ func TestResolve_ReadsAnIssueWithItsComments(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client, err := issuex.NewWithOptions(issuex.Options{
-		BaseURL:   srv.URL,
+	client, err := issuex.New(issuex.Config{
+		Forge:     issuex.ForgeTypeGitHub,
+		APIURL:    srv.URL,
 		Repo:      issuex.Repo{Owner: "acme", Name: "widgets", Host: "github.com"},
 		Token:     "t",
 		UserAgent: "test",
 	})
 	if err != nil {
-		t.Fatalf("NewWithOptions: %v", err)
+		t.Fatalf("New: %v", err)
 	}
 
 	in, err := Resolve(context.Background(), "https://github.com/acme/widgets/issues/42", nil, client, nil)
@@ -239,6 +240,47 @@ func TestResolve_APullRequestThreadIsMarkedAndTruncated(t *testing.T) {
 	}
 	if !in.Truncated || len(in.Body) > MaxInputBytes+200 || !strings.Contains(in.Body, "truncated at") {
 		t.Errorf("truncated = %v, %d bytes", in.Truncated, len(in.Body))
+	}
+}
+
+// The comments after an issue's first page are read too, up to five pages in
+// all; what lies beyond is reported, and a page that fails leaves the
+// comments before it.
+func TestResolve_ReadsTheLaterCommentPages(t *testing.T) {
+	page := func(n int, next string) issuex.List[issuex.Comment] {
+		return issuex.List[issuex.Comment]{Items: []issuex.Comment{{Body: fmt.Sprintf("comment %d", n)}}, Next: next}
+	}
+	for _, tc := range []struct {
+		name       string
+		pages      map[string]issuex.List[issuex.Comment]
+		comments   int
+		truncated  bool
+		unreadable bool
+	}{
+		{"all of a thread within the bound", map[string]issuex.List[issuex.Comment]{"p2": page(2, "p3"), "p3": page(3, "")}, 3, false, false},
+		{"five pages of a longer thread", map[string]issuex.List[issuex.Comment]{
+			"p2": page(2, "p3"), "p3": page(3, "p4"), "p4": page(4, "p5"), "p5": page(5, "p6"), "p6": page(6, ""),
+		}, 5, true, false},
+		{"the pages before one that fails", map[string]issuex.List[issuex.Comment]{"p2": page(2, "p3")}, 2, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &mockForgeClient{commentPages: tc.pages, thread: issuex.IssueThread{
+				Issue:    issuex.Issue{Number: 7, Title: "Long thread", State: "open"},
+				Comments: page(1, "").Items, CommentsNext: "p2",
+			}}
+			in, err := Resolve(context.Background(), "https://github.com/org/repo/issues/7", nil, client, nil)
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			if len(in.Thread.Comments) != tc.comments || in.CommentsTruncated != tc.truncated || (in.Thread.CommentsErr != nil) != tc.unreadable {
+				t.Errorf("%d comments, truncated %v, error %v", len(in.Thread.Comments), in.CommentsTruncated, in.Thread.CommentsErr)
+			}
+			for n := 1; n <= tc.comments; n++ {
+				if want := fmt.Sprintf("comment %d\n", n); !strings.Contains(in.Body, want) {
+					t.Errorf("Body is missing %q", want)
+				}
+			}
+		})
 	}
 }
 
@@ -410,7 +452,7 @@ func TestRenderThread_MarksUnreadComments(t *testing.T) {
 	const notice = "\n[... further comments not read ...]\n"
 	for _, truncated := range []bool{true, false} {
 		out := RenderThread(ref, issuex.IssueThread{
-			Issue: issuex.Issue{Title: "Bug", State: "open", Author: issuex.User{Login: "alice"}}, Truncated: truncated,
+			Issue: issuex.Issue{Title: "Bug", State: "open", Author: issuex.User{Login: "alice"}}, CommentsNext: map[bool]string{true: "next"}[truncated],
 		})
 		if strings.HasSuffix(out, notice) != truncated {
 			t.Errorf("truncated=%v: out = %q", truncated, out)

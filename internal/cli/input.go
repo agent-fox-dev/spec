@@ -94,7 +94,7 @@ func Resolve(ctx context.Context, arg string, stdin io.Reader, forge issuex.Clie
 		return readStdin(stdin)
 	}
 
-	if ref, ok := issuex.ParseIssueURL(arg); ok {
+	if ref, ok := issuex.ReadEnv().ParseIssueURL(arg); ok {
 		return resolveIssue(ctx, ref, forge)
 	}
 	if body, cut, ok, err := readIfFile(arg); err != nil {
@@ -175,7 +175,7 @@ func ResolveForced(ctx context.Context, kind, arg string, stdin io.Reader, forge
 		return Input{Kind: KindFile, Origin: filepath.Clean(path), Body: body, Truncated: cut}, nil
 
 	case KindIssue:
-		ref, ok := issuex.ParseIssueURL(arg)
+		ref, ok := issuex.ReadEnv().ParseIssueURL(arg)
 		if !ok {
 			return Input{}, Usagef("--input-kind issue: %q is not a GitHub or GitLab issue or pull-request URL", strings.TrimSpace(arg))
 		}
@@ -245,6 +245,17 @@ func resolveIssue(ctx context.Context, ref issuex.IssueRef, forge issuex.Client)
 		}
 		return Input{}, err
 	}
+	// ReadIssue gives the first page of comments; the rest of what is read
+	// follows it. A later page that fails leaves the comments before it.
+	for page := 1; thread.CommentsNext != "" && page < maxCommentPages; page++ {
+		l, err := forge.ListComments(ctx, ref, issuex.Page{Size: commentPageSize, Position: thread.CommentsNext})
+		if err != nil {
+			thread.CommentsErr = err
+			break
+		}
+		thread.Comments = append(thread.Comments, l.Items...)
+		thread.CommentsNext = l.Next
+	}
 	ref.IsPullRequest = ref.IsPullRequest || thread.Issue.IsPR
 
 	body, cut := Truncate(RenderThread(ref, thread))
@@ -253,13 +264,20 @@ func resolveIssue(ctx context.Context, ref issuex.IssueRef, forge issuex.Client)
 		Origin:    ref.URL(),
 		Body:      body,
 		Truncated: cut,
-		// The forge client reads a fixed number of comment pages; more
-		// comments than that is not the byte bound, and is reported apart.
-		CommentsTruncated: thread.Truncated,
+		// A fixed number of comment pages is read; more comments than that
+		// is not the byte bound, and is reported apart.
+		CommentsTruncated: thread.CommentsNext != "",
 		Issue:             &ref,
 		Thread:            &thread,
 	}, nil
 }
+
+// An issue's comments are read in pages of commentPageSize, the size
+// ReadIssue's own first page has, up to maxCommentPages of them.
+const (
+	commentPageSize = 100
+	maxCommentPages = 5
+)
 
 // RenderThread flattens an issue and its comments into the text a model
 // reads. It is a pure function so two runs on the same thread produce the
@@ -290,7 +308,7 @@ func RenderThread(ref issuex.IssueRef, t issuex.IssueThread) string {
 	for _, c := range t.Comments {
 		fmt.Fprintf(&b, "\n--- comment by %s ---\n%s\n", c.User.Login, strings.TrimSpace(c.Body))
 	}
-	if t.Truncated {
+	if t.CommentsNext != "" {
 		b.WriteString("\n[... further comments not read ...]\n")
 	}
 	return b.String()

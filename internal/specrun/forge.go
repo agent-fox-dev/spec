@@ -22,11 +22,16 @@ var errNoForge = errors.New("no forge")
 // of its origin remote, with the token the issue command reads. A test gives
 // its run an in-memory forge instead.
 func defaultForge(root string) (issuex.Client, issuex.Repo, error) {
-	repo, ok := issuex.DetectRepo(root)
+	env := issuex.ReadEnv()
+	repo, ok := env.DetectRepo(root)
 	if !ok {
 		return nil, issuex.Repo{}, fmt.Errorf("%w: the repository has no origin remote that names a GitHub or GitLab repository", errNoForge)
 	}
-	c, err := issuex.NewWithOptions(issuex.Options{Dir: root, Repo: repo, UserAgent: tool})
+	var c issuex.Client
+	cfg, err := env.Config(issuex.EnvRequest{Dir: root, Repo: repo, UserAgent: tool})
+	if err == nil {
+		c, err = issuex.New(cfg)
+	}
 	if err != nil {
 		return nil, repo, fmt.Errorf("%w: the forge of %s is not supported: %v", errNoForge, repo, err)
 	}
@@ -74,8 +79,7 @@ var schemeLabels = []issuex.Label{
 
 // createScheme creates every label of the scheme, the fixed ones and
 // af:from-<NN> and af:awaits-<NN> for every package under the spec root and
-// its archive. issuex lists no labels, so one that exists is found by
-// creating it: a conflict is no error.
+// its archive. A label that exists is left as it is.
 func (r *run) createScheme(ctx context.Context) *envelope.ErrorInfo {
 	labels := append([]issuex.Label{}, schemeLabels...)
 	for _, id := range r.specIDs() {
@@ -84,7 +88,7 @@ func (r *run) createScheme(ctx context.Context) *envelope.ErrorInfo {
 			issuex.Label{Name: "af:awaits-" + id, Color: "ededed", Description: "an open item package " + id + " must take up"})
 	}
 	for _, l := range labels {
-		if err := r.forge.CreateLabel(ctx, r.repo, l); err != nil && !issuex.IsConflict(err) {
+		if _, _, err := r.forge.EnsureLabel(ctx, r.repo, l); err != nil {
 			return failure("preflight", "forge", "the label %s could not be created on %s: %v", l.Name, r.repo, err)
 		}
 	}
@@ -308,18 +312,23 @@ func (r *run) findPackage(specDir string) *afspec.Spec {
 	return nil
 }
 
-// listOpen lists the open issues carrying every one of labels, a listing
-// that is incomplete asked for again with a higher limit.
-func (r *run) listOpen(labels []string) ([]issuex.Issue, error) {
-	for limit := 100; ; limit *= 4 {
-		l, err := r.forge.ListIssues(r.ctx, r.repo, issuex.IssueFilter{State: "open", Labels: labels, Limit: limit})
-		if err != nil {
-			return nil, err
-		}
-		if !l.Incomplete || limit >= 25600 {
-			return l.Issues, nil
-		}
+// maxIssues bounds a listing of a repository's issues: what lies beyond it
+// is not read.
+const maxIssues = 25600
+
+// listIssues lists the issues of the repository in state, open, closed or
+// all, that carry every one of labels, page by page up to maxIssues.
+func (r *run) listIssues(state string, labels []string) ([]issuex.Issue, error) {
+	issues, _, err := issuex.ReadAllIssues(r.ctx, r.forge, r.repo, issuex.IssueFilter{State: state, Labels: labels}, maxIssues)
+	if err != nil {
+		return nil, err
 	}
+	return issues, nil
+}
+
+// listOpen lists the open issues carrying every one of labels.
+func (r *run) listOpen(labels []string) ([]issuex.Issue, error) {
+	return r.listIssues("open", labels)
 }
 
 // issuesOf selects from the open issues those of the package: those labelled
