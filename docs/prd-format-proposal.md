@@ -1,290 +1,211 @@
-# Proposal: the PRD as data (`prd.json`)
+# Proposal: the PRD as a document model (`prd.json`)
 
-**Status:** proposal, for discussion. Nothing here is read by any tool yet.
+**Status:** proposal, second draft, for discussion. Nothing here is read by
+any tool yet.
 
-- Schema draft: [`specification/schemas/prd.v1.json`](../specification/schemas/prd.v1.json)
-- A real PRD converted to it (hub's PRD 05):
+- Schema draft: [`specification/schemas/prd.v1.json`](../specification/schemas/prd.v1.json) (76 lines)
+- A real PRD in it (hub's PRD 05):
   [`specification/examples/05-push-a-workspace-branch-to-the-forge.prd.json`](../specification/examples/05-push-a-workspace-branch-to-the-forge.prd.json)
 - Its render:
   [`specification/examples/05-push-a-workspace-branch-to-the-forge.md`](../specification/examples/05-push-a-workspace-branch-to-the-forge.md)
 
-## The problem
+The first draft modelled a behaviour as slots (actor, trigger, response,
+failures with ids) and mapped each onto a part of `requirements.json`. That
+made the PRD a second, weaker requirements file. This draft drops all of it.
 
-A PRD is Markdown, and only one thing in it is read by a machine: the
-`## Intent` section, for its hash. Everything else `af-prd` demands of a PRD
-(§6 of the skill: the shape, checkable, real names, the dependencies) is
-checked by the model that wrote it, reading its own prose. The fourteen PRDs
-in `spec` and `hub` show what that costs:
+## What it is for
 
-- **The shape drifts.** The nine `spec` PRDs follow `prd-shape.md`, with
-  variations (`## Sequencing` in 07, `### End-to-end flows` or `### The flows`
-  or none). The five `hub` PRDs use another shape entirely: numbered sections,
-  `Vocabulary`, `The API`, `The CLI`, `Acceptance criteria`, `What is given
-  up`, `Documentation`, a `Status:` line, and 15 lines marked `*spec time*`, which
-  are open questions under another name.
-- **Completeness is a reading.** "Every failure says what the caller sees"
-  cannot be checked in prose. Whether a behaviour has no failure or its author
-  forgot them looks the same.
-- **Nothing connects.** A goal no requirement delivers, a flow through a
-  behaviour that was renamed, an actor called "operator" in one place and
-  "the person" in another: no tool can see any of them.
-- **The spec step re-derives the structure.** `spec`'s PRD phase and
-  `af-spec` both read the prose and work out the areas, the failures and
-  their contracts, the flows and their actors, the split, the profile, the
-  dependencies and the external API. Each is a place a model can read it
-  differently from the author.
+A PRD is a document a person and an assistant write together, in turns. A
+Markdown file is a poor backing store for that:
 
-## The proposal in one paragraph
+- **Nothing in it has an address.** "Tighten the second non-goal" means the
+  assistant rewrites the file and the person rereads it. A comment, a
+  suggestion or a diff has nothing to attach to but a line number.
+- **Its state is invisible.** Which parts did the assistant draft and nobody
+  confirm? Which questions are still open? `af-prd` tracks this with
+  `**[GAP]**` markers in the text and a promise that none survive; hub's PRDs
+  use `*spec time*`, 15 times.
+- **Its links are prose.** A PRD names files, packages, ADRs and other PRDs.
+  No tool can follow them, so no tool can say that one went stale.
+- **Its shape is a convention.** The nine `spec` PRDs follow
+  `prd-shape.md`; the five `hub` PRDs use numbered sections of their own.
 
-The PRD's source of truth becomes `docs/prd/NN-name.prd.json`, valid against
-`prd.v1.json`. The Markdown PRD, `docs/prd/NN-name.md`, is rendered from it
-and committed beside it, as `spec.md` is beside a package (ADR 14). The JSON
-holds the **skeleton** as data (ids, references, enumerations, the slots
-`af-prd` already asks for) and the **content** as Markdown strings inside
-those slots. A PRD stays prose about behaviour: no EARS, no checks, no tasks.
-The rules below run over the skeleton, and the spec step starts from it
-instead of from a reading of it.
+So: keep the PRD as prose, and give the prose a spine. The JSON is what an
+editor, a chat (a ChatPRD-style app, or `af-prd` in a terminal) and the
+`spec` tool read and write. The Markdown PRD is a render of it.
 
-## The structure
+## The model
 
-| JSON | Renders as | What it is |
-|---|---|---|
-| `prd_id`, `name`, `title`, `source`, `created_at`, `steering_version` | file name, `# title` | identity; `name` is the kebab-case file name |
-| `intent` | `## Intent` | one Markdown paragraph, rendered verbatim, so the intent hash is stable |
-| `goals[]` `G-n` | `## Goals` | verifiable outcomes |
-| `non_goals[]` `NG-n`, `lands_in` | `## Non-goals` | what is out, and where it lands |
-| `background.text`, `.existing[]`, `.test_commands` | `## Background` | prose; the real files with what each does today; the project's checks |
-| `actors[]` | first line of `## Requirements` | every person, program and component, one name each |
-| `surfaces[]` `S-n` | `### Surfaces` | what a user touches: `cli`, `http`, `config`, `file`, `event`, `library`, `skill`; `new`, `changed` or `removed`; its shape |
-| `areas[]` `AREA-n`, `serves` | `### {Area}` | a group of behaviours; becomes one requirement |
-| `areas[].behaviours[]` `BEH-n.m` | a paragraph and three lists | `actor`, `state`, `trigger` (or `invariant`), `response`, `observable[]`, `failures[]`, `boundaries[]`, `unavailable[]` |
-| `behaviours[].failures[]` `BEH-n.m.Fk` | `Failures:` list | `when`, `observable`, `leaves` |
-| `flows[]` `FLOW-n` | `### End-to-end flows` | `setup`, `steps[]` of actor and action, `end_state[]`, `covers` |
-| `constraints[]` `C-n` | `### Constraints` | what the person says must be so |
-| `scopes[]` | `### Scopes` | the packages a large PRD splits into, in implementation order |
-| `decisions[]` `D-n`, `profile` | `## Design Decisions` | question, decision, reason, `decided_by`, `provisional` with `why_unsure`, `gives_up`, `settles` |
-| `questions[]` `Q-n` | `## Open Questions`, draft only | the gaps: question, `proposed`, `blocks` |
-| `dependencies[]` | `## Dependencies` | `kind` (spec, prd, adr, doc, external), `ref`, `relation` (builds_on, changes, supersedes, unordered), `status`, `reason` |
-| `external_apis[]` | `## Verified External API` | as in `requirements.v3.json`, with `status` per symbol (verified, unverified, not_found), `assumed`, `read_from` |
-| `glossary[]` | `## Glossary` | term, definition, `new`, `defined_in` |
-| `documentation[]` plus the surfaces | `## Documentation` | the documents to update |
-| `x-…` anywhere | not rendered | extension keys, as in the package format (ADR 18) |
+Three things, all small.
 
-Four choices in it are worth arguing about.
+**A document is a list of sections.** Each has a `kind`: `intent`, `goals`,
+`non_goals`, `background`, `requirements`, `decisions`, `dependencies`,
+`external_api`, `glossary` (the sections of `prd-shape.md`) or `custom`, a
+team's own section with its own title. A section holds Markdown `text`, a
+list of `items`, or both.
 
-**A behaviour is slots, not a sentence.** The slots are the five bullets
-`prd-shape.md` already lists for every behaviour. `failures` is required: it
-is either a list, each entry with what the caller observes, or empty with
-`cannot_fail` saying why. That one rule turns "did the author think about
-failure" from a reading into a schema error. It is not EARS: there is no
-pattern, no `SHALL`, no check; `response` and `observable` are free prose.
+**An item is a piece of Markdown with an id.** One shape for all of them: a
+goal, a non-goal, a requirement area, a decision, a dependency, a term.
 
-**Gaps are first-class.** `af-prd` writes `**[GAP]** the question` into the
-draft and promises none reaches the saved file. Here a gap is an entry of
-`questions`, with the answer the author would choose and the elements it
-blocks, and a PRD with one is valid but not *ready*. A draft can be saved,
-committed and reviewed with its gaps in view; the spec step refuses it. The
-hub PRDs' `*spec time*` markers become these, or provisional decisions.
+```json
+{ "id": "fast-forward", "title": "Fast-forward, or forced",
+  "text": "The push is `refs/heads/<name>:refs/heads/<name>`, fast-forward only. A non-fast-forward refusal from the forge is 409 `non_fast_forward` …",
+  "refs": [{ "to": "item", "target": "no-rewrite" }] }
+```
 
-**Surfaces are listed once.** Every real PRD in both repositories defines
-commands, flags, routes, result fields, config keys or events, inline. As a
-list they give the documentation table for free (a `cli` surface means
-`docs/cli.md`, per the steering's table), which the hub PRDs write by hand
-and the `spec` PRDs repeat as a "Documentation and build" area.
+- `id` is a stable slug, never renumbered. It says nothing about position,
+  so items can be reordered, and a comment or a chat message that names one
+  keeps pointing at it. Numbers ("Goal 2", "Decision 7") are the render's.
+- `title` and `text` are the content. `text` is free Markdown: lists, tables,
+  fenced blocks. **A requirement is prose**, exactly as `prd-shape.md` asks.
+  The format does not know what a trigger, a failure or a contract is.
+- `items` nests one level, for a requirement area whose paragraphs are worth
+  addressing one by one. An author who does not want that writes one `text`.
+- `refs` are typed pointers: to another `item`, a `file`, a `spec`, a `prd`,
+  an `adr`, a `url`. They are what a UI shows as chips and a tool can check.
+- `suggested: true` marks what the assistant wrote and the person has not
+  confirmed.
+- `tag` marks two things in requirements that the prose shape already
+  singles out: a `flow` (an end-to-end flow) and a `constraint`.
 
-**The split is the author's.** `scopes` assigns every area to a package, in
-implementation order. Today the PRD phase proposes a split from prose and
-ADR 03 pipelines it; with `scopes` the split is in the PRD, decided with the
-person who knows which part is foundational.
+**A decision is an item with a `state`.** `open` is a question nobody has
+answered; `provisional` an answer that may be revisited; `settled` is
+settled. `title` is the question, `text` the answer (or the assistant's
+suggestion while it is open), `reason` one line of why, `by` the person or
+the assistant. Open questions and design decisions are one list, because
+one becomes the other: answering a question does not move it anywhere.
 
-### What the hub shape maps to
+That is the whole format. Document fields are `id`, `name`, `title`,
+`status` (`draft` or `ready`, set by the person), `source`, `profile` and
+the timestamps. Any object takes `x-` keys, as the package format does, for
+what an app keeps for itself (a thread id, a cursor, an author).
 
-| hub PRD section | here |
+### What it deliberately does not have
+
+- No behaviours, actors, triggers, failures or contracts as fields. That is
+  `requirements.json`, and it is `spec`'s to write.
+- No ids with meaning (`REQ-1.2`), no required traceability, no coverage.
+- No copy of `external_apis`. A package is an item; its signatures are a
+  fenced block in its text; `state` says whether they were read.
+- No comments, threads, revisions or presence. Those are an app's data. The
+  format gives them stable ids to hang on and stays out of the way.
+
+## What an app does with it
+
+| An app wants to | The model gives it |
 |---|---|
-| `Status: proposed`, `*spec time*` | `questions`, or `decisions` with `provisional` |
-| `Vocabulary` | `glossary` |
-| `Background: what exists` table | `background.existing` |
-| `The API`, `The CLI`, `Configuration` | `surfaces`, and the areas whose behaviours use them |
-| `Order of work`, `Sequencing` | `scopes` |
-| `Acceptance criteria` | `flows` (with `setup`), and the failures and boundaries of behaviours |
-| `What is given up, stated plainly` | `decisions[].gives_up` |
-| `Documentation` | derived from `surfaces`, plus `documentation` |
+| show the PRD as cards, an outline, a form | sections and items, one shape |
+| let the assistant change one thing | a patch addressed by id: add an item, replace its text, settle a decision. `specgen/patch.go` already patches packages this way |
+| show what changed in a turn | a diff per item, not per line |
+| attach a comment or a chat turn to a piece | the item's id |
+| show "the assistant suggests" with accept and reject | `suggested` |
+| keep an inbox of what is still to answer | decisions with `state: open`, each pointing at what it blocks |
+| show progress | the checklist below |
+| link out: open the file, show the package's status | `refs` |
+| offer a team its own shape | a template: the sections a project wants, in its order, with its custom ones |
+| export | the render; `spec` takes it as it takes a PRD today |
 
-## The rules
+A **template** is the answer to hub's different shape, and it is not part of
+the document format: a file a project keeps (say `.specs/prd-template.json`)
+that lists the sections a new PRD starts with. Hub's would add
+`Documentation` and `What is given up`; `spec`'s is `prd-shape.md` as it
+stands.
 
-Three levels, as for a package: the schema, the rules, and the hints. The
-rules match no words (design rule 3 of the format, ADR 18); what needs a
-reader stays with the adversarial PRD review (ADR 09).
+## Checks: a checklist, not a verdict
 
-**Schema.** Shape, id patterns, enumerations, and the conditionals: a
-behaviour has a `trigger` or is an `invariant`; empty `failures` needs
-`cannot_fail`; a provisional decision needs `why_unsure`; a symbol that is
-not verified needs `assumed`; only a spec is superseded.
+The schema checks the shape and almost nothing else; its one condition is
+that an item has a title or a text. On top, a short checklist that an app shows as progress and `spec
+--preflight` reports. Two kinds of line:
 
-**The PRD's own rules** (no repository needed):
+**Must, before the spec step takes it** (three, all mechanical):
 
-| Rule | Checks | Severity |
-|---|---|---|
-| P1 | every id is unique; `BEH-n.m` sits in `AREA-n`, `BEH-n.m.Fk` in `BEH-n.m` | error |
-| P2 | every reference resolves: `serves`, `surfaces`, `constraints`, `covers`, `settles`, `blocks`, scope `areas`; every `actor` is declared; a declared actor plays a part | error; unused actor warning |
-| P3 | every goal is served by an area; an area serves a goal | error; warning |
-| P4 | every surface is the surface of a behaviour | error |
-| P5 | a full PRD has a flow and a lite PRD has none and at most three areas (C7's twin); every area is passed through by a flow | error; warning |
-| P6 | more than 6 areas need `scopes`; with scopes, every area is in exactly one, and a scope holds at most 6; an area holds at most 8 behaviours | warning; error for the assignment |
-| P7 | a glossary term is defined once, case ignored | error |
-| P8 | **ready**: no `questions`; provisional decisions are listed | blocks the spec step only |
+- there is an intent;
+- no decision is `open`;
+- ids are unique and every ref to an item resolves.
 
-**Grounded rules** (the repository; the file system answers, not a model, as
-for the plan review's grounding facts):
+**Should** (shown, never blocking):
 
-| Rule | Checks |
-|---|---|
-| G1 | every `background.existing[].path` exists |
-| G2 | every `prd`, `adr` and `doc` dependency exists |
-| G3 | every `external_apis[].package` is in a manifest, at that version |
-| G4 | the file name is `{prd_id}-{name}`, and the number is used once in its directory |
+- goals, non-goals and background are filled;
+- there is a requirement area, and a flow unless the profile is `lite`;
+- at most 6 requirement areas, or a split is coming;
+- every file, PRD, ADR and spec a ref points at exists;
+- nothing `suggested` is left unconfirmed.
 
-**Rules across the spec root** (`speca --list --all` and the packages):
+Whether a requirement is checkable, whether every failure says what the
+caller sees, whether a word is vague: those need a reader. They stay with
+`af-prd`'s own check and the adversarial PRD review (ADR 09). What changes
+for them is that a finding can name an item instead of quoting a sentence.
 
-| Rule | Checks |
-|---|---|
-| X1 | every `spec` dependency exists, with a lower number; its recorded `status` is still its status (warning) |
-| X2 | a superseded package is `active` or `sealed` |
-| X3 | a term with `defined_in` is in that package's glossary; a term another package defines differently is flagged (warning) |
-| X4 | for each `builds_on` package that has execution paths, a flow shares an actor with one of them. `af-spec` §6 calls the miss "an error no later artifact can repair"; here it is caught before a package exists |
-| X5 | no package already names this PRD as its `source` (info) |
+## The spec step
 
-**Hints** (word level, never a verdict; reported as `result.hints`, ADR 20):
-the vague words of `prd-shape.md` in any string; a failure whose `observable`
-names no code, status or wording; a boundary without a number; a title that
-does not start with a verb.
+Almost unchanged, on purpose. `spec` and `af-spec` take the **render**, which
+is a PRD in the shape `prd-shape.md` defines, and do with it what they do
+today. The package's `prd.md` is that render under its frontmatter; the
+intent is the `intent` section's text, verbatim, so its hash is stable.
 
-**Left to the review**: behaviour, not design; whether a goal is verifiable;
-whether a `cannot_fail` is true. The review gains something too: a finding
-addresses `BEH-2.3.F1` instead of quoting a sentence, and a revision is a
-patch to that element (`specgen/patch.go` already does this for packages).
+Reading the JSON buys three small things, none of which the package depends
+on:
 
-## What the spec step does with it
+- the must-checks run before any model call, so a PRD with an open question
+  is refused for free;
+- `refs` to files are the `relevant_files` the phases read first, and `refs`
+  to specs are the package's dependencies, without a model finding them
+  again;
+- `profile` and provisional decisions are passed on as data.
 
-The package format does not change. `prd.md` in a package stays Markdown
-with frontmatter; its body is the render, and `source` names the `.prd.json`.
+## The example
 
-| PRD | Package | How |
-|---|---|---|
-| `intent` | `## Intent`, `intent_hash` | verbatim |
-| `title`, `scopes[].name` | `title`, `spec_name` | copied |
-| `profile` | frontmatter `profile` | copied; no phase decides it again |
-| `scopes` | one package per scope | deterministic; replaces `recommended_split` |
-| `areas[]` | `requirements[]` | one each, in order |
-| `behaviours[]` | criteria | the model writes the EARS sentence and the check; `actor`, `state` and `trigger` are its condition, `response` its action |
-| `failures[]` | `unwanted` criteria | `when` is the condition, `observable` the `contract` |
-| `boundaries[]`, `unavailable[]` | criteria | one each |
-| `flows[]` | `execution_paths[]` | `steps` copied; `setup` and `end_state` copied into `smoke`; the model adds `real_components` and `pseudocode` |
-| `external_apis[]` | `external_apis[]` | copied; `verified` is true when every symbol is |
-| `dependencies[]` of kind spec | `tasks.json` `dependencies`, frontmatter `supersedes` | copied |
-| `background.test_commands` | `test_commands` | copied |
-| `background.existing[]` | `relevant_files` for every phase | copied |
-| `decisions[]` with `provisional` | `open_questions` of the result | copied |
+Hub's PRD 05, converted by hand; 34 addressable pieces. The render reads like
+the original: its requirements are the original's own paragraphs, and its
+`Documentation` table is a custom section. The render and the checklist came
+from a throwaway script that is not part of this change. The checklist:
 
-Two consequences:
+```
+[x] must   an intent
+[ ] must   no open questions: deadline, event-outcomes
+[x] must   ids are unique and item refs resolve
+[x] should goals
+[x] should non-goals
+[x] should background
+[x] should at least one requirement area
+[x] should at least one end-to-end flow (full profile)
+[ ] should every file, PRD and ADR it points at exists: internal/carrypatch/push_control.go, internal/carrypatch/push_mirror.go, internal/gitcmd/branch.go, internal/gitcmd/refname.go
+[ ] should nothing suggested is left unconfirmed: deadline
+[x] should at most 6 requirement areas (one package)
+```
 
-- **The PRD phase is skipped for a ready `.prd.json`.** It exists to turn an
-  idea into this structure, unattended. A Markdown file, an issue or prose is
-  still accepted as input and still goes through it; its output becomes this
-  same structure, so there is one path after it.
-- **Coverage becomes checkable in both directions.** The generator stamps
-  each criterion and path with the element it came from (`"x-prd":
-  "BEH-1.1.F2"`, written by the tool, not the model), and one more rule says
-  every behaviour, failure, boundary and flow of the scope is covered by at
-  least one criterion or path. "The PRD's holes become the package's holes"
-  is true today and invisible; this makes a dropped failure an error.
-
-## Commands and skills
-
-A recommendation, not a requirement of the format:
-
-- `spec <file.prd.json> --preflight` gives the PRD's verdict (schema, rules,
-  grounding, cross-root rules, hints, `ready`). It already is the call that
-  checks an input without a model call, and `af-prd` §7 already runs it.
-- `specr --prd <file.prd.json>` renders the Markdown; a `rendered` rule warns
-  when the committed `.md` is not the render, as for `spec.md`.
-- `afspec` gains `LoadPRD`, `ValidatePRD`, `RenderPRD`, types generated from
-  the schema as for the other artifacts.
-- `af-prd` drafts the JSON, shows the render, asks about `questions` in
-  batches as it does now, and replaces most of its §6 with the preflight
-  verdict. `prd-shape.md` becomes the description of the schema's slots.
-- `af-spec` reads the JSON, and its §4 (size and split) and the actor rule of
-  §6 become lookups.
-
-## What the example showed
-
-Hub's PRD 05, 173 lines, converted by hand; the prototype validator and
-renderer were a throwaway script, not part of this change.
-
-- **It fits.** Every section of a PRD written to the *other* shape has a
-  slot. The seven acceptance criteria became two flows, and the failures and
-  boundaries of four behaviours.
-- **The structure found two gaps the prose hides.** The PRD gives the push a
-  2-minute deadline and does not say what the caller observes when it
-  passes, or when the forge is unreachable; and it does not say whether
-  `hub.branch.push` is emitted for `up_to_date` or a refused push. Both
-  surfaced while filling `unavailable` and the event's surface, and are
-  `Q-1` and `Q-2` in the example. Package 38, generated from this PRD,
-  settled both in its own Design Decisions (8, 23 and 24), without the
-  person who wrote the PRD.
-- **Grounding found two stale paths.** `internal/carrypatch/push_control.go`
-  and `internal/gitcmd/` are now under `carrypatch/`. They were right when
-  the PRD was written, which is the point of running G1 at spec time.
-- **The verdict:** schema and P1 to P7 clean, not ready (two questions),
-  two G1 errors, one hint.
+The two open questions are mine, not the format's: the PRD marks the push
+deadline `*spec time*` without saying what a caller sees when it passes, and
+does not say which outcomes emit the audit event. The format did not find
+them; it gave them a place where a person sees them. The four paths were
+right when the PRD was written and have since moved under `carrypatch/`.
 
 ## What it costs
 
-- **The render reads less well than a hand-written PRD.** PRD 08's
-  requirements are fluent prose with tables in the flow of the argument; a
-  render of slots is lists. `area.text` and `behaviour.notes` take the prose
-  that fits no slot, and the renderer can be improved, but a reader of the
-  `.md` will notice.
-- **JSON is unpleasant to write by hand.** In practice `af-prd` writes it and
-  a person steers; a person who edits by hand edits strings with escaped
-  newlines. YAML as the authoring syntax over the same schema would ease
-  that and adds a second encoding; I would not, since the package files are
-  JSON.
-- **It moves work forward.** Enumerating failures per behaviour in the PRD
-  is what `af-prd` asks for already, but the schema will not let it slide.
-  For a one-flag `lite` PRD that is overhead.
-- **It leans toward the requirements file.** The line that keeps the two
-  apart: the PRD has no EARS pattern, no check, no pseudocode, no task and
-  names no test. If the behaviours start to read like criteria, the slots
-  are too fine.
+- **JSON with Markdown in strings is not for editing by hand.** It assumes an
+  editor: an app, or an assistant. A person in a text editor edits the
+  Markdown, which then has to be read back in (open decision 1).
+- **It checks little.** That is the trade this draft makes. A PRD that is
+  complete by the checklist can still be vague.
+- **One more file per PRD**, and a render that must not be edited.
 
 ## Open decisions
 
-1. **Canonical JSON with a committed render** (proposed), or Markdown that a
-   tool parses into this structure? The second keeps hand-editing and makes
-   the parser the weak point; the intent section shows it works for one
-   section and the fourteen PRDs show it would not for the rest.
-2. **Are `surfaces` in?** They are the largest addition to `prd-shape.md`.
-   Without them the documentation table and rule P4 go.
-3. **Do `scopes` replace the PRD phase's split**, or only seed it?
-4. **Does a ready `.prd.json` skip the PRD phase**, or does the phase still
-   verify it against the code? Skipping saves the most; G1 to G3 are the
-   mechanical part of that verification, the rest is the adversarial review.
-5. **The coverage stamp** (`x-prd`): today the generator refuses `x-` keys
-   from a model. The stamp is written by the tool, which needs the model to
-   say which element each criterion came from; a field of the tool's input
-   schema that never reaches the file is one way.
-6. **Where the commands live**: `spec --preflight` and `specr --prd` as
-   above, or a command of its own.
-7. **Existing PRDs** are records of sealed and active packages. Proposed:
-   leave them; the format applies from the next PRD.
-
-## Sequencing, if this goes ahead
-
-1. The schema, `LoadPRD`, the rules P and G, and the render in `afspec`;
-   `spec --preflight` and `specr --prd`.
-2. `af-prd` writes it; `af-spec` and `spec` read it, with the deterministic
-   copies of the table above.
-3. The rules across the spec root, and the coverage stamp and its rule.
-
-Each is one PRD of its own, written in this format from the second on.
+1. **One direction or two?** Proposed: JSON is the source and the Markdown a
+   render. An app would also want *import*: read a Markdown PRD into the
+   model, by headings, with each `###` and list entry an item. That is
+   feasible because the model is this loose, and it is how the fourteen
+   existing PRDs would come in. Round-tripping hand edits of a render is the
+   harder version, and I would leave it out.
+2. **How fine are the items of a requirement area?** The example splits "The
+   operation" into seven paragraphs. Finer items mean better addresses and a
+   render that reads as a list of labelled paragraphs.
+3. **Is `tag` worth having?** It is the one place the format knows something
+   about requirements. Without it the flow line of the checklist goes, and
+   `lite` is only the author's word.
+4. **Where does the file live?** `docs/prd/NN-name.prd.json` beside its
+   render, or inside an app's store with the repository holding only the
+   render. The first keeps the PRD reviewable in a pull request.
+5. **Templates**: in this proposal, or a later one?
+6. **Existing PRDs**: leave them as records, or import them once decision 1
+   allows it.
