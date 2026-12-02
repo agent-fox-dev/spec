@@ -1,6 +1,6 @@
 # Proposal: the PRD as a document model (`prd.json`)
 
-**Status:** proposal, second draft, for discussion. Nothing here is read by
+**Status:** proposal, third draft, for discussion. Nothing here is read by
 any tool yet.
 
 - Schema draft: [`specification/schemas/prd.v1.json`](../specification/schemas/prd.v1.json) (76 lines)
@@ -40,8 +40,8 @@ Three things, all small.
 
 **A document is a list of sections.** Each has a `kind`: `intent`, `goals`,
 `non_goals`, `background`, `requirements`, `decisions`, `dependencies`,
-`external_api`, `glossary` (the sections of `prd-shape.md`) or `custom`, a
-team's own section with its own title. A section holds Markdown `text`, a
+`external_api`, `glossary` (the sections of `prd-shape.md`), `split` (below)
+or `custom`, a team's own section with its own title. A section holds Markdown `text`, a
 list of `items`, or both.
 
 **An item is a piece of Markdown with an id.** One shape for all of them: a
@@ -62,7 +62,7 @@ goal, a non-goal, a requirement area, a decision, a dependency, a term.
 - `items` nests one level, for a requirement area whose paragraphs are worth
   addressing one by one. An author who does not want that writes one `text`.
 - `refs` are typed pointers: to another `item`, a `file`, a `spec`, a `prd`,
-  an `adr`, a `url`. They are what a UI shows as chips and a tool can check.
+  an `adr`, a `package`, a `url`. They are what a UI shows as chips and a tool can check.
 - `suggested: true` marks what the assistant wrote and the person has not
   confirmed.
 - `tag` marks two things in requirements that the prose shape already
@@ -79,6 +79,72 @@ That is the whole format. Document fields are `id`, `name`, `title`,
 `status` (`draft` or `ready`, set by the person), `source`, `profile` and
 the timestamps. Any object takes `x-` keys, as the package format does, for
 what an app keeps for itself (a thread id, a cursor, an author).
+
+### Splitting a large PRD
+
+A PRD larger than one package says how it splits, in a section of kind
+`split`. Each item is one part, which becomes one spec package:
+
+```json
+{ "id": "split", "kind": "split", "items": [
+  { "id": "forge-client-reads",
+    "text": "The client and the reads, with `forge:read`, the error mapping and `afc forge status`.",
+    "covers": ["forge-client", "api-reads"] },
+  { "id": "forge-writes",
+    "text": "Issues, comments, labels and pull requests, with `forge:write` and the audit events.",
+    "covers": ["api-writes"], "after": ["forge-client-reads"] },
+  { "id": "forge-webhook-ingress",
+    "text": "The ingress, its verification, the delivery log and the relayed events.",
+    "covers": ["webhook-ingress"], "after": ["forge-writes"] },
+  { "id": "forge-upstream-targets", "suggested": true,
+    "text": "`?target=upstream` on carry-patch workspaces, with the upstream credential.",
+    "covers": ["upstream-targets"], "after": ["forge-writes"] }
+] }
+```
+
+This is hub's PRD 02, whose "Order of work" ends with "steps 4 and 5 are
+independent once 3 has landed". That sentence is why a part has two things:
+
+- **The order is the list's.** Parts are implemented top to bottom, the
+  foundational one first, which is also how packages are numbered (ADR 29).
+- **`after` is the dependency.** It names the parts a part builds on. Two
+  parts that do not name each other can be built in either order, or at
+  once. A part that names none depends on none.
+- `covers` names the requirement items the part delivers. The part's `id` is
+  the package's name (`forge-writes` becomes `forge_writes`), and its `text`
+  says what it covers and, where it matters, what it leaves for later parts.
+
+A split is proposed like anything else: the assistant adds the parts with
+`suggested: true`, the person reorders, merges or confirms them. It renders
+as `## Sequencing`, which is what PRD 07 here and the hub PRDs already call
+it.
+
+### API dependencies
+
+Two different things go by that name, and they live in different places.
+
+**A library or service the work calls** is a `package` ref, on whatever item
+relies on it, with the version the PRD was written against:
+
+```json
+{ "to": "package", "target": "github.com/go-git/go-git/v5", "version": "v5.19.3" }
+```
+
+That is the machine-readable part: a tool can check it against the manifest
+and an app can show it as a chip. The signatures themselves stay prose: an
+item in the `external_api` section, titled with the package, its signatures
+in a fenced block, and `state` saying `verified`, `unverified` or
+`not_found`. The format does not model symbols; `spec` writes
+`external_apis` in `requirements.json` from that text, as it does today.
+
+**What one part of a split provides to the next** is `after`, with the
+providing part's `text` saying what it leaves. It is deliberately not a
+contract: the precise form, a handoff with the criteria that depend on it
+(ADR 24), is written by `spec` when it writes the packages.
+
+A dependency on something that does not exist yet (PRD 02 needed `issuex`
+released in `aflib` first) is an item in `dependencies` with a `prd`,
+`spec` or `package` ref, and a part of a split can carry the same ref.
 
 ### What it deliberately does not have
 
@@ -127,8 +193,11 @@ that an item has a title or a text. On top, a short checklist that an app shows 
 
 - goals, non-goals and background are filled;
 - there is a requirement area, and a flow unless the profile is `lite`;
-- at most 6 requirement areas, or a split is coming;
-- every file, PRD, ADR and spec a ref points at exists;
+- at most 6 requirement areas, or a split;
+- a split covers every requirement area exactly once, at most 6 a part, and
+  a part's `after` names only parts before it;
+- every file, PRD, ADR and spec a ref points at exists, and every package is
+  in the manifest at that version;
 - nothing `suggested` is left unconfirmed.
 
 Whether a requirement is checkable, whether every failure says what the
@@ -143,15 +212,20 @@ is a PRD in the shape `prd-shape.md` defines, and do with it what they do
 today. The package's `prd.md` is that render under its frontmatter; the
 intent is the `intent` section's text, verbatim, so its hash is stable.
 
-Reading the JSON buys three small things, none of which the package depends
-on:
+Reading the JSON buys four small things, none of which a package's content
+depends on:
 
 - the must-checks run before any model call, so a PRD with an open question
   is refused for free;
 - `refs` to files are the `relevant_files` the phases read first, and `refs`
   to specs are the package's dependencies, without a model finding them
   again;
-- `profile` and provisional decisions are passed on as data.
+- `profile` and provisional decisions are passed on as data;
+- a confirmed split is the split: one package per part, in order, each
+  generated from the render with the other parts' areas named as out of
+  scope, and `after` written as the package's `dependencies`. Today the PRD
+  phase proposes a split from prose (`recommended_split`, ADR 03); it still
+  does when the PRD has none, or only a suggested one.
 
 ## The example
 
@@ -171,7 +245,10 @@ from a throwaway script that is not part of this change. The checklist:
 [x] should at least one end-to-end flow (full profile)
 [ ] should every file, PRD and ADR it points at exists: internal/carrypatch/push_control.go, internal/carrypatch/push_mirror.go, internal/gitcmd/branch.go, internal/gitcmd/refname.go
 [ ] should nothing suggested is left unconfirmed: deadline
-[x] should at most 6 requirement areas (one package)
+[x] should at most 6 requirement areas, or a split
+[x] should a split covers every requirement area once, at most 6 a part
+[x] should a part builds only on parts before it
+[x] should every package it points at is in the manifest, at that version
 ```
 
 The two open questions are mine, not the format's: the PRD marks the push
@@ -206,6 +283,9 @@ right when the PRD was written and have since moved under `carrypatch/`.
 4. **Where does the file live?** `docs/prd/NN-name.prd.json` beside its
    render, or inside an app's store with the repository holding only the
    render. The first keeps the PRD reviewable in a pull request.
-5. **Templates**: in this proposal, or a later one?
-6. **Existing PRDs**: leave them as records, or import them once decision 1
+5. **Does a confirmed split bind `spec`?** Proposed: yes for the parts,
+   their order and `after`; `spec` may still report that a part is too large
+   for one package, and stops there instead of splitting it again by itself.
+6. **Templates**: in this proposal, or a later one?
+7. **Existing PRDs**: leave them as records, or import them once decision 1
    allows it.

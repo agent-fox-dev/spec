@@ -29,7 +29,7 @@
         "id": { "$ref": "#/$defs/id" },
         "kind": {
           "type": "string",
-          "enum": ["intent", "goals", "non_goals", "background", "requirements", "decisions", "dependencies", "external_api", "glossary", "custom"],
+          "enum": ["intent", "goals", "non_goals", "background", "requirements", "decisions", "split", "dependencies", "external_api", "glossary", "custom"],
           "description": "What the section is. Every kind but custom appears at most once. A custom section is a team's own: it has a title and no meaning to the format."
         },
         "title": { "type": "string", "minLength": 1, "description": "The heading. Needed for custom; the other kinds have their own." },
@@ -42,7 +42,7 @@
     },
     "item": {
       "type": "object",
-      "description": "One piece of a section: a goal, a non-goal, a requirement area, a decision, a dependency, an external package, a term. The same shape everywhere.",
+      "description": "One piece of a section: a goal, a non-goal, a requirement area, a decision, a part of a split, a dependency, an external package, a term. The same shape everywhere.",
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "title": { "type": "string", "minLength": 1, "description": "A short name: the area's heading, the decision's question, the term, the package." },
@@ -51,6 +51,8 @@
         "state": { "type": "string", "enum": ["open", "provisional", "settled", "verified", "unverified", "not_found"], "description": "In decisions: open is a question nobody has answered yet, provisional an answer that may be revisited. In external_api: whether the signatures were read." },
         "reason": { "type": "string", "description": "For a decision: one line of why." },
         "by": { "type": "string", "enum": ["person", "assistant"], "description": "For a decision: who made it." },
+        "covers": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true, "description": "For a part of a split: the requirement items the part delivers." },
+        "after": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true, "description": "For a part of a split: the parts it builds on. Parts are listed in the order to implement them; a part that names none depends on none, so two such parts can be built in either order or at once." },
         "suggested": { "type": "boolean", "const": true, "description": "Written by the assistant and not yet confirmed by the person." },
         "refs": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "description": "What the item points at." },
         "items": { "type": "array", "items": { "$ref": "#/$defs/item" }, "description": "The pieces of a requirement area, when they are worth addressing one by one. One level deep by convention." }
@@ -64,8 +66,9 @@
       "type": "object",
       "description": "A typed pointer, so that a tool can follow it: open the file, show the package's status, jump to the item.",
       "properties": {
-        "to": { "type": "string", "enum": ["item", "file", "spec", "prd", "adr", "url"] },
-        "target": { "type": "string", "minLength": 1, "description": "An item id, a repository-relative path, a spec id, or a URL." },
+        "to": { "type": "string", "enum": ["item", "file", "spec", "prd", "adr", "package", "url"] },
+        "target": { "type": "string", "minLength": 1, "description": "An item id, a repository-relative path, a spec id, a package as its manifest names it, or a URL." },
+        "version": { "type": "string", "minLength": 1, "description": "For a package: the version the PRD was written against." },
         "note": { "type": "string" }
       },
       "required": ["to", "target"],
