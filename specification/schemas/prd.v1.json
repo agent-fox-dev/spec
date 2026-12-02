@@ -29,7 +29,7 @@
         "id": { "$ref": "#/$defs/id" },
         "kind": {
           "type": "string",
-          "enum": ["intent", "goals", "non_goals", "background", "requirements", "decisions", "split", "dependencies", "external_api", "glossary", "custom"],
+          "enum": ["intent", "goals", "non_goals", "background", "requirements", "decisions", "split", "dependencies", "glossary", "custom"],
           "description": "What the section is. Every kind but custom appears at most once. A custom section is a team's own: it has a title and no meaning to the format."
         },
         "title": { "type": "string", "minLength": 1, "description": "The heading. Needed for custom; the other kinds have their own." },
@@ -42,13 +42,13 @@
     },
     "item": {
       "type": "object",
-      "description": "One piece of a section: a goal, a non-goal, a requirement area, a decision, a part of a split, a dependency, an external package, a term. The same shape everywhere.",
+      "description": "One piece of a section: a goal, a non-goal, a requirement area, a decision, a part of a split, a dependency, a term. The same shape everywhere.",
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "title": { "type": "string", "minLength": 1, "description": "A short name: the area's heading, the decision's question, the term, the package." },
         "text": { "type": "string", "description": "Markdown: the content. May hold lists, tables and fenced blocks; holds no heading." },
         "tag": { "type": "string", "enum": ["flow", "constraint"], "description": "In requirements: an end-to-end flow, or something the person says must be so. Untagged is a behaviour or an area." },
-        "state": { "type": "string", "enum": ["open", "provisional", "settled", "verified", "unverified", "not_found"], "description": "In decisions: open is a question nobody has answered yet, provisional an answer that may be revisited. In external_api: whether the signatures were read." },
+        "state": { "type": "string", "enum": ["open", "provisional", "settled"], "description": "For a decision: open is a question nobody has answered yet, provisional an answer that may be revisited." },
         "reason": { "type": "string", "description": "For a decision: one line of why." },
         "by": { "type": "string", "enum": ["person", "assistant"], "description": "For a decision: who made it." },
         "covers": { "type": "array", "items": { "$ref": "#/$defs/id" }, "uniqueItems": true, "description": "For a part of a split: the requirement items the part delivers." },
@@ -68,7 +68,7 @@
       "properties": {
         "to": { "type": "string", "enum": ["item", "file", "spec", "prd", "adr", "package", "url"] },
         "target": { "type": "string", "minLength": 1, "description": "An item id, a repository-relative path, a spec id, a package as its manifest names it, or a URL." },
-        "version": { "type": "string", "minLength": 1, "description": "For a package: the version the PRD was written against." },
+        "version": { "type": "string", "minLength": 1, "description": "For a package: the version the PRD was written against. The PRD names the package it relies on; the signatures it will call are not PRD content." },
         "note": { "type": "string" }
       },
       "required": ["to", "target"],

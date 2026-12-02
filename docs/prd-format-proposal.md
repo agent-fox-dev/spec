@@ -1,6 +1,6 @@
 # Proposal: the PRD as a document model (`prd.json`)
 
-**Status:** proposal, third draft, for discussion. Nothing here is read by
+**Status:** proposal, fourth draft, for discussion. Nothing here is read by
 any tool yet.
 
 - Schema draft: [`specification/schemas/prd.v1.json`](../specification/schemas/prd.v1.json) (76 lines)
@@ -40,8 +40,8 @@ Three things, all small.
 
 **A document is a list of sections.** Each has a `kind`: `intent`, `goals`,
 `non_goals`, `background`, `requirements`, `decisions`, `dependencies`,
-`external_api`, `glossary` (the sections of `prd-shape.md`), `split` (below)
-or `custom`, a team's own section with its own title. A section holds Markdown `text`, a
+`glossary` (the sections of `prd-shape.md`, but for one: see "APIs" below),
+`split` or `custom`, a team's own section with its own title. A section holds Markdown `text`, a
 list of `items`, or both.
 
 **An item is a piece of Markdown with an id.** One shape for all of them: a
@@ -119,40 +119,66 @@ A split is proposed like anything else: the assistant adds the parts with
 as `## Sequencing`, which is what PRD 07 here and the hub PRDs already call
 it.
 
-### API dependencies
+### APIs
 
-Two different things go by that name, and they live in different places.
+Three things go by that name. Two belong in a PRD and one does not.
 
-**A library or service the work calls** is a `package` ref, on whatever item
-relies on it, with the version the PRD was written against:
+**The API the product exposes is PRD content.** Routes, commands, flags,
+exit codes and error names are behaviour as the caller sees it, and they are
+the names everything after the PRD inherits. They need nothing from the
+format: they are prose and fenced blocks in requirement items, as in the
+example.
+
+**The libraries and services the work relies on are a fact the PRD states**,
+as a `package` ref on whatever item relies on it, with the version the PRD
+was written against:
 
 ```json
 { "to": "package", "target": "github.com/go-git/go-git/v5", "version": "v5.19.3" }
 ```
 
-That is the machine-readable part: a tool can check it against the manifest
-and an app can show it as a chip. The signatures themselves stay prose: an
-item in the `external_api` section, titled with the package, its signatures
-in a fenced block, and `state` saying `verified`, `unverified` or
-`not_found`. The format does not model symbols; `spec` writes
-`external_apis` in `requirements.json` from that text, as it does today.
+A tool can check it against the manifest and an app can show it as a chip.
+A dependency on something not released yet (PRD 02 needed `issuex` in
+`aflib` first) is an item in `dependencies` with such a ref, and a part of
+a split can carry it too.
+
+**The signatures the code will call are not PRD content.** Which function
+with which options is how it is built; nobody reviewing a PRD can judge it,
+and it goes stale with the next dependency bump. So the format has no
+`external_api` section, and this is the one place it departs from
+`prd-shape.md`, which has `## Verified External API`.
+
+That section exists for a practical reason: `spec`'s unattended phases
+cannot read outside the repository, so `af-prd` reads the signatures and the
+PRD carries them. The PRD is a courier there. Taking the section out means
+the signatures have to reach the spec step another way:
+
+- `af-spec`, in a session, already reads them itself (its §2) and marks the
+  package's `external_apis` verified. Nothing changes for it.
+- `spec`, unattended, needs one of two things: a tool that reads a
+  dependency's documentation (`go doc`, the module cache), or a **survey
+  file** that `af-prd` writes beside the PRD and `spec` takes with it. A
+  survey file would also be the home of the rest of what `af-prd`'s survey
+  finds and a PRD should not hold: the real test commands, the files a later
+  phase should read first. That is ADR 04's `codebase_notes`, written one
+  step earlier and by something that can read more.
+
+Until one of them exists, a package generated unattended from a PRD in this
+format marks more signatures `verified: false` than it does today. That is
+the cost of this decision, and it is open decision 6.
 
 **What one part of a split provides to the next** is `after`, with the
 providing part's `text` saying what it leaves. It is deliberately not a
 contract: the precise form, a handoff with the criteria that depend on it
 (ADR 24), is written by `spec` when it writes the packages.
 
-A dependency on something that does not exist yet (PRD 02 needed `issuex`
-released in `aflib` first) is an item in `dependencies` with a `prd`,
-`spec` or `package` ref, and a part of a split can carry the same ref.
-
 ### What it deliberately does not have
 
 - No behaviours, actors, triggers, failures or contracts as fields. That is
   `requirements.json`, and it is `spec`'s to write.
 - No ids with meaning (`REQ-1.2`), no required traceability, no coverage.
-- No copy of `external_apis`. A package is an item; its signatures are a
-  fenced block in its text; `state` says whether they were read.
+- No external API section and no signatures. The PRD names the package it
+  relies on; reading what it exports is the spec step's work.
 - No comments, threads, revisions or presence. Those are an app's data. The
   format gives them stable ids to hang on and stays out of the way.
 
@@ -208,8 +234,8 @@ for them is that a finding can name an item instead of quoting a sentence.
 ## The spec step
 
 Almost unchanged, on purpose. `spec` and `af-spec` take the **render**, which
-is a PRD in the shape `prd-shape.md` defines, and do with it what they do
-today. The package's `prd.md` is that render under its frontmatter; the
+is a PRD in the shape `prd-shape.md` defines, without its external API
+section (see "APIs"), and do with it what they do today. The package's `prd.md` is that render under its frontmatter; the
 intent is the `intent` section's text, verbatim, so its hash is stable.
 
 Reading the JSON buys four small things, none of which a package's content
@@ -286,6 +312,12 @@ right when the PRD was written and have since moved under `carrypatch/`.
 5. **Does a confirmed split bind `spec`?** Proposed: yes for the parts,
    their order and `after`; `spec` may still report that a part is too large
    for one package, and stops there instead of splitting it again by itself.
-6. **Templates**: in this proposal, or a later one?
-7. **Existing PRDs**: leave them as records, or import them once decision 1
+6. **How do signatures reach the unattended `spec`** once the PRD no longer
+   carries them: a tool that reads a dependency's documentation, or a survey
+   file written by `af-prd`? Proposed: the survey file, because it also takes
+   the test commands and the files to read first, and needs no new access
+   for `spec`. It changes `prd-shape.md`, `af-prd` §3 and §4 and `spec`'s
+   PRD phase, so it is a PRD of its own.
+7. **Templates**: in this proposal, or a later one?
+8. **Existing PRDs**: leave them as records, or import them once decision 1
    allows it.
