@@ -1,0 +1,189 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/prd.v1.json",
+  "schema_version": 1,
+  "prd_id": "05",
+  "name": "push-a-workspace-branch-to-the-forge",
+  "title": "Push a workspace branch to the forge",
+  "created_at": "2026-10-20T00:00:00Z",
+  "source": { "kind": "file", "ref": "https://github.com/agent-fox-dev/agent-fox/blob/main/docs/prd/01-triage-and-fix-forge-issues-as-a-service.md" },
+  "intent": "A branch pushed to hub's git server lives in the workspace's trunk and nowhere else until the workspace is archived. For a `standard` workspace there is no way to get a branch from hub to the forge short of archiving, and a pull request on the forge needs the branch there. Hub pushes one named branch of the workspace's trunk to the workspace's `origin`, on request, with the stored credential, serialized like every other git operation on the trunk.",
+  "goals": [
+    { "id": "G-1", "text": "The owner, or a credential with `workspaces:write`, can push one branch of a `standard` workspace from hub to `origin` in one request, and learns the SHA that went and whether `origin` already had it." },
+    { "id": "G-2", "text": "The push uses the workspace's `GIT_PAT` or username and password, resolved as the archive's push resolves them, and the credential appears nowhere in the response, the audit event or the log." },
+    { "id": "G-3", "text": "A push never rewrites history on the forge unless asked: it is a fast-forward push by default and `force` is explicit, audited and refused for the workspace's own branch." },
+    { "id": "G-4", "text": "On a `carry_patch` workspace a registered patch branch is not pushed by this route, and the integration branch never is." },
+    { "id": "G-5", "text": "A person can do it from `afc`." }
+  ],
+  "non_goals": [
+    { "id": "NG-1", "text": "**Automatic mirroring of every branch.** It would make hub's git server a proxy for the forge and change what \"pushed to hub\" means.", "lands_in": "a later PRD (`PUSH_BRANCHES_TO_ORIGIN` with a prefix list)" },
+    { "id": "NG-2", "text": "**Pushing to `upstream`.** The upstream of a carry-patch workspace is never pushed to by hub." },
+    { "id": "NG-3", "text": "**Deleting a branch on the forge.** `afc` users have the forge." },
+    { "id": "NG-4", "text": "**Pull requests.**", "lands_in": "docs/prd/02-serve-the-forge-for-a-workspace.md" }
+  ],
+  "background": {
+    "text": "The agent-fox service lands a fix on a `standard` workspace as a branch pushed to hub, the only remote it has a credential for, followed by a pull request through hub's forge API. Between the two, the branch has to reach the forge, with the workspace's credential, which only hub holds. For carry-patch workspaces `PUSH_PATCHES_TO_ORIGIN` already mirrors or forwards registered patch branches.",
+    "existing": [
+      { "name": "The archive's push", "path": "internal/workspace/clone.go", "does": "`defaultArchiveOpenAndPushFn` opens the trunk with go-git and pushes `refs/heads/*` to `git_url` with the resolved credential; a failure is logged and the archive proceeds" },
+      { "name": "Credential resolution", "path": "internal/workspace/clone.go", "does": "`ResolveCloneAuth(store, slug)`: `GIT_PAT`, else `GIT_USERNAME` and `GIT_PASSWORD`, else none" },
+      { "name": "The workspace lock", "path": "internal/wslock", "does": "serializes every operation that touches the trunk; handlers answer 409 `workspace_busy` when it is held" },
+      { "name": "Carry-patch push control", "path": "internal/carrypatch/push_control.go", "does": "the pre-receive and post-push hooks that reject, forward or mirror pushes to registered patch branches" },
+      { "name": "Branch resolution", "path": "internal/gitcmd/branch.go", "does": "ref-name validation and local branch lookup" },
+      { "name": "Audit", "path": "internal/audit/emitter.go", "does": "`audit.Emitter`: the event shape and the SSE stream; `hub.git.push` for pushes received" }
+    ],
+    "test_commands": { "all_tests": "make test", "linter": "make lint" }
+  },
+  "actors": [
+    { "name": "caller", "kind": "program", "description": "The owner of the workspace, or a credential with `workspaces:write`: an API key, the admin token, or a PAT, a bound PAT for this slug among them." },
+    { "name": "person", "kind": "person", "description": "Someone at a shell with `afc` configured." },
+    { "name": "afc", "kind": "component" },
+    { "name": "hub", "kind": "component" },
+    { "name": "forge", "kind": "external", "description": "The service hosting the workspace's `origin`." }
+  ],
+  "surfaces": [
+    {
+      "id": "S-1",
+      "kind": "http",
+      "name": "POST /api/v1/workspaces/:slug/branches/:name/push",
+      "change": "new",
+      "shape": "Request `{force?: false}`, response 200:\n\n```jsonc\n{\n  \"branch\": \"fix/42-nil-map\",\n  \"sha\": \"a3f9c1e…\",\n  \"remote\": \"origin\",\n  \"remote_url\": \"https://github.com/acme/widgets.git\",   // userinfo removed\n  \"result\": \"pushed\" | \"up_to_date\" | \"forced\"\n}\n```"
+    },
+    { "id": "S-2", "kind": "event", "name": "hub.branch.push", "change": "new", "shape": "`branch`, `sha`, `result`, `force`, the actor, `workspace`, and the remote URL with userinfo removed." },
+    { "id": "S-3", "kind": "cli", "name": "afc workspace push <slug> <branch> [--force]", "change": "new" }
+  ],
+  "areas": [
+    {
+      "id": "AREA-1",
+      "title": "The operation",
+      "serves": ["G-1", "G-2", "G-3", "G-4"],
+      "behaviours": [
+        {
+          "id": "BEH-1.1",
+          "title": "Push one branch, fast-forward",
+          "actor": "caller",
+          "state": "the workspace is `active`, its clone is `ready`, and `refs/heads/<name>` exists in the trunk",
+          "trigger": "sends `POST /api/v1/workspaces/:slug/branches/:name/push`",
+          "response": "Hub takes the workspace lock, pushes `refs/heads/<name>:refs/heads/<name>` to `origin` with the credential `ResolveCloneAuth` resolves, releases the lock, and emits `hub.branch.push`.",
+          "observable": [
+            "200 with `branch`, `sha`, `remote`, `remote_url` without userinfo, and `result` `pushed`",
+            "the branch is on the forge at the same SHA"
+          ],
+          "surfaces": ["S-1", "S-2"],
+          "constraints": ["C-1"],
+          "failures": [
+            { "id": "BEH-1.1.F1", "when": "`:name` is not a valid ref name or does not exist in the trunk", "observable": "404 `branch_not_found`", "leaves": "nothing sent to the forge" },
+            { "id": "BEH-1.1.F2", "when": "the forge refuses the push as a non-fast-forward", "observable": "409 `non_fast_forward`, with the remote's SHA when the forge reports it", "leaves": "the forge's branch unchanged" },
+            { "id": "BEH-1.1.F3", "when": "the branch is the integration branch of a `carry_patch` workspace", "observable": "400 `integration_branch`, naming `REBUILD_PUSH_INTEGRATION_BRANCH`", "leaves": "nothing sent to the forge" },
+            { "id": "BEH-1.1.F4", "when": "the branch is a registered patch branch of a `carry_patch` workspace", "observable": "400 `patch_branch`, naming `PUSH_PATCHES_TO_ORIGIN`", "leaves": "nothing sent to the forge" },
+            { "id": "BEH-1.1.F5", "when": "the workspace is not `active` or its clone is not `ready`", "observable": "400", "leaves": "nothing sent to the forge" },
+            { "id": "BEH-1.1.F6", "when": "the workspace has no credential and the forge refuses the anonymous push", "observable": "502 `forge_unauthenticated`" },
+            { "id": "BEH-1.1.F7", "when": "the workspace lock is held, a rebuild's fetch or final phase included", "observable": "409 `workspace_busy`", "leaves": "nothing sent to the forge" },
+            { "id": "BEH-1.1.F8", "when": "the credential is a PAT with `workspaces:read` only", "observable": "403" },
+            { "id": "BEH-1.1.F9", "when": "the credential is a PAT bound to another slug", "observable": "404" }
+          ],
+          "boundaries": [
+            { "case": "`origin` already has the branch at that SHA", "outcome": "200 with `result` `up_to_date`; no objects are sent" },
+            { "case": "a branch name with a slash, `fix/42-nil-map`", "outcome": "one path segment, escaped as the secrets routes escape keys" },
+            { "case": "an unregistered branch of a `carry_patch` workspace", "outcome": "pushed as on a `standard` workspace" }
+          ]
+        },
+        {
+          "id": "BEH-1.2",
+          "title": "Force the push when asked",
+          "actor": "caller",
+          "state": "as BEH-1.1, and the forge's branch has commits the trunk's does not",
+          "trigger": "sends the request with `{force: true}`",
+          "response": "Hub pushes `+refs/heads/<name>:refs/heads/<name>`.",
+          "observable": ["200 with `result` `forced`", "the `hub.branch.push` event carries `force: true`"],
+          "surfaces": ["S-1", "S-2"],
+          "failures": [
+            { "id": "BEH-1.2.F1", "when": "the branch is the workspace's own `branch`", "observable": "400 `protected_branch`", "leaves": "nothing sent to the forge" }
+          ]
+        },
+        {
+          "id": "BEH-1.3",
+          "title": "The credential stays in hub",
+          "actor": "hub",
+          "invariant": true,
+          "response": "For any push, the request the forge receives carries the workspace's credential, and nothing hub returns or records does.",
+          "observable": ["the response, the `hub.branch.push` event and the log carry neither the token nor the URL's userinfo"],
+          "surfaces": ["S-1", "S-2"],
+          "failures": [],
+          "cannot_fail": "It is an invariant over every outcome of BEH-1.1 and BEH-1.2; a violation is a defect, not an answer a caller gets."
+        }
+      ]
+    },
+    {
+      "id": "AREA-2",
+      "title": "The CLI",
+      "serves": ["G-5"],
+      "behaviours": [
+        {
+          "id": "BEH-2.1",
+          "title": "Push from the shell",
+          "actor": "person",
+          "trigger": "runs `afc workspace push <slug> <branch>`",
+          "response": "`afc` calls the route and prints its response.",
+          "observable": ["one JSON document on stdout", "exit code 0"],
+          "surfaces": ["S-3"],
+          "failures": [
+            { "id": "BEH-2.1.F1", "when": "the route answers with an error", "observable": "a non-zero exit code, apikit's, with the error type" }
+          ],
+          "boundaries": [
+            { "case": "`--force`", "outcome": "a one-line warning on stderr before the request is sent" }
+          ]
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "FLOW-1",
+      "title": "A caller lands a branch on the forge",
+      "setup": ["a bare repository stands in for the forge, over the file transport go-git supports in tests", "the workspace holds a `GIT_PAT`"],
+      "steps": [
+        { "actor": "caller", "action": "pushes `fix/42-nil-map` to hub's git server" },
+        { "actor": "caller", "action": "sends `POST .../branches/fix%2F42-nil-map/push`" },
+        { "actor": "hub", "action": "takes the lock, resolves the credential and pushes the one refspec" },
+        { "actor": "forge", "action": "accepts the push" },
+        { "actor": "hub", "action": "emits `hub.branch.push` and answers 200 `pushed`" },
+        { "actor": "caller", "action": "sends the same request again and is answered `up_to_date`" }
+      ],
+      "end_state": ["the forge has the branch at the trunk's SHA", "the request the forge received carried the credential", "the response, the audit event and the captured log carry neither the token nor the userinfo"],
+      "covers": ["BEH-1.1", "BEH-1.3"]
+    },
+    {
+      "id": "FLOW-2",
+      "title": "A person pushes a branch with afc",
+      "steps": [
+        { "actor": "person", "action": "runs `afc workspace push widgets fix/42-nil-map`" },
+        { "actor": "afc", "action": "calls the route" },
+        { "actor": "hub", "action": "pushes the branch and answers" },
+        { "actor": "afc", "action": "prints the response and exits 0" }
+      ],
+      "end_state": ["stdout is the response document", "the forge has the branch"],
+      "covers": ["BEH-2.1", "BEH-1.1"]
+    }
+  ],
+  "constraints": [
+    { "id": "C-1", "text": "The push is the one the archive already performs, for one refspec: the function is shared with the archive, which gains nothing and loses nothing." }
+  ],
+  "decisions": [
+    { "id": "D-1", "question": "One branch or several per request?", "decision": "One branch per request.", "reason": "A service landing one fix pushes once; a batch is a loop.", "decided_by": "person", "gives_up": "A batch push.", "settles": ["S-1"] },
+    { "id": "D-2", "question": "Does hub forward pushes on standard workspaces by itself?", "decision": "No. The service calls the route; a person uses `afc` or the forge.", "reason": "Forwarding changes what \"pushed to hub\" means.", "decided_by": "person", "gives_up": "Automatic forwarding.", "settles": ["NG-1"] },
+    { "id": "D-3", "question": "What is the default when the forge has diverged?", "decision": "Fast-forward only; `force` is explicit.", "reason": "It is the right default for a credential a service holds.", "decided_by": "person", "gives_up": "A legitimate rewrite of a work-in-progress branch is refused until the caller says `force`.", "settles": ["BEH-1.1.F2", "BEH-1.2"] }
+  ],
+  "questions": [
+    { "id": "Q-1", "question": "What does the caller observe when the forge is unreachable or the push runs past its deadline, and how long is the deadline?", "proposed": "A 2-minute deadline, configured with the other git deadlines; 504 `forge_timeout` past it and 502 `forge_unreachable` when the connection fails, the lock released in both.", "blocks": ["BEH-1.1"] },
+    { "id": "Q-2", "question": "Is `hub.branch.push` emitted for an `up_to_date` result and for a refused push?", "proposed": "For `pushed`, `forced` and `up_to_date`; a refusal emits nothing.", "blocks": ["S-2"] }
+  ],
+  "dependencies": [
+    { "kind": "prd", "ref": "docs/prd/02-serve-the-forge-for-a-workspace.md", "relation": "builds_on", "reason": "The pull request that follows the push goes through its forge API." },
+    { "kind": "prd", "ref": "docs/prd/03-bind-a-personal-access-token-to-a-workspace.md", "relation": "builds_on", "reason": "A bound PAT for the slug qualifies as the caller." },
+    { "kind": "prd", "ref": "docs/prd/04-let-org-members-read-org-workspaces.md", "relation": "builds_on", "reason": "The caller is the owner, not a member." }
+  ],
+  "documentation": [
+    { "path": "docs/openapi.yaml", "change": "the route, the errors, the event" },
+    { "path": "docs/architecture.md", "change": "the shared push function and the lock" },
+    { "path": "docs/carry_patch_workflow.md", "change": "the carry-patch refusals, one paragraph under \"Where patch branches live\"" }
+  ]
+}
