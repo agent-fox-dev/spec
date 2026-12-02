@@ -2,360 +2,73 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agent-fox.dev/schemas/prd.v1.json",
   "title": "PRD",
-  "description": "PROPOSAL, not yet read by any tool. A Product Requirements Document as data: what the system does and how it behaves, in the parts the spec step turns into a package. The Markdown PRD is rendered from it.",
+  "description": "PROPOSAL, not yet read by any tool. A Product Requirements Document as a tree of addressable pieces of Markdown: sections, and items inside them. It is the backing structure of an editor or a chat that writes a PRD with a person; the Markdown PRD is rendered from it.",
   "type": "object",
   "properties": {
     "$schema": { "type": "string" },
     "schema_version": { "type": "integer", "const": 1 },
-    "prd_id": { "type": "string", "pattern": "^[0-9]{2,}$", "description": "The number of the PRD in its directory, as a string that keeps its leading zero." },
-    "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The file name without its number: the title as a kebab-case imperative verb phrase." },
+    "id": { "type": "string", "pattern": "^[0-9]{2,}$", "description": "The number of the PRD in its directory, as a string that keeps its leading zero." },
+    "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The file name without its number." },
     "title": { "type": "string", "minLength": 1, "description": "An imperative verb phrase." },
-    "created_at": { "type": "string", "minLength": 1 },
-    "source": {
-      "type": "object",
-      "description": "Where the idea came from.",
-      "properties": {
-        "kind": { "type": "string", "enum": ["interactive", "file", "issue"] },
-        "ref": { "type": "string", "minLength": 1, "description": "The path or URL, for file and issue." }
-      },
-      "required": ["kind"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "steering_version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
-    "profile": { "type": "string", "enum": ["full", "lite"], "description": "The profile of the package this becomes. Absent means full. A PRD with scopes names none." },
-    "intent": { "type": "string", "minLength": 1, "description": "One short paragraph of stable purpose, in Markdown. Rendered verbatim as the ## Intent section, which is what a package's intent hash is computed from." },
-    "goals": { "type": "array", "items": { "$ref": "#/$defs/goal" }, "minItems": 1 },
-    "non_goals": { "type": "array", "items": { "$ref": "#/$defs/non_goal" }, "minItems": 1 },
-    "background": { "$ref": "#/$defs/background" },
-    "actors": { "type": "array", "items": { "$ref": "#/$defs/actor" }, "minItems": 1, "description": "Every person, program and component that triggers a behaviour or plays a step of a flow. One name per actor, used everywhere." },
-    "surfaces": { "type": "array", "items": { "$ref": "#/$defs/surface" }, "description": "What a user or a calling program touches: commands, routes, config keys, files, events." },
-    "areas": { "type": "array", "items": { "$ref": "#/$defs/area" }, "minItems": 1, "description": "The requirements, grouped. An area becomes one requirement of a package." },
-    "flows": { "type": "array", "items": { "$ref": "#/$defs/flow" }, "description": "The end-to-end flows. A flow becomes an execution path with its smoke check." },
-    "constraints": { "type": "array", "items": { "$ref": "#/$defs/constraint" } },
-    "decisions": { "type": "array", "items": { "$ref": "#/$defs/decision" } },
-    "questions": { "type": "array", "items": { "$ref": "#/$defs/question" }, "description": "The gaps of a draft. A PRD with a question is not ready: the spec step refuses it." },
-    "scopes": { "type": "array", "items": { "$ref": "#/$defs/scope" }, "minItems": 2, "description": "The packages a PRD larger than one package splits into, in implementation order, the foundational one first." },
-    "dependencies": { "type": "array", "items": { "$ref": "#/$defs/dependency" } },
-    "external_apis": { "type": "array", "items": { "$ref": "#/$defs/external_api" } },
-    "glossary": { "type": "array", "items": { "$ref": "#/$defs/term" } },
-    "documentation": { "type": "array", "items": { "$ref": "#/$defs/doc_change" }, "description": "The documents the work changes, beyond what the surfaces imply." }
+    "status": { "type": "string", "enum": ["draft", "ready"], "description": "Set by the person. ready means: hand it to the spec step." },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" },
+    "source": { "type": "string", "description": "Where the idea came from: a path, an issue URL, or \"interactive\"." },
+    "profile": { "type": "string", "enum": ["full", "lite"], "description": "The profile of the package this becomes, when the author has decided it." },
+    "sections": { "type": "array", "items": { "$ref": "#/$defs/section" }, "description": "The document, in reading order." }
   },
-  "required": ["$schema", "schema_version", "prd_id", "name", "title", "intent", "goals", "non_goals", "background", "actors", "areas"],
-  "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value. The format gives it no meaning." } },
+  "required": ["schema_version", "title", "sections"],
+  "patternProperties": { "^x-": { "description": "An application's own data, any value. The format gives it no meaning." } },
   "additionalProperties": false,
   "$defs": {
-    "markdown": { "type": "string", "minLength": 1, "description": "Markdown prose. May hold a table or a fenced block; holds no heading." },
-    "ref": { "type": "string", "pattern": "^(G|NG|AREA|FLOW|S|C|D|Q)-[0-9]+$|^BEH-[0-9]+\\.[0-9]+(\\.F[0-9]+)?$", "description": "The id of any element of this PRD." },
-    "goal": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "description": "Unique in the document and never reused or renumbered: a comment, a chat message and a patch all address a piece by it. It says nothing about position." },
+    "section": {
       "type": "object",
+      "description": "One section of the document: prose, a list of items, or both.",
       "properties": {
-        "id": { "type": "string", "pattern": "^G-[0-9]+$" },
-        "text": { "$ref": "#/$defs/markdown", "description": "A concrete, verifiable outcome." }
-      },
-      "required": ["id", "text"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "non_goal": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "pattern": "^NG-[0-9]+$" },
-        "text": { "$ref": "#/$defs/markdown" },
-        "lands_in": { "type": "string", "minLength": 1, "description": "Where it lands when it lands elsewhere: a spec id, a PRD path, or \"a later PRD\"." }
-      },
-      "required": ["id", "text"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "background": {
-      "type": "object",
-      "properties": {
-        "text": { "$ref": "#/$defs/markdown", "description": "What exists today and why this is worth doing." },
-        "existing": {
-          "type": "array",
-          "description": "The real files, commands and modules the behaviour touches, from the survey. The spec step reads these first.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "path": { "type": "string", "minLength": 1, "description": "Repository-relative path of a tracked file or directory." },
-              "does": { "type": "string", "minLength": 1, "description": "What it does today." }
-            },
-            "required": ["name", "path", "does"],
-            "patternProperties": { "^x-": {} },
-            "additionalProperties": false
-          }
+        "id": { "$ref": "#/$defs/id" },
+        "kind": {
+          "type": "string",
+          "enum": ["intent", "goals", "non_goals", "background", "requirements", "decisions", "dependencies", "external_api", "glossary", "custom"],
+          "description": "What the section is. Every kind but custom appears at most once. A custom section is a team's own: it has a title and no meaning to the format."
         },
-        "test_commands": {
-          "type": "object",
-          "description": "The project's own checks, from the survey. Copied into the package's test_commands.",
-          "properties": {
-            "all_tests": { "type": "string", "minLength": 1 },
-            "linter": { "type": "string", "minLength": 1 },
-            "affected_tests": { "type": "string", "minLength": 1 }
-          },
-          "required": ["all_tests", "linter"],
-          "patternProperties": { "^x-": {} },
-          "additionalProperties": false
-        }
+        "title": { "type": "string", "minLength": 1, "description": "The heading. Needed for custom; the other kinds have their own." },
+        "text": { "type": "string", "description": "Markdown prose, before the items." },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
       },
-      "required": ["text"],
+      "required": ["id", "kind"],
       "patternProperties": { "^x-": {} },
       "additionalProperties": false
     },
-    "actor": {
+    "item": {
       "type": "object",
+      "description": "One piece of a section: a goal, a non-goal, a requirement area, a decision, a dependency, an external package, a term. The same shape everywhere.",
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "kind": { "type": "string", "enum": ["person", "program", "component", "external"], "description": "person and program use the system; component is a part of it; external is a system it calls." },
-        "description": { "type": "string", "minLength": 1 }
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "type": "string", "minLength": 1, "description": "A short name: the area's heading, the decision's question, the term, the package." },
+        "text": { "type": "string", "description": "Markdown: the content. May hold lists, tables and fenced blocks; holds no heading." },
+        "tag": { "type": "string", "enum": ["flow", "constraint"], "description": "In requirements: an end-to-end flow, or something the person says must be so. Untagged is a behaviour or an area." },
+        "state": { "type": "string", "enum": ["open", "provisional", "settled", "verified", "unverified", "not_found"], "description": "In decisions: open is a question nobody has answered yet, provisional an answer that may be revisited. In external_api: whether the signatures were read." },
+        "reason": { "type": "string", "description": "For a decision: one line of why." },
+        "by": { "type": "string", "enum": ["person", "assistant"], "description": "For a decision: who made it." },
+        "suggested": { "type": "boolean", "const": true, "description": "Written by the assistant and not yet confirmed by the person." },
+        "refs": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "description": "What the item points at." },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" }, "description": "The pieces of a requirement area, when they are worth addressing one by one. One level deep by convention." }
       },
-      "required": ["name", "kind"],
+      "required": ["id"],
+      "anyOf": [{ "required": ["title"] }, { "required": ["text"] }],
       "patternProperties": { "^x-": {} },
       "additionalProperties": false
     },
-    "surface": {
+    "ref": {
       "type": "object",
+      "description": "A typed pointer, so that a tool can follow it: open the file, show the package's status, jump to the item.",
       "properties": {
-        "id": { "type": "string", "pattern": "^S-[0-9]+$" },
-        "kind": { "type": "string", "enum": ["cli", "http", "config", "file", "event", "library", "skill", "other"] },
-        "name": { "type": "string", "minLength": 1, "description": "As the user writes it: the command line, the method and route, the key, the path, the event name." },
-        "change": { "type": "string", "enum": ["new", "changed", "removed"] },
-        "shape": { "$ref": "#/$defs/markdown", "description": "The request, response, output or file shape, usually a fenced block." }
+        "to": { "type": "string", "enum": ["item", "file", "spec", "prd", "adr", "url"] },
+        "target": { "type": "string", "minLength": 1, "description": "An item id, a repository-relative path, a spec id, or a URL." },
+        "note": { "type": "string" }
       },
-      "required": ["id", "kind", "name", "change"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "area": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "pattern": "^AREA-[0-9]+$" },
-        "title": { "type": "string", "minLength": 1 },
-        "serves": { "type": "array", "items": { "type": "string", "pattern": "^G-[0-9]+$" }, "uniqueItems": true, "description": "The goals this area delivers." },
-        "text": { "$ref": "#/$defs/markdown", "description": "What the behaviours below do not say: definitions, the rule in one paragraph." },
-        "behaviours": { "type": "array", "items": { "$ref": "#/$defs/behaviour" }, "minItems": 1 }
-      },
-      "required": ["id", "title", "behaviours"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "behaviour": {
-      "type": "object",
-      "description": "One behaviour, in prose, not EARS: who triggers it and in what state, what the system does, what the caller observes, and every way it fails.",
-      "properties": {
-        "id": { "type": "string", "pattern": "^BEH-[0-9]+\\.[0-9]+$", "description": "BEH-<area>.<n>." },
-        "title": { "type": "string", "minLength": 1 },
-        "actor": { "type": "string", "minLength": 1, "description": "The name of the actor that triggers it." },
-        "state": { "type": "string", "minLength": 1, "description": "The state it is triggered in, when that matters." },
-        "trigger": { "type": "string", "minLength": 1, "description": "What the actor does. Absent only for an invariant." },
-        "invariant": { "type": "boolean", "const": true, "description": "The behaviour holds always, without a trigger." },
-        "response": { "type": "string", "minLength": 1, "description": "What the system does." },
-        "observable": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "description": "What the caller observes: the output, the exit code, the file written, the message." },
-        "surfaces": { "type": "array", "items": { "type": "string", "pattern": "^S-[0-9]+$" }, "uniqueItems": true },
-        "failures": { "type": "array", "items": { "$ref": "#/$defs/failure" }, "description": "Every way it can fail. Empty only with cannot_fail." },
-        "cannot_fail": { "type": "string", "minLength": 1, "description": "Why the behaviour has no failure a caller can observe." },
-        "boundaries": {
-          "type": "array",
-          "description": "The edges, with numbers: empty input, the largest input, a limit and what happens one past it.",
-          "items": {
-            "type": "object",
-            "properties": { "case": { "type": "string", "minLength": 1 }, "outcome": { "type": "string", "minLength": 1 } },
-            "required": ["case", "outcome"],
-            "patternProperties": { "^x-": {} },
-            "additionalProperties": false
-          }
-        },
-        "unavailable": {
-          "type": "array",
-          "description": "What happens when a dependency is unavailable: a missing file, a failing network call, a tool not installed.",
-          "items": {
-            "type": "object",
-            "properties": { "dependency": { "type": "string", "minLength": 1 }, "outcome": { "type": "string", "minLength": 1 } },
-            "required": ["dependency", "outcome"],
-            "patternProperties": { "^x-": {} },
-            "additionalProperties": false
-          }
-        },
-        "constraints": { "type": "array", "items": { "type": "string", "pattern": "^C-[0-9]+$" }, "uniqueItems": true },
-        "notes": { "$ref": "#/$defs/markdown" }
-      },
-      "required": ["id", "title", "actor", "response", "observable", "failures"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "if": { "required": ["invariant"] },
-          "then": { "not": { "required": ["trigger"] } },
-          "else": { "required": ["trigger"] }
-        },
-        {
-          "if": { "properties": { "failures": { "maxItems": 0 } } },
-          "then": { "required": ["cannot_fail"] },
-          "else": { "not": { "required": ["cannot_fail"] } }
-        }
-      ]
-    },
-    "failure": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "pattern": "^BEH-[0-9]+\\.[0-9]+\\.F[0-9]+$", "description": "<behaviour id>.F<n>." },
-        "when": { "type": "string", "minLength": 1 },
-        "observable": { "type": "string", "minLength": 1, "description": "What the caller observes: the exit code or status, the error and its category or wording. It becomes the contract of an unwanted criterion." },
-        "leaves": { "type": "string", "minLength": 1, "description": "What is left behind: on disk, on the remote, in the store. \"Nothing written\" is an answer." }
-      },
-      "required": ["id", "when", "observable"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "flow": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "pattern": "^FLOW-[0-9]+$" },
-        "title": { "type": "string", "minLength": 1 },
-        "setup": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The preconditions, a stand-in for an external system among them." },
-        "steps": {
-          "type": "array",
-          "minItems": 2,
-          "items": {
-            "type": "object",
-            "properties": { "actor": { "type": "string", "minLength": 1 }, "action": { "type": "string", "minLength": 1 } },
-            "required": ["actor", "action"],
-            "patternProperties": { "^x-": {} },
-            "additionalProperties": false
-          }
-        },
-        "end_state": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "description": "The last observable effects." },
-        "covers": { "type": "array", "items": { "type": "string", "pattern": "^BEH-[0-9]+\\.[0-9]+$" }, "minItems": 1, "uniqueItems": true, "description": "The behaviours the flow passes through." }
-      },
-      "required": ["id", "title", "steps", "end_state", "covers"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "constraint": {
-      "type": "object",
-      "description": "Something the person says must be so: a protocol, a platform, a library the project already uses. Not a design.",
-      "properties": {
-        "id": { "type": "string", "pattern": "^C-[0-9]+$" },
-        "text": { "$ref": "#/$defs/markdown" }
-      },
-      "required": ["id", "text"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "decision": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "pattern": "^D-[0-9]+$" },
-        "question": { "type": "string", "minLength": 1 },
-        "decision": { "type": "string", "minLength": 1 },
-        "reason": { "type": "string", "minLength": 1 },
-        "decided_by": { "type": "string", "enum": ["person", "author"], "description": "person: the person the PRD was written with. author: the agent, at their \"you decide\"." },
-        "provisional": { "type": "boolean", "const": true, "description": "A decision the spec step may revisit." },
-        "why_unsure": { "type": "string", "minLength": 1 },
-        "gives_up": { "type": "string", "minLength": 1, "description": "What the decision costs, stated plainly." },
-        "settles": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "uniqueItems": true, "description": "The elements the decision shaped." }
-      },
-      "required": ["id", "question", "decision", "reason", "decided_by"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false,
-      "allOf": [
-        { "if": { "required": ["provisional"] }, "then": { "required": ["why_unsure"] } }
-      ]
-    },
-    "question": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string", "pattern": "^Q-[0-9]+$" },
-        "question": { "type": "string", "minLength": 1 },
-        "proposed": { "type": "string", "minLength": 1, "description": "The answer the author would choose, so that a yes is an answer." },
-        "blocks": { "type": "array", "items": { "$ref": "#/$defs/ref" }, "uniqueItems": true, "description": "The elements that are incomplete until it is answered." }
-      },
-      "required": ["id", "question"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "scope": {
-      "type": "object",
-      "properties": {
-        "name": { "type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$", "description": "The spec_name of the package." },
-        "summary": { "type": "string", "minLength": 1 },
-        "areas": { "type": "array", "items": { "type": "string", "pattern": "^AREA-[0-9]+$" }, "minItems": 1, "uniqueItems": true },
-        "profile": { "type": "string", "enum": ["full", "lite"] }
-      },
-      "required": ["name", "summary", "areas"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "dependency": {
-      "type": "object",
-      "properties": {
-        "kind": { "type": "string", "enum": ["spec", "prd", "adr", "doc", "external"] },
-        "ref": { "type": "string", "minLength": 1, "description": "A spec id, a repository-relative path, or a URL for external." },
-        "relation": { "type": "string", "enum": ["builds_on", "changes", "supersedes", "unordered"], "description": "unordered: both touch the same thing and may land in either order." },
-        "status": { "type": "string", "minLength": 1, "description": "For a spec: its status and task progress when the PRD was written." },
-        "reason": { "type": "string", "minLength": 1 }
-      },
-      "required": ["kind", "ref", "relation", "reason"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false,
-      "allOf": [
-        { "if": { "properties": { "relation": { "const": "supersedes" } } }, "then": { "properties": { "kind": { "const": "spec" } } } }
-      ]
-    },
-    "external_api": {
-      "type": "object",
-      "description": "As in requirements.v3.json, with the status per symbol and where it was read.",
-      "properties": {
-        "package": { "type": "string", "minLength": 1 },
-        "version": { "type": "string", "minLength": 1 },
-        "read_from": { "type": "string", "minLength": 1, "description": "Where the signatures were read: go doc, the installed source, the lockfile." },
-        "symbols": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "import_path": { "type": "string", "minLength": 1 },
-              "signature": { "type": "string", "minLength": 1 },
-              "status": { "type": "string", "enum": ["verified", "unverified", "not_found"] },
-              "assumed": { "type": "string", "minLength": 1, "description": "What was assumed, for a symbol that is not verified." },
-              "notes": { "type": "string" }
-            },
-            "required": ["name", "import_path", "signature", "status"],
-            "patternProperties": { "^x-": {} },
-            "additionalProperties": false,
-            "allOf": [
-              { "if": { "properties": { "status": { "const": "verified" } } }, "else": { "required": ["assumed"] } }
-            ]
-          }
-        }
-      },
-      "required": ["package", "version", "symbols"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "term": {
-      "type": "object",
-      "properties": {
-        "term": { "type": "string", "minLength": 1 },
-        "definition": { "type": "string", "minLength": 1 },
-        "new": { "type": "boolean", "const": true, "description": "The term is new with this PRD." },
-        "defined_in": { "type": "string", "pattern": "^[0-9]+$", "description": "The spec id of the package whose glossary already defines it; the sense is that one." }
-      },
-      "required": ["term", "definition"],
-      "patternProperties": { "^x-": {} },
-      "additionalProperties": false
-    },
-    "doc_change": {
-      "type": "object",
-      "properties": {
-        "path": { "type": "string", "minLength": 1 },
-        "change": { "type": "string", "minLength": 1 }
-      },
-      "required": ["path", "change"],
+      "required": ["to", "target"],
       "patternProperties": { "^x-": {} },
       "additionalProperties": false
     }
