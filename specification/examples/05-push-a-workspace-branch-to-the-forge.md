@@ -26,7 +26,7 @@ The agent-fox service lands a fix on a `standard` workspace as a branch pushed t
 
 | Piece | Where | What it does today |
 |---|---|---|
-| The archive's push | `internal/workspace/clone.go` | `defaultArchiveOpenAndPushFn` opens the trunk with go-git and pushes `refs/heads/*` to `git_url` with the resolved credential; a failure is logged and the archive proceeds. |
+| The archive's push | `internal/workspace/clone.go`, `github.com/go-git/go-git/v5` v5.19.3 | `defaultArchiveOpenAndPushFn` opens the trunk with go-git and pushes `refs/heads/*` to `git_url` with the resolved credential; a failure is logged and the archive proceeds. |
 | Credential resolution | `internal/workspace/clone.go` | `ResolveCloneAuth(store, slug)`: `GIT_PAT`, else `GIT_USERNAME` and `GIT_PASSWORD`, else none. |
 | The workspace lock | `internal/wslock` | Every operation that touches the trunk is serialized; handlers answer 409 `workspace_busy` when it is held. |
 | Carry-patch push control | `internal/carrypatch/push_control.go`, `internal/carrypatch/push_mirror.go` | The pre-receive and post-push hooks that reject, forward or mirror pushes to registered patch branches. |
