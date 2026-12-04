@@ -278,7 +278,9 @@ func TestGate_PutsTheLastFortyLinesOfAFailureInTheVerdict(t *testing.T) {
 		"41 lines":                      {numbered(41) + "; exit 1", nil, last(2, 41)},
 		"500 lines":                     {numbered(500) + "; exit 1", nil, last(461, 500)},
 		"41 lines, the last unfinished": {numbered(40) + `; printf "line 41"; exit 1`, nil, last(2, 41)},
-		"3 lines, then the timeout":     {numbered(3) + "; sleep 60", []string{"--timeout", "500ms"}, last(1, 3)},
+		// The timeout leaves the scripts time to start and print under the
+		// load of the whole suite; the sleep still outlasts it.
+		"3 lines, then the timeout": {numbered(3) + "; sleep 60", []string{"--timeout", "3s"}, last(1, 3)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newGateRepo(t)
