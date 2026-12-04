@@ -1,0 +1,102 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "34",
+  "spec_name": "prd_import",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./prddoc/... ./cmd/specp/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "32",
+      "reason": "the specp command, the document types and the schema check, and the render whose forms import reads back"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Add specp --import and read the title and the sections",
+      "criteria": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        "Add the behaviours of the import call to cmd/specp/import_test.go and those of the title, the sections, fenced blocks, the preamble and the intent to prddoc/import_test.go, and confirm they fail",
+        "Add Import to prddoc: it takes the Markdown and the path it was given under and returns a document or an error that carries the reason and the line; it reads no file and no clock. Scan the file line by line with the standard library, tracking whether a line is inside a fenced block opened by three or more backticks or tildes and closed by a fence of the same character at least as long",
+        "Refuse an empty file, a first line `---`, no `#` title before the first `##`, and a second `#` title; skip a first line that is an HTML comment",
+        "Set the document members: $schema, schema_version 1, title, status draft, source as given with `/` separators, id and name from a file name NN-name.md whose name the schema accepts, no timestamps",
+        "Cut the file into sections at the `##` headings: the kind by the heading ignoring case and surrounding white space, a second use of a kind and any other heading as custom with the heading as title, text before the first `##` as the custom section `preamble`; the intent section's body as its text. Until task 2 reads the items, every other section keeps its body as text",
+        "Add the flags --import (taking the Markdown path) and --force to cmd/specp: usage refusals for a value that is no regular file or not named *.md, for a positional file, --render or --check beside it, and for --force without it; an existing .prd.json without --force is a usage refusal naming the file and the flag; a content refusal is stage \"import\", category \"input\", exit 1",
+        "Write the document through internal/cli.WriteAtomic in the encoding the render's example uses (two-space indentation, one closing newline, `<` and `&` not escaped); --dry-run writes nothing and puts the document into result.document; a write failure is stage \"write\", category \"disk\"",
+        "Extend envelope/prd_result.go with imported and document and rewrite cmd/specp/testdata/schema.golden.json"
+      ],
+      "touches": [
+        "prddoc/import.go",
+        "prddoc/import_test.go",
+        "cmd/specp/main.go",
+        "cmd/specp/import.go",
+        "cmd/specp/import_test.go",
+        "cmd/specp/testdata/schema.golden.json",
+        "envelope/prd_result.go"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Read the items of every section and give each an id",
+      "criteria": [
+        "REQ-3",
+        "REQ-4",
+        "REQ-5.1",
+        "REQ-5.2"
+      ],
+      "steps": [
+        "Add the behaviours of list entries, titles, requirement areas, tagged items, decisions, parts, external API items and ids to prddoc/import_test.go, one table per form, and confirm they fail",
+        "List sections (goals, non_goals, background, dependencies, glossary, custom): when the body is an optional text followed by one list to its end, the text is the section's and each top-level entry an item, continuation lines and nested lists dedented by two spaces; otherwise the whole body stays the section's text",
+        "The title of an entry: a bold run at its start that is followed by a colon, ends in `.`, `?`, `!` or `:` inside the bold, or is the whole entry; one closing full stop and the colon are dropped",
+        "Requirements: the text before the first `###`, then one item per `###` with everything under it as text; `### Flow: ` gives tag flow; the closing paragraphs of the section text that begin `Constraint: ` or `End-to-end flow: ` become untitled tagged items placed first",
+        "Design Decisions: one item per numbered entry, with the bold title, the `Why:` reason, the state from a marker after the number or the title, else provisional by the word, else settled",
+        "Sequencing: an entry `**snake_case_name**: text` is a part with the id from the name and `after` from a closing `After:` list; any other entry is an ordinary item",
+        "Verified External API: one item per `###`, the state from a closing `Status:` line, which is dropped",
+        "Ids: the slug of the title or of the first five words of the text, by the rule of the criterion, then made unique across sections and items in document order with -2, -3",
+        "Set no refs, covers, suggested, by, x- keys or nested items anywhere"
+      ],
+      "touches": [
+        "prddoc/import.go",
+        "prddoc/slug.go",
+        "prddoc/import_test.go"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Hold import and render together, and document the import",
+      "criteria": [
+        "REQ-5.3",
+        "REQ-5.4"
+      ],
+      "steps": [
+        "Add the corpus test over docs/prd/*.md, the generated round-trip test and the end-to-end test of the built binary, and confirm what fails",
+        "Fix what the corpus and the round trip uncover in the importer, not in the render: the render's forms are fixed by package 32, and where a hand-written PRD of the corpus cannot keep its heading lines, name the PRD and the heading in the commit and keep the body as text by the rule for a body that is not text followed by one list",
+        "Add the generator of documents the round-trip test uses to prddoc/helpers_test.go, limited to the forms import reads, with a fixed seed",
+        "Add the import to docs/specp.md: the form, --force and --dry-run, what becomes a section and an item, how titles, tags, states, parts and ids are read, what is never inferred, the refusals with their exit codes, and that importing a render over its document loses the document's ids and refs",
+        "Update the usage text of cmd/specp and its help test, and the paragraph of docs/prd-format-proposal.md that describes import as a proposal; run `make doc`"
+      ],
+      "touches": [
+        "prddoc/import.go",
+        "prddoc/import_test.go",
+        "prddoc/helpers_test.go",
+        "cmd/specp/main.go",
+        "cmd/specp/main_test.go",
+        "cmd/specp/e2e_test.go",
+        "docs/specp.md",
+        "docs/prd-format-proposal.md",
+        "docs/generated"
+      ],
+      "done_when": [
+        "`make check` passes",
+        "`specp --import docs/prd/10-keep-a-prd-as-a-document-of-addressable-pieces.md --dry-run` exits 0 and reports a document with six requirement items"
+      ]
+    }
+  ]
+}

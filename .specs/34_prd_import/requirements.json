@@ -1,0 +1,389 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "34",
+  "spec_name": "prd_import",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Import a Markdown PRD in one call",
+      "rationale": "A person who writes Markdown, and every PRD written before the format, needs one call that brings the PRD into the model without overwriting anything.",
+      "system": "specp",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "`specp --import <file.md>` is run on a Markdown PRD with a `#` title and no `.prd.json` beside it",
+          "action": "write the document to the file beside it whose name is the Markdown file's with `.md` replaced by `.prd.json`, atomically, encoded with two-space indentation and one closing newline, and write no render",
+          "contract": "exit code 0; `result.imported` is \"written\"; `result.file` is the path written; `result.title` is the `#` heading's text; the file validates against `prd.v1.json`; the Markdown file is unchanged and no other file is created",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/import_test.go (new): copy docs/prd/09-run-af-spec-and-af-impl-under-a-controller.md to a temporary directory; code, env = run Main(\"--import\", md); assert code == 0; assert env.result.imported == \"written\"; assert env.result.title == \"Run af-spec and af-impl under a controller\"; assert prddoc.Load(09-….prd.json) succeeds; assert the directory holds exactly the two files and the Markdown's bytes are unchanged; assert the JSON ends with one newline and is indented by two spaces"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "unwanted",
+          "condition": "the `.prd.json` beside the Markdown file exists and `--force` is not given",
+          "action": "refuse the invocation and leave the existing file as it is",
+          "contract": "exit code 2; `error.category` \"usage\"; the message names the existing file and `--force`; the existing file's bytes are unchanged",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/import_test.go: put a Markdown PRD and a 10-name.prd.json holding other content in a temporary directory; code, env = run Main(\"--import\", md); assert code == 2; assert env.error.category == \"usage\"; assert the message holds \"10-name.prd.json\" and \"--force\"; assert the JSON file's bytes are unchanged"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "event_driven",
+          "condition": "`specp --import <file.md> --force` is run and the `.prd.json` beside the Markdown file exists",
+          "action": "replace the existing `.prd.json` with the imported document",
+          "contract": "exit code 0; `result.imported` is \"written\"; the file holds the imported document and nothing of the former one",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/import_test.go, with the same directory: code, env = run Main(\"--import\", md, \"--force\"); assert code == 0; assert the file's title is the Markdown's and it holds none of the former content"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "event_driven",
+          "condition": "`specp --import <file.md> --dry-run` is run",
+          "action": "write nothing and report the document",
+          "contract": "exit code 0; `result.dry_run` is true; `result.document` holds the document as the call without `--dry-run` would write it; no file is created or changed, whether or not a `.prd.json` exists",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/import_test.go, a table {no .prd.json beside it; an existing .prd.json}: snapshot the directory; code, env = run Main(\"--import\", md, \"--dry-run\"); assert code == 0; assert env.result.dry_run; assert env.result.document.title == the title; assert the directory equals the snapshot; then run without --dry-run (with --force) and assert the file's JSON equals env.result.document"
+          }
+        },
+        {
+          "id": "REQ-1.5",
+          "pattern": "unwanted",
+          "condition": "the Markdown file is empty, has no `#` title line before its first `##` heading, has a second `#` title line outside a fenced block, or begins with a line `---`",
+          "action": "refuse the file and write nothing",
+          "contract": "exit code 1; `error.stage` \"import\" and `error.category` \"input\"; `error.message` names the file, the reason and, except for an empty file, the line number; no file is written",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/import_test.go, a table of Markdown with what the message must hold {empty file: \"empty\"; a file starting \"## Intent\": \"no title\" and \"line 1\"; a file with \"# A\" then \"# B\" on line 7: \"line 7\"; a file starting \"---\\ntitle: x\\n---\": \"frontmatter\" and \"line 1\"; a file whose only \"# \" lines are inside a fenced block: \"no title\"}: code, env = run Main(\"--import\", md); assert code == 1; assert env.error.stage == \"import\"; assert env.error.category == \"input\"; assert the message; assert no .prd.json exists"
+          }
+        },
+        {
+          "id": "REQ-1.6",
+          "pattern": "unwanted",
+          "condition": "the `--import` value does not exist, is a directory, or is not named `*.md`, or `--import` is combined with a positional file, `--render` or `--check`, or `--force` is given without `--import`",
+          "action": "refuse the invocation before anything is read",
+          "contract": "exit code 2; `error.category` \"usage\"; the message names the path or the flags; nothing is written",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/import_test.go, a table {\"--import missing.md\"; \"--import <directory>\"; \"--import notes.txt\" (existing); \"--import a.md b.prd.json\"; \"--import a.md --render\"; \"--import a.md --check\"; \"a.prd.json --force\"}: code, env = run Main(args); assert code == 2; assert env.error.category == \"usage\"; assert nothing was written"
+          }
+        },
+        {
+          "id": "REQ-1.7",
+          "pattern": "unwanted",
+          "condition": "the `.prd.json` cannot be written",
+          "action": "fail without leaving a partial file",
+          "contract": "exit code 1; `error.stage` \"write\" and `error.category` \"disk\"; `error.message` holds the path of the `.prd.json`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/import_test.go: the Markdown file in a read-only directory (skipped when the test runs as root): code, env = run Main(\"--import\", md); assert code == 1; assert env.error.stage == \"write\"; assert env.error.category == \"disk\"; assert the message holds the .prd.json path; assert the directory holds only the Markdown file"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "Read the title and the sections",
+      "rationale": "The document's spine is its sections, and the importer has to find each one, name its kind, and lose no text on the way.",
+      "system": "PRD import",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "ubiquitous",
+          "action": "for any importable Markdown file, give the document `$schema` \"https://agent-fox.dev/schemas/prd.v1.json\", `schema_version` 1, the `#` heading's text as `title`, `status` \"draft\", `source` the path as it was given with `/` separators, `id` and `name` from a file name of the form `NN-name.md` whose name matches the schema's pattern, and no timestamps",
+          "contract": "the document has exactly those members beside `sections`; a file not named that way gives a document without `id` and `name`; importing the same file twice gives the same bytes",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go (new), a table of file names {\"10-keep-a-prd.md\": id \"10\", name \"keep-a-prd\"; \"007-x.md\": id \"007\", name \"x\"; \"notes.md\": neither; \"10-Keep_A.md\": neither; \"docs/prd/10-a-b.md\": source \"docs/prd/10-a-b.md\"}: doc = Import(markdown, path); assert the members; assert Import twice marshals to the same bytes; assert the document has no created_at or updated_at"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "ubiquitous",
+          "action": "for any `##` heading outside a fenced block, start a section there that runs to the next `##` heading or the end, in the file's order, with the kind `intent`, `goals`, `non_goals`, `background`, `requirements`, `decisions`, `split`, `dependencies`, `external_api` or `glossary` for the headings `Intent`, `Goals`, `Non-goals`, `Background`, `Requirements`, `Design Decisions`, `Sequencing`, `Dependencies`, `Verified External API` and `Glossary`, matched ignoring case and surrounding white space, and the section id `intent`, `goals`, `non-goals`, `background`, `requirements`, `decisions`, `split`, `dependencies`, `external-api` or `glossary`",
+          "contract": "the document's sections are in the file's order, each with that kind and id",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go: a Markdown PRD with the ten headings in the shape's order, and one with them shuffled and written \"## NON-GOALS\", \"##  Design decisions  \": doc = Import(md); assert the kinds and ids of doc.Sections in order"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "event_driven",
+          "condition": "a `##` heading matches none of the ten headings, or matches the heading of a kind an earlier section of the file already has",
+          "action": "make it a `custom` section whose `title` is the heading's text and whose id is the slug of that title",
+          "contract": "the section has kind \"custom\", the heading as `title`, and an id unique in the document",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table {\"## Documentation\": custom, id \"documentation\"; \"## What is given up\": id \"what-is-given-up\"; \"## Open Questions\": custom; two \"## Goals\": the first goals, the second custom titled \"Goals\" with id \"goals-2\"}: assert kind, title and id"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "event_driven",
+          "condition": "the file holds text between the `#` title and its first `##` heading, other than empty lines",
+          "action": "keep it as the `text` of a `custom` section with the id `preamble` and the title `Preamble`, placed first",
+          "contract": "the first section has id \"preamble\", kind \"custom\" and that text; a file with only empty lines there has no such section",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table {\"# T\\n\\n**Status:** draft\\n\\n## Intent …\": first section preamble with text \"**Status:** draft\"; \"# T\\n\\n\\n## Intent …\": no preamble; a file with a title and text and no ## at all: one section, preamble}: assert the sections"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "ubiquitous",
+          "action": "for any line inside a fenced block opened by three or more backticks or tildes, keep it as text and read neither a heading nor a list entry from it",
+          "contract": "a fenced block appears whole, fences included, in the `text` of the section or item it stands in; no section or item starts inside one",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go: a Requirements area whose text holds a fenced block with the lines \"# not a title\", \"## Not a section\", \"### Not an area\", \"- not an entry\" and \"1. not a decision\", once with backticks, once with tildes, once with a four-backtick fence holding a three-backtick line: doc = Import(md); assert the section and item counts are those of the file without the block; assert the area's text holds the block byte for byte"
+          }
+        },
+        {
+          "id": "REQ-2.6",
+          "pattern": "ubiquitous",
+          "action": "for the `Intent` section, keep its whole body as the section's `text`, less the empty lines before and after it, with no items, whatever the body holds",
+          "contract": "the `intent` section's `text` equals the lines between the heading and the next `##`, less surrounding empty lines, byte for byte; it has no `items`",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table of Intent bodies {one paragraph; two paragraphs; a paragraph followed by a list; a body with trailing spaces inside a line}: assert doc.intent.text == the body and len(items) == 0"
+          }
+        },
+        {
+          "id": "REQ-2.7",
+          "pattern": "event_driven",
+          "condition": "the first line of the file is an HTML comment",
+          "action": "skip that line",
+          "contract": "the comment is in no `text` of the document, and the `#` title on a later line is read as the title",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go: md = Render(a document built in the test, \"10-name.prd.json\"): doc = Import(md); assert doc.title == the title; assert no text of doc holds \"Generated from\""
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "Read the items of the list sections",
+      "rationale": "A goal, a non-goal, a dependency and a term are list entries in a PRD, and each has to become an addressable item without any prose being lost or reordered.",
+      "system": "PRD import",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "ubiquitous",
+          "action": "for any section of kind `goals`, `non_goals`, `background`, `dependencies`, `glossary` or `custom` whose body is an optional text followed by one list that runs to the section's end, keep the text as the section's `text` and make each top-level list entry, begun by `- `, `* `, `+ ` or a number and `. ` at the start of a line, one item whose `text` is the entry with its marker removed and the two-space indentation of its continuation lines and nested lists removed",
+          "contract": "the section has one item per top-level entry, in order; an indented nested list stays inside its entry's text",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table {three \"- \" goals: 3 items; \"* \" and \"+ \" entries: items; a text paragraph then four entries: text and 4 items; an entry wrapped over three lines: one item whose text holds the three lines without the indent; an entry with a nested list of two: one item, the nested list in its text; a numbered list in Dependencies: items}: assert text, item count and item texts"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "event_driven",
+          "condition": "a list entry begins with a bold run `**…**` that is followed by `:`, or that ends inside the bold in `.`, `?`, `!` or `:`, or that is the whole entry",
+          "action": "give the item the bold run as its `title`, without one closing full stop or the colon, and the rest as its `text`",
+          "contract": "the item has `title` and, where anything follows the bold run, `text`; an entry that begins with a bold run of another form has no `title` and keeps the bold run in its `text`",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table of entries {\"- **Automatic mirroring.** It would …\": title \"Automatic mirroring\", text \"It would …\"; \"- **term**: a definition\": title \"term\", text \"a definition\"; \"- **Why not?** Because\": title \"Why not?\"; \"- **Only a title**\": title, no text; \"- **bold** words follow\": no title, text \"**bold** words follow\"; \"- plain\": no title}: assert title and text"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "event_driven",
+          "condition": "the body of such a section is not an optional text followed by one list that runs to the section's end",
+          "action": "keep the whole body as the section's `text` and give it no items",
+          "contract": "the section's `text` is its body less surrounding empty lines, byte for byte; it has no `items`",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table of Background bodies {a list, a paragraph, a second list; a list followed by a table; a paragraph only; a table only; an empty body: no text and no items}: assert text == body and len(items) == 0"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "ubiquitous",
+          "action": "for any imported document, set no `refs`, `covers`, `suggested`, `by` or `x-` key on any object, and no nested `items`",
+          "contract": "no object of the document has one of those members",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, over every Markdown PRD under docs/prd/ and the render of the example document: doc = Import(md); walk every section and item; assert none has refs, covers, suggested, by, items inside an item, or a key starting \"x-\""
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "Read requirement areas, decisions, parts and external APIs",
+      "rationale": "These four sections have forms of their own in a PRD, and the document keeps what the form says: a flow, a constraint, a provisional answer, a part's order, a verified signature.",
+      "system": "PRD import",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "ubiquitous",
+          "action": "for the `Requirements` section, keep the text before the first `###` heading as the section's `text`, and make each `###` heading outside a fenced block one item whose `title` is the heading and whose `text` is everything under it up to the next `###` or `##` heading, headings of four or more `#` included, with no nested items",
+          "contract": "the section has one item per `###` heading, in order, each with its text less surrounding empty lines",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go: the Requirements section of docs/prd/10-keep-a-prd-as-a-document-of-addressable-pieces.md: assert six items titled \"The document\", \"Render\", \"The checklist\", \"Import\", \"`spec` takes a document\" and the sixth heading, each text starting with its first paragraph; and a table {an area with a \"####\" heading inside: one item, the heading in its text; an area with lists and a fenced block: one item; no ### at all: text only}"
+          }
+        },
+        {
+          "id": "REQ-4.2",
+          "pattern": "event_driven",
+          "condition": "a `###` heading of the `Requirements` section begins `Flow: `",
+          "action": "make it an item with the `title` after the prefix and `tag` \"flow\"",
+          "contract": "the item's title has no prefix and its `tag` is \"flow\"",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table {\"### Flow: A person pushes with afc\": title \"A person pushes with afc\", tag flow; \"### Flowers\": title \"Flowers\", no tag; \"### Flow:\": title \"Flow:\", no tag}: assert title and tag"
+          }
+        },
+        {
+          "id": "REQ-4.3",
+          "pattern": "event_driven",
+          "condition": "the text of the `Requirements` section before its first `###` heading ends in one or more paragraphs that begin `Constraint: ` or `End-to-end flow: `",
+          "action": "make each such paragraph an untitled item, tagged `constraint` or `flow`, whose `text` is the paragraph without the label, placed before the items of the `###` headings in the paragraphs' order, and leave it out of the section's `text`",
+          "contract": "the section has those items first; a paragraph with such a label that is followed by an unlabelled paragraph before the first `###`, or that stands inside an area, stays in the text it is in",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table {text, then \"Constraint: Linux and macOS.\", then areas: section text without it, first item tagged constraint with text \"Linux and macOS.\"; text, a constraint, an end-to-end flow, areas: two items in that order; a constraint followed by an unlabelled paragraph: both stay in the section text, no tagged item; a \"Constraint:\" paragraph inside an area: stays in the area's text}: assert text, items and tags"
+          }
+        },
+        {
+          "id": "REQ-4.4",
+          "pattern": "ubiquitous",
+          "action": "for any numbered entry of the `Design Decisions` section, make an item: an entry written `**{title}** {text}` gives `title` and `text`, any other entry its whole content as `text`; a ` Why: ` splits off what follows as `reason`; a `(provisional)` or `(open)` directly after the number or the bold title sets `state` and is not kept; without that marker `state` is \"provisional\" when the entry holds the word \"provisional\" in any case and \"settled\" otherwise",
+          "contract": "each numbered entry is one item with those members, in order",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table of entries {\"1. **One branch or several?** One. Why: A batch is a loop.\": title, text \"One.\", reason, settled; \"2. **Deadline?** (provisional) Two minutes.\": provisional, text \"Two minutes.\"; \"3. **Events?** (open)\": open, no text; \"4. (provisional) Keep it.\": provisional, text \"Keep it.\"; \"5. The JSON is the source (the person).\": no title, settled; \"6. Marked **provisional**: two minutes.\": no title, provisional; \"7. Improvisional naming stays.\": settled}: assert title, text, reason and state"
+          }
+        },
+        {
+          "id": "REQ-4.5",
+          "pattern": "ubiquitous",
+          "action": "for any numbered entry of the `Sequencing` section written `**{name}**: {text}` where `{name}` is a snake_case package name, make a part whose `id` is the name with every `_` replaced by `-`, whose `text` is the text without a closing ` After: {names}.`, and whose `after` holds those names, `_` replaced by `-`, in order; make any other entry an item as a list entry of another section is",
+          "contract": "each such entry is an item with `id`, `text` and, where the entry names parts, `after`; `covers` is never set",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go: the Sequencing body the render gives for the proposal's four parts: assert ids forge-client-reads, forge-writes, forge-webhook-ingress, forge-upstream-targets; assert after of the second == [\"forge-client-reads\"] and of the third and fourth == [\"forge-writes\"]; assert no text ends in \"After:\"; and an entry \"1. First the client, then the reads.\": an item with a slug id and no after"
+          }
+        },
+        {
+          "id": "REQ-4.6",
+          "pattern": "ubiquitous",
+          "action": "for the `Verified External API` section, make each `###` heading one item whose `title` is the heading and whose `text` is what stands under it, and where the last line under it is `Status: **verified**`, `Status: **unverified**` or `Status: **NOT FOUND**`, set `state` to \"verified\", \"unverified\" or \"not_found\" and leave the line out of the `text`",
+          "contract": "each `###` heading is one item; a section without `###` headings keeps its body as `text`",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table {a package heading, a fenced block of signatures and \"Status: **verified**\": state verified, text is the block; the same with **NOT FOUND**: not_found; no status line: no state; a body without ###: section text only}: assert title, text and state"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-5",
+      "title": "Give every piece an id, and give back what was read",
+      "rationale": "An id is what a comment, a patch and a split point at, so each has to be valid and unique; and an import that changed the PRD on the way in would not be trusted.",
+      "system": "PRD import",
+      "criteria": [
+        {
+          "id": "REQ-5.1",
+          "pattern": "ubiquitous",
+          "action": "for any item, make its `id` from its title, or from the first five words of its text where it has no title: lower case, every run of characters other than `a` to `z` and `0` to `9` as one `-`, none at the ends, cut to 40 characters without a closing `-`, prefixed with `item-` where it would start with a digit, and `item` where nothing is left",
+          "contract": "every id matches `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` and is at most 45 characters before a suffix",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go, a table of titles and texts with the id expected {\"The checklist\": \"the-checklist\"; \"`spec` takes a document\": \"spec-takes-a-document\"; text \"A person can do it from `afc` every day\": \"a-person-can-do-it\"; \"42 is the answer\": \"item-42-is-the-answer\"; \"É!\": \"item\"; \"***\": \"item\"; a title of 80 letters: its first 40; a title whose 40th character is followed by \"-\": no closing \"-\"}: assert slug(title, text) == expected and it matches the pattern"
+          }
+        },
+        {
+          "id": "REQ-5.2",
+          "pattern": "ubiquitous",
+          "action": "for any imported document, make every section id and item id unique in the document by giving the second and later use of a slug, in document order, the suffix `-2`, `-3` and so on",
+          "contract": "no id occurs twice; the first use of a slug keeps it",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/import_test.go: a Markdown PRD with three goals that begin with the same five words, a custom section titled \"Goals\" after the goals section, and an area titled \"Background\": doc = Import(md); assert the goal ids are x, x-2, x-3; assert the custom section's id is goals-2 and the area's is background-2; assert all ids are distinct"
+          }
+        },
+        {
+          "id": "REQ-5.3",
+          "pattern": "ubiquitous",
+          "action": "for any Markdown PRD under `docs/prd/`, produce a document that validates against `prd.v1.json` and whose render holds the same `#`, `##` and `###` heading lines, in the same order, as the file",
+          "contract": "validation returns no error, and the sequence of heading lines outside fenced blocks is the same in the file and in the render of its import",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in prddoc/import_test.go, over every *.md file under ../docs/prd/ (the test fails if it finds fewer than nine): doc = Import(md, path); assert Validate(doc) has no error; assert headingLines(Render(doc)) == headingLines(md), where headingLines keeps the lines that start with one to three \"#\" and a space outside fenced blocks"
+          }
+        },
+        {
+          "id": "REQ-5.4",
+          "pattern": "ubiquitous",
+          "action": "for any document without nested items, import its render and render the result to the same bytes",
+          "contract": "`Render(Import(Render(d)))` equals `Render(d)` byte for byte",
+          "check": {
+            "kind": "property",
+            "pseudocode": "in prddoc/import_test.go, over documents generated with a fixed seed (300 of them) from the forms import reads: every section kind and custom sections, items with title and text, with either alone, titles ending in \"?\" , multi-line texts, fenced blocks holding heading and list lines, tagged top-level requirement items, decisions in the three states with and without title and reason, parts with after, external_api items in the three states; and the example document with its nested items removed: r1 = Render(d, name); r2 = Render(Import(r1, path), name); assert r1 == r2"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "An author imports a Markdown PRD and reads it back as a document",
+      "steps": [
+        {
+          "actor": "author",
+          "action": "runs `specp --import docs/prd/10-name.md`"
+        },
+        {
+          "actor": "specp",
+          "action": "reads the Markdown by its headings and list entries and gives every piece an id"
+        },
+        {
+          "actor": "specp",
+          "action": "writes `docs/prd/10-name.prd.json` atomically and answers \"written\""
+        },
+        {
+          "actor": "author",
+          "action": "runs `specp docs/prd/10-name.prd.json`"
+        },
+        {
+          "actor": "specp",
+          "action": "validates the imported document against the schema and answers with its render"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "the specp binary built from cmd/specp",
+          "the importer",
+          "the embedded prd.v1.json schema",
+          "the render of package 32",
+          "the file system"
+        ],
+        "setup": [
+          "a temporary directory holding a copy of a Markdown PRD of this repository as `docs/prd/10-name.md`"
+        ],
+        "end_state": [
+          "`docs/prd/10-name.prd.json` exists beside the unchanged Markdown file and no `.md` render was written",
+          "the second call exits 0, so the imported document validates against the schema",
+          "the render in `result.markdown` has the `##` and `###` headings of the Markdown file in the same order",
+          "a second `specp --import` of the same file exits 2 and leaves the document as it is"
+        ],
+        "pseudocode": "in cmd/specp/e2e_test.go, with the built binary of the other end-to-end tests: copy docs/prd/10-keep-a-prd-as-a-document-of-addressable-pieces.md to tmp/docs/prd/10-name.md; o1 = exec specp --import tmp/docs/prd/10-name.md; assert exit 0 and o1.result.imported == \"written\"; o2 = exec specp tmp/docs/prd/10-name.prd.json; assert exit 0; assert headingLines(o2.result.markdown) == headingLines(the Markdown file); o3 = exec the import again; assert exit 2 and the JSON file is byte-identical"
+      }
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "32",
+  "spec_name": "prd_document_render",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./prddoc/... ./cmd/specp/... -count=1"
+  },
+  "dependencies": [],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Add the specp command and read a document against the schema",
+      "criteria": [
+        "REQ-1"
+      ],
+      "steps": [
+        "Add the behaviours of reading and refusing a document to cmd/specp/main_test.go and cmd/specp/schema_test.go, with a helpers file that runs Main and decodes the envelope as cmd/specr/helpers_test.go does, and confirm they fail",
+        "Add the public package prddoc (new): the document, section, item and ref types with their JSON members as specification/schemas/prd.v1.json names them, keeping every `x-` key and unknown-but-allowed member through a load; a copy of the schema embedded from prddoc/schemas/prd.v1.json; and a Load that reads a file, refuses what is not JSON, and validates against the compiled schema with github.com/santhosh-tekuri/jsonschema/v6 as afspec/validate.go compiles the package schemas. Do not add the schema to afspec/schemas: a test there counts the bundled schemas",
+        "Return schema failures as a list of JSON pointer and message, sorted by pointer, from the leaves of the validation error; the command joins at most 20 into the message and adds \"and N more\"",
+        "In specification/schemas/prd.v1.json replace the \"PROPOSAL, not yet read by any tool\" opening of the description with a sentence that says specp reads it, and keep prddoc/schemas/prd.v1.json byte-identical to it; extend the json-gen comment in the Makefile to say which copy is which",
+        "Add cmd/specp/main.go (new) on the pattern of cmd/specr/main.go: the flags render, dry-run, schema and version, the usage text with the forms and exit codes, exactly one envelope through internal/cli, the usage refusals before anything is read (no file, a path that is no regular file, a name not ending .prd.json, --dry-run without --render), and the load failure as stage \"load\", category \"input\", exit 1",
+        "Add the result type to the envelope package (envelope/prd_result.go, new): file, id, name, title, status, rendered, render_file, dry_run and markdown, each with its description tag, so that --schema documents it; write cmd/specp/testdata/schema.golden.json",
+        "Change internal/cli.SiblingCommands to name specp (\"specp reads and renders a PRD document\"), regenerate the schema golden files of specr and speca that carry the sentence, and extend the help tests of spec, specr and speca that assert the siblings are named",
+        "Add ./cmd/specp to the build target of the Makefile and to its help line, and to the commands README.md and docs/development.md list as installed"
+      ],
+      "touches": [
+        "prddoc/doc.go",
+        "prddoc/document.go",
+        "prddoc/load.go",
+        "prddoc/load_test.go",
+        "prddoc/schemas/prd.v1.json",
+        "specification/schemas/prd.v1.json",
+        "cmd/specp/main.go",
+        "cmd/specp/main_test.go",
+        "cmd/specp/helpers_test.go",
+        "cmd/specp/schema_test.go",
+        "cmd/specp/testdata/schema.golden.json",
+        "envelope/prd_result.go",
+        "internal/cli/siblings.go",
+        "cmd/specr/testdata/schema.golden.json",
+        "cmd/speca/testdata/schema.golden.json",
+        "cmd/spec/main_test.go",
+        "cmd/specr/main_test.go",
+        "cmd/speca/main_test.go",
+        "Makefile",
+        "README.md",
+        "docs/development.md"
+      ],
+      "done_when": [
+        "`make build` installs specp, and `specp --version` prints its build",
+        "`specp specification/examples/05-push-a-workspace-branch-to-the-forge.prd.json` exits 0"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Render the sections of a document in the shape of a PRD",
+      "criteria": [
+        "REQ-2"
+      ],
+      "steps": [
+        "Add the behaviours of the section-level render to prddoc/render_test.go and confirm they fail",
+        "Add Render to prddoc: it takes a document and the document's file name and returns the Markdown; it reads no file and no clock",
+        "Write the comment line naming the file, an empty line, `# {title}`, then each section in the document's order under the heading of its kind; a custom section under its title, or its id where it has none; a section with neither text nor items as its heading alone",
+        "Write the intent section's text without trimming, wrapping or escaping it; write every other text as it is, less trailing newlines",
+        "Separate blocks by exactly one empty line and end with one newline; leave ids, suggested, refs and x- keys out",
+        "Until task 3 gives each kind its form, render an item as a plain list entry so the section-level behaviours can pass"
+      ],
+      "touches": [
+        "prddoc/render.go",
+        "prddoc/render_test.go"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Give each kind of item its form in the render",
+      "criteria": [
+        "REQ-3"
+      ],
+      "steps": [
+        "Add the behaviours of the item forms to prddoc/render_test.go, one table per kind, and confirm they fail",
+        "List entries for goals, non_goals, background, dependencies and custom sections: bold title with a full stop and the text, either alone, continuation lines and nested entries indented by two spaces; glossary entries as bold title, colon, text",
+        "Requirement items: a titled top-level item as a `###` area with its text and its nested items as paragraphs led by their bold titles; an untitled one as a paragraph",
+        "The labels of tagged requirement items: `Constraint: ` before a constraint; `### Flow: {title}` for a titled top-level flow and `End-to-end flow: ` for a nested or untitled one",
+        "Decisions numbered in list order with the state marker after the bold question and the `Why:` part where there is a reason; parts of a split numbered in list order under their package names with the `After:` list; external_api items as a `###` heading, the text and the status line"
+      ],
+      "touches": [
+        "prddoc/render.go",
+        "prddoc/render_test.go"
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Write the render beside the document and document the command",
+      "criteria": [
+        "REQ-4"
+      ],
+      "steps": [
+        "Add the behaviours of the bare form, --render, --dry-run and the write failure to cmd/specp/render_test.go, the end-to-end test of the built binary to cmd/specp/e2e_test.go, and the example's golden comparison to prddoc/render_test.go, and confirm they fail",
+        "The bare form puts the render into result.markdown, unescaped as specr writes its Markdown, and writes nothing",
+        "--render compares the render with the file beside the document, named by replacing .prd.json with .md: equal bytes report \"unchanged\" and touch nothing; otherwise the file is written through internal/cli.WriteAtomic and reported \"written\" with its path; a write that fails is stage \"write\", category \"disk\", exit 1, with the path in the message",
+        "--render --dry-run makes the same comparison, sets dry_run, and writes nothing",
+        "Replace specification/examples/05-push-a-workspace-branch-to-the-forge.md with `specp … --render` of the document beside it, and update the sentence of docs/prd-format-proposal.md that says the render came from a throwaway script",
+        "Write docs/specp.md (new) on the pattern of docs/specr.md: the forms, the flags, the result, the errors and exit codes, and the render's rules form by form; link it from README.md beside the other commands and add specp and the prddoc package to the layout table there and to docs/architecture.md",
+        "Record the decision to keep PRD documents in a package and a command of their own, with their schema outside afspec, as the next ADR under docs/adr/; run `make doc` so docs/generated/ gains prddoc.txt and the changed envelope.txt"
+      ],
+      "touches": [
+        "cmd/specp/main.go",
+        "cmd/specp/render.go",
+        "cmd/specp/render_test.go",
+        "cmd/specp/e2e_test.go",
+        "cmd/specp/helpers_test.go",
+        "prddoc/render_test.go",
+        "specification/examples/05-push-a-workspace-branch-to-the-forge.md",
+        "docs/specp.md",
+        "docs/prd-format-proposal.md",
+        "docs/architecture.md",
+        "docs/adr",
+        "docs/generated",
+        "README.md"
+      ],
+      "done_when": [
+        "`make check` passes",
+        "`specp specification/examples/05-push-a-workspace-branch-to-the-forge.prd.json --render --dry-run` reports \"unchanged\""
+      ]
+    }
+  ]
+}
