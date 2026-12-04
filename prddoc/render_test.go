@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,7 +70,7 @@ func TestRender_HeadsEachSectionByItsKindInTheDocumentsOrder(t *testing.T) {
 		doc.Sections = append(doc.Sections, Section{
 			ID: strings.ReplaceAll(k.kind, "_", "-"), Kind: k.kind,
 			Text:  "The text of " + k.kind + ".",
-			Items: []Item{{ID: "an-item", Title: "The item of " + k.kind}},
+			Items: []Item{{ID: "an-item", Text: "The item of " + k.kind + "."}},
 		})
 		want = append(want, "## "+k.heading)
 	}
@@ -297,5 +298,420 @@ func TestRender_LeavesIDsSuggestedRefsAndExtensionKeysOut(t *testing.T) {
 		if strings.Contains(md, hidden) {
 			t.Errorf("the render shows %q:\n%s", hidden, md)
 		}
+	}
+}
+
+// sectionBody is what md holds under its one section's heading, less the
+// render's final newline.
+func sectionBody(t *testing.T, md, heading string) string {
+	t.Helper()
+	_, body, ok := strings.Cut(md, "\n## "+heading+"\n\n")
+	if !ok {
+		t.Fatalf("no %q section with a body in\n%s", heading, md)
+	}
+	return strings.TrimSuffix(body, "\n")
+}
+
+// assertBody fails unless the body of the section under heading is the lines
+// of want.
+func assertBody(t *testing.T, md, heading string, want []string) {
+	t.Helper()
+	if got := sectionBody(t, md, heading); got != strings.Join(want, "\n") {
+		t.Errorf("the %s section is\n%s\nwant\n%s", heading, got, strings.Join(want, "\n"))
+	}
+}
+
+// An item of a list section is a list entry: its bold title closed by a full
+// stop, unless the title ends in a punctuation mark of its own, then its text,
+// the lines after the first and its nested items indented two spaces under
+// it. A term of the glossary keeps a colon after its bold title instead.
+func TestRender_WritesEachItemOfAListSectionAsAListEntry(t *testing.T) {
+	kinds := []struct{ kind, title, heading string }{
+		{"goals", "", "Goals"},
+		{"non_goals", "", "Non-goals"},
+		{"background", "", "Background"},
+		{"dependencies", "", "Dependencies"},
+		{"custom", "Notes", "Notes"},
+		{"glossary", "", "Glossary"},
+	}
+	for _, tc := range []struct {
+		name     string
+		items    []Item
+		want     []string
+		glossary []string
+	}{
+		{
+			name:     "title and text",
+			items:    []Item{{ID: "a", Title: "Fast-forward", Text: "The push is fast-forward only."}},
+			want:     []string{"- **Fast-forward.** The push is fast-forward only."},
+			glossary: []string{"- **Fast-forward**: The push is fast-forward only."},
+		},
+		{
+			name:     "title only",
+			items:    []Item{{ID: "a", Title: "Automatic mirroring"}},
+			want:     []string{"- **Automatic mirroring**"},
+			glossary: []string{"- **Automatic mirroring**"},
+		},
+		{
+			name:     "text only",
+			items:    []Item{{ID: "a", Text: "A person can do it from `afc`."}},
+			want:     []string{"- A person can do it from `afc`."},
+			glossary: []string{"- A person can do it from `afc`."},
+		},
+		{
+			name:     "a title ending in a question mark",
+			items:    []Item{{ID: "a", Title: "Why not?", Text: "It would make hub a proxy."}},
+			want:     []string{"- **Why not?** It would make hub a proxy."},
+			glossary: []string{"- **Why not?**: It would make hub a proxy."},
+		},
+		{
+			name: "titles ending in a full stop, an exclamation mark and a colon",
+			items: []Item{
+				{ID: "a", Title: "Pull requests.", Text: "Hub PRD 02."},
+				{ID: "b", Title: "Never force!", Text: "Unless asked."},
+				{ID: "c", Title: "Note:", Text: "The forge decides."},
+			},
+			want: []string{
+				"- **Pull requests.** Hub PRD 02.",
+				"- **Never force!** Unless asked.",
+				"- **Note:** The forge decides.",
+			},
+			glossary: []string{
+				"- **Pull requests.**: Hub PRD 02.",
+				"- **Never force!**: Unless asked.",
+				"- **Note:**: The forge decides.",
+			},
+		},
+		{
+			name:  "a text of two paragraphs",
+			items: []Item{{ID: "a", Title: "Mirroring", Text: "It would make hub a proxy,\nand change what a push means.\n\nA later PRD may add it.\n"}},
+			want: []string{
+				"- **Mirroring.** It would make hub a proxy,",
+				"  and change what a push means.",
+				"",
+				"  A later PRD may add it.",
+			},
+			glossary: []string{
+				"- **Mirroring**: It would make hub a proxy,",
+				"  and change what a push means.",
+				"",
+				"  A later PRD may add it.",
+			},
+		},
+		{
+			name:  "a text with a fenced block",
+			items: []Item{{ID: "a", Title: "The CLI", Text: "One command:\n\n```sh\nafc workspace push <slug> <branch>\n```"}},
+			want: []string{
+				"- **The CLI.** One command:",
+				"",
+				"  ```sh",
+				"  afc workspace push <slug> <branch>",
+				"  ```",
+			},
+			glossary: []string{
+				"- **The CLI**: One command:",
+				"",
+				"  ```sh",
+				"  afc workspace push <slug> <branch>",
+				"  ```",
+			},
+		},
+		{
+			name:  "a text that opens with a list",
+			items: []Item{{ID: "a", Title: "Refused", Text: "- an integration branch;\n- a patch branch."}},
+			want: []string{
+				"- **Refused.**",
+				"",
+				"  - an integration branch;",
+				"  - a patch branch.",
+			},
+			glossary: []string{
+				"- **Refused**:",
+				"",
+				"  - an integration branch;",
+				"  - a patch branch.",
+			},
+		},
+		{
+			name: "an item with two nested items",
+			items: []Item{
+				{ID: "a", Title: "Credentials", Text: "Resolved as the archive resolves them.", Items: []Item{
+					{ID: "b", Text: "`GIT_PAT` first."},
+					{ID: "c", Title: "Else", Text: "a username and a password."},
+				}},
+				{ID: "d", Text: "The next entry."},
+			},
+			want: []string{
+				"- **Credentials.** Resolved as the archive resolves them.",
+				"  - `GIT_PAT` first.",
+				"  - **Else.** a username and a password.",
+				"- The next entry.",
+			},
+			glossary: []string{
+				"- **Credentials**: Resolved as the archive resolves them.",
+				"  - `GIT_PAT` first.",
+				"  - **Else**: a username and a password.",
+				"- The next entry.",
+			},
+		},
+	} {
+		for _, k := range kinds {
+			t.Run(k.kind+"/"+tc.name, func(t *testing.T) {
+				md := Render(document(Section{ID: "s", Kind: k.kind, Title: k.title, Items: tc.items}), "10-name.prd.json")
+				want := tc.want
+				if k.kind == "glossary" {
+					want = tc.glossary
+				}
+				assertBody(t, md, k.heading, want)
+			})
+		}
+	}
+}
+
+// A requirement item with a title is an area: its title as a heading, its
+// text, then each nested item as a paragraph led by its bold title. One
+// without a title is its text as a paragraph.
+func TestRender_WritesARequirementAreaAsAHeadingAndItsPiecesAsParagraphs(t *testing.T) {
+	for name, tc := range map[string]struct {
+		items []Item
+		want  []string
+	}{
+		"an area with a title and a text": {
+			[]Item{{ID: "a", Title: "The operation", Text: "Hub pushes one branch to `origin`."}},
+			[]string{"### The operation", "", "Hub pushes one branch to `origin`."},
+		},
+		"an area with three nested items, one of them untitled": {
+			[]Item{{ID: "a", Title: "The branch", Text: "What is pushed.", Items: []Item{
+				{ID: "b", Title: "The name", Text: "A ref in the trunk."},
+				{ID: "c", Text: "The name is taken as given."},
+				{ID: "d", Title: "Refused?", Text: "Before anything is sent."},
+			}}},
+			[]string{
+				"### The branch",
+				"",
+				"What is pushed.",
+				"",
+				"**The name.** A ref in the trunk.",
+				"",
+				"The name is taken as given.",
+				"",
+				"**Refused?** Before anything is sent.",
+			},
+		},
+		"an area with a fenced block in its text and nested items": {
+			[]Item{{ID: "a", Title: "The route", Text: "One request:\n\n```\nPOST /api/v1/workspaces/:slug/branches/:name/push\n```", Items: []Item{
+				{ID: "b", Title: "Authentication", Text: "An API key or a PAT."},
+				{ID: "c", Title: "The lock", Text: "Taken for the push,\nreleased after."},
+			}}},
+			[]string{
+				"### The route",
+				"",
+				"One request:",
+				"",
+				"```",
+				"POST /api/v1/workspaces/:slug/branches/:name/push",
+				"```",
+				"",
+				"**Authentication.** An API key or a PAT.",
+				"",
+				"**The lock.** Taken for the push,",
+				"released after.",
+			},
+		},
+		"a nested item whose text opens with a list": {
+			[]Item{{ID: "a", Title: "The branch", Items: []Item{
+				{ID: "b", Title: "Refused before anything is sent", Text: "- an integration branch: 400;\n- a patch branch: 400."},
+			}}},
+			[]string{
+				"### The branch",
+				"",
+				"**Refused before anything is sent.**",
+				"",
+				"- an integration branch: 400;",
+				"- a patch branch: 400.",
+			},
+		},
+		"a top-level item with a text and no title": {
+			[]Item{{ID: "a", Text: "Hub keeps the lock for the push."}},
+			[]string{"Hub keeps the lock for the push."},
+		},
+		"areas and paragraphs in the document's order": {
+			[]Item{
+				{ID: "a", Title: "The CLI", Text: "`afc workspace push`."},
+				{ID: "b", Text: "One JSON document."},
+				{ID: "c", Title: "The audit"},
+			},
+			[]string{"### The CLI", "", "`afc workspace push`.", "", "One JSON document.", "", "### The audit"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			md := Render(document(Section{ID: "requirements", Kind: "requirements", Items: tc.items}), "10-name.prd.json")
+			assertBody(t, md, "Requirements", tc.want)
+		})
+	}
+}
+
+// A requirement tagged flow or constraint carries its label, and an untagged
+// one carries none.
+func TestRender_LabelsTaggedRequirementItems(t *testing.T) {
+	labels := []string{"### Flow: ", "End-to-end flow: ", "Constraint: "}
+	for name, tc := range map[string]struct {
+		items []Item
+		line  string // a line of the body
+		label string // the one label the body holds, once; "" for none
+	}{
+		"a top-level titled flow": {
+			[]Item{{ID: "a", Title: "A person pushes with afc", Tag: "flow", Text: "It prints the response."}},
+			"### Flow: A person pushes with afc", "### Flow: ",
+		},
+		"a top-level untitled flow": {
+			[]Item{{ID: "a", Tag: "flow", Text: "A caller lands a branch on the forge."}},
+			"End-to-end flow: A caller lands a branch on the forge.", "End-to-end flow: ",
+		},
+		"a nested titled flow": {
+			[]Item{{ID: "a", Title: "The operation", Items: []Item{{ID: "b", Title: "Landing", Tag: "flow", Text: "Push, then open a pull request."}}}},
+			"End-to-end flow: **Landing.** Push, then open a pull request.", "End-to-end flow: ",
+		},
+		"a nested titled constraint": {
+			[]Item{{ID: "a", Title: "The operation", Items: []Item{{ID: "b", Title: "The push itself", Tag: "constraint", Text: "The archive's go-git push."}}}},
+			"Constraint: **The push itself.** The archive's go-git push.", "Constraint: ",
+		},
+		"a top-level untitled constraint": {
+			[]Item{{ID: "a", Tag: "constraint", Text: "Linux and macOS"}},
+			"Constraint: Linux and macOS", "Constraint: ",
+		},
+		"a top-level titled constraint": {
+			[]Item{{ID: "a", Title: "The platforms", Tag: "constraint", Text: "Linux and macOS."}},
+			"### Constraint: The platforms", "Constraint: ",
+		},
+		"untagged items": {
+			[]Item{{ID: "a", Title: "The CLI", Text: "One command.", Items: []Item{{ID: "b", Title: "Exit codes", Text: "Those of apikit."}}}},
+			"**Exit codes.** Those of apikit.", "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			md := Render(document(Section{ID: "requirements", Kind: "requirements", Items: tc.items}), "10-name.prd.json")
+			body := sectionBody(t, md, "Requirements")
+			if !slices.Contains(strings.Split(body, "\n"), tc.line) {
+				t.Errorf("no line %q in\n%s", tc.line, body)
+			}
+			for _, label := range labels {
+				want := 0
+				if label == tc.label {
+					want = 1
+				}
+				if got := strings.Count(body, label); got != want {
+					t.Errorf("%q appears %d times, want %d, in\n%s", label, got, want, body)
+				}
+			}
+		})
+	}
+}
+
+// Decisions are numbered from 1 in list order: the bold question, the marker
+// of a provisional or open answer, the answer, and why where there is a
+// reason.
+func TestRender_NumbersTheDecisionsInListOrder(t *testing.T) {
+	for name, tc := range map[string]struct {
+		items []Item
+		want  []string
+	}{
+		"settled with a reason": {
+			[]Item{{ID: "a", Title: "One branch per request?", Text: "Yes.", State: "settled", Reason: "A batch is a loop."}},
+			[]string{"1. **One branch per request?** Yes. Why: A batch is a loop."},
+		},
+		"provisional with a reason": {
+			[]Item{{ID: "a", Title: "Fast-forward only?", Text: "Yes, until the caller says force.", State: "provisional", Reason: "A service holds the credential."}},
+			[]string{"1. **Fast-forward only?** (provisional) Yes, until the caller says force. Why: A service holds the credential."},
+		},
+		"open with a suggested answer and no reason": {
+			[]Item{{ID: "a", Title: "How long may the push take?", Text: "Suggested: two minutes.", State: "open", Suggested: true}},
+			[]string{"1. **How long may the push take?** (open) Suggested: two minutes."},
+		},
+		"open with a question alone": {
+			[]Item{{ID: "a", Title: "Is the event emitted for a refused push?", State: "open"}},
+			[]string{"1. **Is the event emitted for a refused push?** (open)"},
+		},
+		"settled with no state member": {
+			[]Item{{ID: "a", Title: "Forward to upstream?", Text: "No.", Reason: "It would change what a push means."}},
+			[]string{"1. **Forward to upstream?** No. Why: It would change what a push means."},
+		},
+		"provisional with a text and no title": {
+			[]Item{{ID: "a", Text: "Push one named branch.", State: "provisional"}},
+			[]string{"1. (provisional) Push one named branch."},
+		},
+		"a text of two lines": {
+			[]Item{{ID: "a", Title: "Who may push?", Text: "The owner,\nor a credential with write.", Reason: "As for sync."}},
+			[]string{"1. **Who may push?** The owner,", "   or a credential with write. Why: As for sync."},
+		},
+		"three decisions": {
+			[]Item{
+				{ID: "c", Title: "First?", Text: "One."},
+				{ID: "a", Title: "Second?", Text: "Two.", State: "open"},
+				{ID: "b", Title: "Third?", Text: "Three.", Reason: "Last."},
+			},
+			[]string{"1. **First?** One.", "2. **Second?** (open) Two.", "3. **Third?** Three. Why: Last."},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			md := Render(document(Section{ID: "decisions", Kind: "decisions", Items: tc.items}), "10-name.prd.json")
+			assertBody(t, md, "Design Decisions", tc.want)
+		})
+	}
+}
+
+// The parts of a split are numbered from 1 in list order under their package
+// names, the part's id with its hyphens made underscores, each followed by
+// the parts it builds on.
+func TestRender_NumbersThePartsOfASplitUnderTheirPackageNames(t *testing.T) {
+	for name, tc := range map[string]struct {
+		items []Item
+		want  []string
+	}{
+		"the four parts of the forge": {
+			[]Item{
+				{ID: "forge-client-reads", Text: "The client and the reads.", Covers: []string{"forge-client"}},
+				{ID: "forge-writes", Text: "Issues, comments and pull requests.", After: []string{"forge-client-reads"}},
+				{ID: "forge-webhook-ingress", Text: "The ingress and the delivery log.", After: []string{"forge-writes"}},
+				{ID: "forge-upstream-targets", Text: "`?target=upstream` on carry-patch workspaces.", After: []string{"forge-writes"}, Suggested: true},
+			},
+			[]string{
+				"1. **forge_client_reads**: The client and the reads.",
+				"2. **forge_writes**: Issues, comments and pull requests. After: forge_client_reads.",
+				"3. **forge_webhook_ingress**: The ingress and the delivery log. After: forge_writes.",
+				"4. **forge_upstream_targets**: `?target=upstream` on carry-patch workspaces. After: forge_writes.",
+			},
+		},
+		"a part after two parts": {
+			[]Item{{ID: "e-f", Text: "Both of them.", After: []string{"a-b", "c-d"}}},
+			[]string{"1. **e_f**: Both of them. After: a_b, c_d."},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			md := Render(document(Section{ID: "split", Kind: "split", Items: tc.items}), "10-name.prd.json")
+			assertBody(t, md, "Sequencing", tc.want)
+		})
+	}
+}
+
+// An external package is its name as a heading, the signatures read, and the
+// status of that reading where the item has one.
+func TestRender_WritesAnExternalPackageAsAHeadingItsTextAndItsStatus(t *testing.T) {
+	text := "Read with `go doc`:\n\n```go\nfunc NewCompiler() *Compiler\n```"
+	signatures := []string{"### github.com/santhosh-tekuri/jsonschema/v6 v6.0.3", "", "Read with `go doc`:", "", "```go", "func NewCompiler() *Compiler", "```"}
+	for _, tc := range []struct {
+		state  string
+		status []string
+	}{
+		{"verified", []string{"", "Status: **verified**"}},
+		{"unverified", []string{"", "Status: **unverified**"}},
+		{"not_found", []string{"", "Status: **NOT FOUND**"}},
+		{"", nil},
+	} {
+		t.Run("state "+tc.state, func(t *testing.T) {
+			item := Item{ID: "jsonschema", Title: "github.com/santhosh-tekuri/jsonschema/v6 v6.0.3", Text: text, State: tc.state}
+			md := Render(document(Section{ID: "external-api", Kind: "external_api", Items: []Item{item}}), "10-name.prd.json")
+			assertBody(t, md, "Verified External API", append(slices.Clone(signatures), tc.status...))
+		})
 	}
 }

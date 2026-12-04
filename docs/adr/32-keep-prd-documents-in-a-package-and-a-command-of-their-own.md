@@ -56,6 +56,15 @@ PRD documents get a public package and a command of their own.
   ends in a newline would otherwise put two empty lines in a row. `file` is
   the document's base name, which the opening comment names; the render
   reads no file and no clock.
+- **A text that opens with a block of its own starts below its lead.** An
+  item's form puts its text after a lead on the same line (`**{title}.**`,
+  `**{term}**:`, a decision's question and marker, a part's package name
+  and colon). Where the text's first line opens a block that is not a
+  paragraph (a list item, a fenced block, a table row, a quote), the lead
+  stands alone and one empty line separates it from the text: on the lead's
+  line the block would not begin, and a list's first entry would be lost
+  into the paragraph. Every other text follows its lead after one space, as
+  the forms give it.
 - **`--schema` and `--version` are named in the description, not in the
   flags object.** `cli.FlagsDocument` leaves the two meta flags out of every
   command's `flags`, and specr's and speca's schema tests assert they are
