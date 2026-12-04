@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -107,6 +108,18 @@ func TestSubmitPRD_RejectsWhatWouldFailLater(t *testing.T) {
 			a["body"] = "# Widget Counter\n\n## Intent\n\n" + text + "\n\n## Goals\n\n- Count accurately.\n"
 		}
 	}
+	// A document's three parts, a-b, c-d and e-f, are delivered by the
+	// scopes that name them.
+	deliver := func(name, reason string, parts ...string) map[string]any {
+		s := map[string]any{"name": name, "scope": "Covers " + name + ".", "parts": parts}
+		if reason != "" {
+			s["reason"] = reason
+		}
+		return s
+	}
+	withSplit := func(split ...map[string]any) func(map[string]any) {
+		return func(a map[string]any) { a["recommended_split"] = split }
+	}
 	for _, tc := range []struct {
 		name     string
 		set      func(map[string]any)
@@ -156,6 +169,17 @@ func TestSubmitPRD_RejectsWhatWouldFailLater(t *testing.T) {
 			"intent_not_verbatim", []string{"Intent", "verbatim"}, intent, false},
 		{"the document Intent between other empty lines", withIntent("\n\n" + intent + "\n\n"),
 			"", nil, "\n" + intent + "\n\n", true},
+		{"a part of the document in no scope", withSplit(deliver("widget_counter", "", "a-b"), deliver("widget_store", "", "c-d")),
+			"invalid_parts", []string{"e-f"}, intent, false},
+		{"a part the document does not have", withSplit(deliver("widget_counter", "", "a-b", "zz"),
+			deliver("widget_store", "", "c-d"), deliver("widget_report", "", "e-f")),
+			"invalid_parts", []string{"zz"}, intent, false},
+		{"a merge without a reason", withSplit(deliver("widget_counter", "", "a-b", "c-d"), deliver("widget_store", "", "e-f")),
+			"invalid_parts", []string{"a-b", "c-d", "reason"}, intent, false},
+		{"a merge with a reason", withSplit(deliver("widget_counter", "one store serves both", "a-b", "c-d"),
+			deliver("widget_store", "", "e-f")), "", nil, intent, true},
+		{"no split for a document with three parts", func(map[string]any) {},
+			"invalid_parts", []string{"recommended_split"}, intent, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := validPRDArgs()
@@ -163,6 +187,9 @@ func TestSubmitPRD_RejectsWhatWouldFailLater(t *testing.T) {
 			var doc *documentInput
 			if tc.intent != "" {
 				doc = &documentInput{intent: tc.intent}
+			}
+			if tc.code == "invalid_parts" || strings.HasPrefix(tc.name, "a merge") {
+				doc.parts = threeParts()
 			}
 			sink, msg, ok := submitPRD(t, ws, doc, args)
 			_, recorded := sink.get()
@@ -184,6 +211,28 @@ func TestSubmitPRD_RejectsWhatWouldFailLater(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// threeParts are the parts a-b, c-d and e-f of a document's split.
+func threeParts() []documentPart {
+	return []documentPart{{id: "a-b", name: "a_b"}, {id: "c-d", name: "c_d", after: []string{"a-b"}}, {id: "e-f", name: "e_f"}}
+}
+
+// The PRD tool asks each scope of a split for the parts it delivers and why
+// it changes one only on a run with parts: every optional property is a
+// union parameter of a strict request, and a request has few of them.
+func TestPRDSchema_AsksForPartsOnlyWhenTheRunHasThem(t *testing.T) {
+	for _, parts := range []bool{false, true} {
+		scope := prdSchema(parts).Properties["recommended_split"].Items
+		_, hasParts := scope.Properties["parts"]
+		_, hasReason := scope.Properties["reason"]
+		if hasParts != parts || hasReason != parts {
+			t.Errorf("with parts %v the scopes have parts %v and reason %v", parts, hasParts, hasReason)
+		}
+		if parts && !slices.Contains(scope.Required, "parts") {
+			t.Errorf("parts is optional: %v", scope.Required)
+		}
 	}
 }
 

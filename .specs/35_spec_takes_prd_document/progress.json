@@ -3,7 +3,7 @@
   "spec_id": "35",
   "spec_name": "spec_takes_prd_document",
   "schema_version": 3,
-  "updated_at": "2026-12-04T16:27:17Z",
+  "updated_at": "2026-12-04T16:41:52Z",
   "tasks": [
     {
       "id": 1,
@@ -317,7 +317,154 @@
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "tests": [
+            {
+              "test": "./specgen:TestPartsBlock_NamesThePartsInOrder",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_NamesAKeptPartsPackageAfterItAndDependsOnWhatItComesAfter",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_ReportsWhatBecameOfEachPart",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            },
+            {
+              "test": "./specgen:TestSummaryView_KeepsWhatACallerActsOn",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "tests": [
+            {
+              "test": "./specgen:TestSubmitPRD_RejectsWhatWouldFailLater",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            },
+            {
+              "test": "./specgen:TestPRDSchema_AsksForPartsOnlyWhenTheRunHasThem",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            },
+            {
+              "test": "./specgen:TestPRDRequest_HoldsOnlyTheFirstPhaseToTheParts",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.5",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_SplitsFromProseWithoutConfirmedParts",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.6",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_ShowsAnIncompleteSplitAndWarns",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.7",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_AStoppedDocumentSplitResumesWithItsParts",
+              "failed": {
+                "at": "2026-12-04T16:35:16Z",
+                "tree": "b85b8c16a493f3c304445b42f21ab39def6df9a6"
+              },
+              "passed": {
+                "at": "2026-12-04T16:41:48Z",
+                "tree": "38b8a0b0d919fffdbd818d54498fa96fe3d3b324"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 4,

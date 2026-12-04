@@ -63,9 +63,11 @@ func (e *runEnv) writeSplit(ctx context.Context, plan *SplitPlan, first *PRD, re
 		return len(failures) > 0
 	}
 
-	// drafts are the PRDs this run wrote, for the scopes after them; only
-	// this goroutine touches the map.
+	// drafts are the PRDs this run wrote, for the scopes after them, and
+	// reserved the numbers it reserved, for the packages after them to
+	// depend on; only this goroutine touches the maps.
 	drafts := map[int]PRD{}
+	reserved := map[int]string{}
 	specRoot := relativeTo(e.root, e.specsDir)
 
 	for i := 0; i < n && !stopped(); i++ {
@@ -141,6 +143,10 @@ func (e *runEnv) writeSplit(ctx context.Context, plan *SplitPlan, first *PRD, re
 			fail(i, err)
 			break
 		}
+		// A kept part of a PRD document builds on the parts it comes after,
+		// whose packages are earlier ones of this split.
+		reserved[i] = sl.specID
+		sl.after = e.doc.after(e.planSnapshot(plan), i, reserved)
 
 		sem <- struct{}{}
 		wg.Add(1)

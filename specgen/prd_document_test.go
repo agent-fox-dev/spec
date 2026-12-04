@@ -322,3 +322,366 @@ func TestRun_TellsThePRDPhaseTheProvisionalDecisions(t *testing.T) {
 		t.Errorf("the prompt does not name the provisional decisions after the input:\n%s", prompt)
 	}
 }
+
+// part is a part of a document's split: its text, the requirement items it
+// covers and the parts it comes after.
+func part(id string, covers, after []string) map[string]any {
+	p := map[string]any{"id": id, "text": "Part " + id + " of the work."}
+	if len(covers) > 0 {
+		p["covers"] = covers
+	}
+	if len(after) > 0 {
+		p["after"] = after
+	}
+	return p
+}
+
+// splitSection is a split section of the parts given.
+func splitSection(parts ...map[string]any) map[string]any {
+	s := map[string]any{"id": "split", "kind": "split"}
+	if len(parts) > 0 {
+		items := make([]any, len(parts))
+		for i, p := range parts {
+			items[i] = p
+		}
+		s["items"] = items
+	}
+	return s
+}
+
+// chainOfThree is a split of three confirmed parts, each after the one
+// before it.
+func chainOfThree(first, second, third string) map[string]any {
+	return splitSection(part(first, nil, nil), part(second, nil, []string{first}), part(third, nil, []string{second}))
+}
+
+// delivering is a scope of a split that delivers the parts given.
+func delivering(name, reason string, parts ...string) SplitScope {
+	return SplitScope{Name: name, Scope: "Delivers " + strings.Join(parts, " and ") + ".", Parts: parts, Reason: reason}
+}
+
+// partsAuthor answers the first PRD phase with split and gives every package
+// an execution path of the same actor, and the dependencies in deps, by spec
+// name.
+func partsAuthor(t *testing.T, split []SplitScope, deps map[string]string) *scriptedAuthor {
+	t.Helper()
+	a := newAuthor(t, "01", split[0].Name)
+	a.prd.RecommendedSplit = split
+	a.shapes = map[string]packageShape{}
+	for _, s := range split {
+		a.shapes[s.Name] = packageShape{actor: "operator", dependsOn: deps[s.Name]}
+	}
+	for name, dep := range deps {
+		a.shapes[name] = packageShape{actor: "operator", dependsOn: dep}
+	}
+	return a
+}
+
+// dependenciesOf are the specs the tasks of the package in dir depend on.
+func dependenciesOf(t *testing.T, ws interface{ Root() string }, dir string) []string {
+	t.Helper()
+	loaded, err := afspec.LoadSpec(filepath.Join(ws.Root(), ".specs", dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, d := range loaded.Tasks.Dependencies {
+		out = append(out, d.Spec)
+	}
+	return out
+}
+
+// phasePrompt is everything the PRD phase of req is sent beyond its system
+// prompt: the cached input and the task.
+func phasePrompt(req prdRequest) string { return req.prefix() + req.task() }
+
+// The parts block names every part in the document's order, as the package
+// it becomes, with its text, the titles of what it covers and the parts it
+// comes after, and tells the phase what it may do with them and that a
+// change needs a reason; a split with a part nobody confirmed has none.
+func TestPartsBlock_NamesThePartsInOrder(t *testing.T) {
+	area := func(id, title string) prddoc.Item { return prddoc.Item{ID: id, Title: title, Text: title + "."} }
+	piece := func(id, covers string, after ...string) prddoc.Item {
+		return prddoc.Item{ID: id, Text: "The text of " + id + ".", Covers: []string{covers}, After: after}
+	}
+	doc := &prddoc.Document{Sections: []prddoc.Section{
+		{ID: "intent", Kind: "intent", Text: "Why."},
+		{ID: "requirements", Kind: "requirements", Items: []prddoc.Item{
+			area("reads", "Reading issues"), area("writes", "Writing comments"),
+			area("webhooks", "Receiving webhooks"), area("upstream", "Choosing upstream targets"),
+		}},
+		{ID: "split", Kind: "split", Items: []prddoc.Item{
+			piece("forge-client-reads", "reads"), piece("forge-writes", "writes", "forge-client-reads"),
+			piece("forge-webhook-ingress", "webhooks"), piece("forge-upstream-targets", "upstream"),
+		}},
+	}}
+	block := partsBlock(doc)
+	names := []string{"forge_client_reads", "forge_writes", "forge_webhook_ingress", "forge_upstream_targets"}
+	titles := []string{"Reading issues", "Writing comments", "Receiving webhooks", "Choosing upstream targets"}
+	at := -1
+	for i, name := range names {
+		next := strings.Index(block, "`"+name+"`")
+		if next <= at {
+			t.Fatalf("%s is not named after the part before it:\n%s", name, block)
+		}
+		at = next
+		end := len(block)
+		if i+1 < len(names) {
+			end = strings.Index(block, "`"+names[i+1]+"`")
+		}
+		if end < at {
+			t.Fatalf("%s is not named after %s:\n%s", names[i+1], name, block)
+		}
+		entry := block[at:end]
+		id := strings.ReplaceAll(name, "_", "-")
+		for _, want := range []string{"The text of " + id + ".", titles[i]} {
+			if !strings.Contains(entry, want) {
+				t.Errorf("the entry of %s lacks %q:\n%s", name, want, entry)
+			}
+		}
+		if name == "forge_writes" && (!strings.Contains(entry, "after") || !strings.Contains(entry, "forge_client_reads")) {
+			t.Errorf("forge_writes is not said to come after forge_client_reads:\n%s", entry)
+		}
+	}
+	for _, want := range []string{"keep", "merge", "divide", "reorder", "every part", "reason"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("the block does not say %q:\n%s", want, block)
+		}
+	}
+
+	doc.Sections[2].Items[3].Suggested = true
+	if block := partsBlock(doc); block != "" {
+		t.Errorf("a block for a split with a suggested part:\n%s", block)
+	}
+}
+
+// A split that keeps every part names each package after its part, whatever
+// the phase called its scope, reports every part kept by that one scope,
+// and makes each package depend on the packages of the parts it comes
+// after: a tasks submission without that dependency is turned back.
+func TestRun_NamesAKeptPartsPackageAfterItAndDependsOnWhatItComesAfter(t *testing.T) {
+	ws := newWorkspace(t)
+	a := partsAuthor(t, []SplitScope{
+		delivering("first_scope", "", "a-b"), delivering("second_scope", "", "c-d"), delivering("third_scope", "", "e-f"),
+	}, map[string]string{"e_f": "02"})
+	a.shapes["a_b"], a.shapes["c_d"] = packageShape{actor: "operator"}, packageShape{actor: "operator"}
+	a.retry = map[string]packageShape{"c_d": {actor: "operator", dependsOn: "01"}}
+	res, err := Run(context.Background(), documentOptions(t, ws, a, prdDocument("ready", chainOfThree("a-b", "c-d", "e-f"))))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if dirs := specDirs(t, ws); dirs != "01_a_b,02_c_d,03_e_f,prd" {
+		t.Fatalf("the spec root holds %s", dirs)
+	}
+	want := []PartReport{
+		{Part: "a-b", Outcome: PartKept, Scopes: []string{"a_b"}},
+		{Part: "c-d", Outcome: PartKept, Scopes: []string{"c_d"}},
+		{Part: "e-f", Outcome: PartKept, Scopes: []string{"e_f"}},
+	}
+	if !slices.EqualFunc(res.Parts, want, samePart) {
+		t.Errorf("parts %+v; want %+v", res.Parts, want)
+	}
+	if d := dependenciesOf(t, ws, "02_c_d"); !slices.Contains(d, "01") {
+		t.Errorf("02_c_d depends on %v; want 01", d)
+	}
+	if d := dependenciesOf(t, ws, "03_e_f"); !slices.Contains(d, "02") {
+		t.Errorf("03_e_f depends on %v; want 02", d)
+	}
+	if len(a.turnedBack) != 1 || !strings.Contains(a.turnedBack[0], "01") {
+		t.Errorf("turned back %q; want the tasks of c_d without a dependency on 01 turned back once, naming it", a.turnedBack)
+	}
+}
+
+// samePart reports whether two part reports say the same.
+func samePart(a, b PartReport) bool {
+	return a.Part == b.Part && a.Outcome == b.Outcome && slices.Equal(a.Scopes, b.Scopes) && a.Reason == b.Reason
+}
+
+// A part the phase merges with another, divides over several scopes or
+// moves out of the document's order is reported changed, with the scopes
+// that deliver it and the phase's reason; every other part is kept, and
+// every part of the document has one entry, in its order.
+func TestRun_ReportsWhatBecameOfEachPart(t *testing.T) {
+	const why = "the code shows a better cut"
+	kept := func(id string) PartReport {
+		return PartReport{Part: id, Outcome: PartKept, Scopes: []string{strings.ReplaceAll(id, "-", "_")}}
+	}
+	changed := func(id string, scopes ...string) PartReport {
+		return PartReport{Part: id, Outcome: PartChanged, Scopes: scopes, Reason: why}
+	}
+	for _, tc := range []struct {
+		name  string
+		split []SplitScope
+		deps  map[string]string
+		want  []PartReport
+	}{
+		{"a-b and c-d merged", []SplitScope{delivering("a_b", why, "a-b", "c-d"), delivering("e_f", "", "e-f")},
+			map[string]string{"e_f": "01"}, []PartReport{changed("a-b", "a_b"), changed("c-d", "a_b"), kept("e-f")}},
+		{"e-f divided", []SplitScope{delivering("a_b", "", "a-b"), delivering("c_d", "", "c-d"),
+			delivering("e_f_reads", why, "e-f"), delivering("e_f_writes", why, "e-f")},
+			map[string]string{"c_d": "01"}, []PartReport{kept("a-b"), kept("c-d"), changed("e-f", "e_f_reads", "e_f_writes")}},
+		{"e-f put first", []SplitScope{delivering("e_f", why, "e-f"), delivering("a_b", "", "a-b"), delivering("c_d", "", "c-d")},
+			map[string]string{"c_d": "02"}, []PartReport{kept("a-b"), kept("c-d"), changed("e-f", "e_f")}},
+		{"every part kept", []SplitScope{delivering("a_b", "", "a-b"), delivering("c_d", "", "c-d"), delivering("e_f", "", "e-f")},
+			map[string]string{"c_d": "01", "e_f": "02"}, []PartReport{kept("a-b"), kept("c-d"), kept("e-f")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := newWorkspace(t)
+			a := partsAuthor(t, tc.split, tc.deps)
+			res, err := Run(context.Background(), documentOptions(t, ws, a, prdDocument("ready", chainOfThree("a-b", "c-d", "e-f"))))
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if len(res.Parts) != 3 || !slices.EqualFunc(res.Parts, tc.want, samePart) {
+				t.Errorf("parts %+v; want %+v", res.Parts, tc.want)
+			}
+		})
+	}
+}
+
+// A document without a split, with an empty one, or with a part nobody
+// confirmed is split from its prose as a Markdown PRD is: the phase is shown
+// no parts, the result reports none, and only a suggested part is warned of.
+func TestRun_SplitsFromProseWithoutConfirmedParts(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		sections  []any
+		suggested bool
+	}{
+		{"no split section", nil, false},
+		{"an empty split section", []any{splitSection()}, false},
+		{"a suggested part among three", []any{func() map[string]any {
+			s := chainOfThree("a-b", "c-d", "e-f")
+			s["items"].([]any)[1].(map[string]any)["suggested"] = true
+			return s
+		}()}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := newWorkspace(t)
+			a := newAuthor(t, "01", "widget_core")
+			a.prd.RecommendedSplit = []SplitScope{{Name: "widget_core", Scope: "The model."}, {Name: "widget_store", Scope: "The store."}}
+			o := documentOptions(t, ws, a, prdDocument("ready", tc.sections...))
+			res, err := Run(context.Background(), o)
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if dirs := specDirs(t, ws); dirs != "01_widget_core,02_widget_store,prd" {
+				t.Errorf("the spec root holds %s", dirs)
+			}
+			if len(res.Parts) != 0 {
+				t.Errorf("parts %+v; want none", res.Parts)
+			}
+			if _, warned := warning(o.Run, cli.WarnPRDSplitSuggested); warned != tc.suggested {
+				t.Errorf("prd_split_suggested warned %v, want %v: %s", warned, tc.suggested, warningText(o.Run))
+			}
+			if p := phasePrompt(a.prdRequests[0]); strings.Contains(p, partsHeading) || strings.Contains(a.prdRequests[0].task(), "c_d") {
+				t.Errorf("the PRD phase was shown parts:\n%s", p)
+			}
+		})
+	}
+}
+
+// A split whose parts are all confirmed and do not cover every requirement
+// area is shown all the same, with a warning naming what the checklist's
+// line is about.
+func TestRun_ShowsAnIncompleteSplitAndWarns(t *testing.T) {
+	ws := newWorkspace(t)
+	areas := map[string]any{"id": "requirements", "kind": "requirements", "items": []any{
+		map[string]any{"id": "area-one", "title": "Area one"}, map[string]any{"id": "area-two", "title": "Area two"},
+		map[string]any{"id": "area-three", "title": "Area three"}, map[string]any{"id": "area-four", "title": "Area four"},
+	}}
+	split := splitSection(part("p-one", []string{"area-one", "area-two"}, nil), part("p-two", []string{"area-three"}, []string{"p-one"}))
+	a := partsAuthor(t, []SplitScope{delivering("p_one", "", "p-one"), delivering("p_two", "", "p-two")}, map[string]string{"p_two": "01"})
+	o := documentOptions(t, ws, a, prdDocument("ready", areas, split))
+	res, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if w, ok := warning(o.Run, cli.WarnPRDSplitIncomplete); !ok || !strings.Contains(w.Message, "area-four") {
+		t.Errorf("no prd_split_incomplete warning naming area-four: %s", warningText(o.Run))
+	}
+	if block := partsBlock(o.Input.Document); block == "" || !strings.Contains(phasePrompt(a.prdRequests[0]), block) {
+		t.Errorf("the PRD phase was not shown the parts:\n%s", phasePrompt(a.prdRequests[0]))
+	}
+	if len(res.Parts) != 2 {
+		t.Errorf("parts %+v; want two", res.Parts)
+	}
+}
+
+// A split of a document that stopped early resumes from its plan on the next
+// run on the same document, edited or not, and reports the parts as the
+// first run decided them; an edited document is reported stale.
+func TestRun_AStoppedDocumentSplitResumesWithItsParts(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		edited bool
+	}{
+		{"the same document", false},
+		{"an edited document", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := newWorkspace(t)
+			split := []SplitScope{delivering("widget_core", "", "widget-core"),
+				delivering("widget_github", "", "widget-github"), delivering("widget_adopt", "", "widget-adopt")}
+			deps := map[string]string{"widget_github": "01", "widget_adopt": "02"}
+			doc := prdDocument("ready", chainOfThree("widget-core", "widget-github", "widget-adopt"))
+			first := partsAuthor(t, split, deps)
+			stopAtScope(t, ws, documentOptions(t, ws, first, doc), first, "widget_github")
+
+			if tc.edited {
+				doc["title"] = "Load, validate and adopt spec packages"
+			}
+			b := partsAuthor(t, split, deps)
+			o := documentOptions(t, ws, b, doc)
+			res, err := Run(context.Background(), o)
+			if err != nil {
+				t.Fatalf("resume: %v", err)
+			}
+			if len(b.prdRequests) != 2 || b.prdRequests[0].Split == nil || b.prdRequests[0].Split.Index != 1 {
+				t.Fatalf("the resumed run should start at the second scope; %d PRD phases", len(b.prdRequests))
+			}
+			if dirs := specDirs(t, ws); dirs != "01_widget_core,02_widget_github,03_widget_adopt,prd" {
+				t.Fatalf("the spec root holds %s", dirs)
+			}
+			want := []PartReport{
+				{Part: "widget-core", Outcome: PartKept, Scopes: []string{"widget_core"}},
+				{Part: "widget-github", Outcome: PartKept, Scopes: []string{"widget_github"}},
+				{Part: "widget-adopt", Outcome: PartKept, Scopes: []string{"widget_adopt"}},
+			}
+			if !slices.EqualFunc(res.Parts, want, samePart) {
+				t.Errorf("parts %+v; want %+v", res.Parts, want)
+			}
+			if _, stale := warning(o.Run, cli.WarnSplitPlanStale); stale != tc.edited {
+				t.Errorf("split_plan_stale warned %v, want %v: %s", stale, tc.edited, warningText(o.Run))
+			}
+		})
+	}
+}
+
+// Only the PRD phase of the whole input is shown the parts and held to them:
+// a later scope's phase writes one scope of a split already decided, and
+// recommends none.
+func TestPRDRequest_HoldsOnlyTheFirstPhaseToTheParts(t *testing.T) {
+	ws := prdWorkspace(t)
+	doc := &documentInput{intent: "Count widgets once per request.", parts: threeParts()}
+	for _, tc := range []struct {
+		name     string
+		split    *splitContext
+		accepted bool
+	}{
+		{"the PRD phase of the input", nil, false},
+		{"the PRD phase of a later scope", scopeTwoOfThree(), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := prdRequest{Root: ws.Root(), Document: doc, Split: tc.split}
+			var sink prdSink
+			res := req.submitTool(&sink, ws).Execute(context.Background(), mustJSON(t, validPRDArgs()))
+			if accepted := res.OK && res.Terminate; accepted != tc.accepted {
+				t.Errorf("a PRD without a split accepted %v, want %v: %s %s", accepted, tc.accepted, res.Error, res.Detail)
+			}
+			if shown := strings.Contains(req.task(), partsHeading); shown == tc.accepted {
+				t.Errorf("parts shown %v, want %v:\n%s", shown, !tc.accepted, req.task())
+			}
+		})
+	}
+}

@@ -404,8 +404,9 @@ func settleArtifact(content map[string]any, step afspec.GenerationStep, partial 
 
 // dependencyAudit is the check that a tasks submission depends on every
 // package in specs, by number, or nil when specs is empty. The packages a PRD
-// document points at are its author's word on what the work builds on; the
-// reason written for each is the phase's.
+// document points at, and those of the parts a kept part comes after, are
+// its author's word on what the work builds on; the reason written for each
+// is the phase's.
 func dependencyAudit(specs []string) func(map[string]any) error {
 	if len(specs) == 0 {
 		return nil
@@ -429,9 +430,9 @@ func dependencyAudit(specs []string) func(map[string]any) error {
 		if len(missing) == 0 {
 			return nil
 		}
-		return fmt.Errorf("the PRD document this package is written from points at spec %s, and the tasks do not "+
-			"depend on it. Add a dependencies entry for each, {\"spec\": %q, \"reason\": ...}, saying what the work "+
-			"takes from that package.", strings.Join(missing, ", "), missing[0])
+		return fmt.Errorf("the PRD document this package is written from says the work builds on spec %s, and the "+
+			"tasks do not depend on it. Add a dependencies entry for each, {\"spec\": %q, \"reason\": ...}, saying "+
+			"what the work takes from that package.", strings.Join(missing, ", "), missing[0])
 	}
 }
 

@@ -17,6 +17,8 @@ type SpecResult struct {
 	// Split is every scope of the split with its state: done, invalid,
 	// failed or pending. Empty when the input was one spec's worth of work.
 	Split []ScopeReport `json:"split,omitempty"`
+	// Parts is what became of each part of a PRD document's split.
+	Parts []PartReport `json:"parts,omitempty"`
 	// SplitPlan is the plan file left in the spec root while the split is
 	// unfinished. Running spec on the same input again resumes from it.
 	SplitPlan string `json:"split_plan,omitempty"`
@@ -105,6 +107,20 @@ const (
 	ScopeFailed = "failed"
 	// ScopePending means the scope was not reached.
 	ScopePending = "pending"
+)
+
+// PartReport is what became of one part of a PRD document's split.
+type PartReport struct {
+	Part    string   `json:"part"`
+	Outcome string   `json:"outcome"`
+	Scopes  []string `json:"scopes"`
+	Reason  string   `json:"reason,omitempty"`
+}
+
+// Part outcomes, as reported in SpecResult.Parts.
+const (
+	PartKept    = "kept"
+	PartChanged = "changed"
 )
 
 // ScopeReport is one scope of a split and where it stands.

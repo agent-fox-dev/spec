@@ -71,10 +71,36 @@ type OpenQuestion = envelope.OpenQuestion
 type SplitScope struct {
 	Name  string `json:"name"`
 	Scope string `json:"scope"`
+	// Parts are the ids of the PRD document's parts the scope delivers, and
+	// Reason why it changes one; both are asked for only on a run with parts.
+	Parts  []string `json:"parts,omitempty"`
+	Reason string   `json:"reason,omitempty"`
 }
 
-// prdSchema is the PRD phase's contract.
-func prdSchema() *schema.Schema {
+// prdSchema is the PRD phase's contract. On a run that starts its split from
+// a PRD document's parts, each scope of the split also names the parts it
+// delivers and may give the reason it changes one. The reason is optional,
+// and every optional property is a union parameter of a strict request, of
+// which a request may carry 16 (ADR 04); so a run without parts is not asked
+// for either.
+func prdSchema(parts bool) *schema.Schema {
+	scope := []schema.Field{
+		schema.Prop("name", schema.String("snake_case name for this scope")),
+		schema.Prop("scope", schema.String("What this spec would cover, in one or two sentences")),
+	}
+	splitDesc := "Set ONLY when the input is more than one spec's worth of work. List every scope, " +
+		"first one first — the PRD you submit covers that first scope alone."
+	if parts {
+		scope = append(scope,
+			schema.Prop("parts", schema.Array(schema.String(),
+				"The ids of the PRD document's parts this scope delivers. Every part is in at least one scope.")),
+			schema.Opt("reason", schema.String(
+				"Why this scope changes a part it delivers: merges it with another, divides it over several "+
+					"scopes or moves it out of the document's order. Required for a changed part.")))
+		splitDesc = "The scopes the work is written as, first one first — the PRD you submit covers that first " +
+			"scope alone. Start from the PRD document's parts and account for every one; omit it only when the " +
+			"document has one part and you keep it as one package."
+	}
 	return schema.Object(
 		schema.Prop("spec_name", schema.String(
 			"snake_case name for this spec, matching [a-z][a-z0-9]*(_[a-z0-9]+)*. Short and descriptive: "+
@@ -87,11 +113,7 @@ func prdSchema() *schema.Schema {
 				"'## Goals', '## Non-goals', '## Background', '## Requirements' and "+
 				"'## Design Decisions'.")),
 		schema.Opt("open_questions", openQuestionsSchema()),
-		schema.Opt("recommended_split", schema.Array(schema.Object(
-			schema.Prop("name", schema.String("snake_case name for this scope")),
-			schema.Prop("scope", schema.String("What this spec would cover, in one or two sentences")),
-		), "Set ONLY when the input is more than one spec's worth of work. List every scope, "+
-			"first one first — the PRD you submit covers that first scope alone.")),
+		schema.Opt("recommended_split", schema.Array(schema.Object(scope...), splitDesc)),
 		schema.Opt("relevant_files", relevantFilesArraySchema()),
 		schema.Opt("profile", schema.Enum(
 			"The package's profile. Set it to lite ONLY when the work is at most three requirements and has no "+
@@ -139,19 +161,28 @@ type prdSink = sink[PRD]
 // phases, an empty title fails the frontmatter schema, a body with no
 // `## Intent` section cannot be activated at all, and on a document an
 // Intent that is not the document's is a package that does not keep what its
-// author wrote. Each is repairable on the next turn, so each is an error
+// author wrote, and a split that does not account for its parts is advice
+// changed without a word. Each is repairable on the next turn, so each is an error
 // result rather than a Go error.
 func submitPRDTool(sink *prdSink, ws *workspace.Workspace, doc *documentInput) core.Tool {
+	description := "Submit the finished PRD and end this phase. Call this once, after you " +
+		"have read the code and resolved every open question."
+	guidelines := []string{
+		"Submit the PRD by calling " + ToolSubmitPRD + "; do not write it as prose.",
+		"The body must contain a '## Intent' section, or the spec cannot be activated.",
+	}
+	if doc.hasParts() {
+		description += " Account in recommended_split for every part of the PRD document's split, with the " +
+			"reason for each part you change."
+		guidelines = append(guidelines, "Every part of the PRD document's split is in a scope of recommended_split, "+
+			"and a changed part has a reason.")
+	}
 	return core.Tool{
-		Name: ToolSubmitPRD,
-		Description: "Submit the finished PRD and end this phase. Call this once, after you " +
-			"have read the code and resolved every open question.",
-		InputSchema: prdSchema(),
-		Terminating: true,
-		PromptGuidelines: []string{
-			"Submit the PRD by calling " + ToolSubmitPRD + "; do not write it as prose.",
-			"The body must contain a '## Intent' section, or the spec cannot be activated.",
-		},
+		Name:             ToolSubmitPRD,
+		Description:      description,
+		InputSchema:      prdSchema(doc.hasParts()),
+		Terminating:      true,
+		PromptGuidelines: guidelines,
 		Execute: func(_ context.Context, in json.RawMessage) core.ToolResult {
 			var prd PRD
 			if err := json.Unmarshal(in, &prd); err != nil {
@@ -177,6 +208,9 @@ func submitPRDTool(sink *prdSink, ws *workspace.Workspace, doc *documentInput) c
 			}
 			if err := checkSplit(prd.SpecName, prd.RecommendedSplit); err != nil {
 				return core.ErrResult("invalid_split", err.Error())
+			}
+			if bad, ok := checkParts(prd, doc); !ok {
+				return bad
 			}
 			if bad, ok := checkRelevantFiles(ws, prd.RelevantFiles); !ok {
 				return bad

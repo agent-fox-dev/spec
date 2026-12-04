@@ -98,6 +98,20 @@ func (req prdRequest) prefix() string {
 	return prdInputPrompt(req.Root, req.SourceKind, req.SourceOrigin, req.Input, req.Context, req.Document.block())
 }
 
+// task is the PRD phase's task, after its cached prefix: the existing
+// specs, and either the scope of a decided split it writes or, for the whole
+// input, the PRD document's parts to start its split from.
+func (req prdRequest) task() string {
+	split := splitBlock(req.Split) + req.Document.forScope(req.Split).seedBlock()
+	return prdUserPrompt(req.Root, landscapeBlock(req.Landscape, req.SpecRoot), split)
+}
+
+// submitTool is the PRD phase's terminating tool, holding the PRD to what the
+// document says; only the phase of the whole input to its parts.
+func (req prdRequest) submitTool(sink *prdSink, ws *workspace.Workspace) core.Tool {
+	return submitPRDTool(sink, ws, req.Document.forScope(req.Split))
+}
+
 // reviewRequest is what a review phase is sent: what the PRD phase saw, and
 // the PRD it wrote as it stands now.
 type reviewRequest struct {
@@ -213,10 +227,10 @@ func (a *agentAuthor) WritePRD(ctx context.Context, req prdRequest) (PRD, agentr
 		Kind:               agentrun.PhasePRD,
 		System:             prdSystemPrompt() + runContextBlock(req.Profile.LanguageBlock(), req.Steering, req.SteeringVersion, req.RepoMap),
 		Prefix:             req.prefix(),
-		User:               prdUserPrompt(req.Root, landscapeBlock(req.Landscape, req.SpecRoot), splitBlock(req.Split)),
+		User:               req.task(),
 		RepoMap:            req.RepoMap,
 		Terminator:         ToolSubmitPRD,
-		Custom:             []core.Tool{submitPRDTool(&sink, a.ws, req.Document)},
+		Custom:             []core.Tool{req.submitTool(&sink, a.ws)},
 		BuiltinTools:       agentrun.WithCodeSearch(agentrun.ReadOnlyFileTools, a.codeSearch),
 		MaxTokens:          maxTokens,
 		LoadProjectContext: true,

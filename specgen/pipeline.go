@@ -271,6 +271,8 @@ type (
 	ReviewRound = envelope.ReviewRound
 	// Finding is one flaw a reviewer reported and what became of it.
 	Finding = envelope.ReviewFinding
+	// PartReport is what became of one part of a PRD document's split.
+	PartReport = envelope.PartReport
 )
 
 // Scope states, as reported in Result.Split.
@@ -285,6 +287,14 @@ const (
 	ScopeFailed = envelope.ScopeFailed
 	// ScopePending means the scope was not reached.
 	ScopePending = envelope.ScopePending
+)
+
+// Part outcomes, as reported in Result.Parts.
+const (
+	// PartKept means one scope delivers the part alone, in the parts' order.
+	PartKept = envelope.PartKept
+	// PartChanged means the part was merged, divided or moved.
+	PartChanged = envelope.PartChanged
 )
 
 // setSplit records the split report and fills each written scope's state from
@@ -582,6 +592,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 		}
 		o.Run.Warn(cli.WarnRelevantFilesUnavailable, "low",
 			"the PRD phase was not run (resuming a split); the later phases run without the relevant-files block")
+		result.Parts = plan.Parts
 		o.Progress.Step("plan", "resuming the split planned for %s: %d of %d scopes to write",
 			plan.Input.Origin, plan.Pending(), len(plan.Scopes))
 	} else {
@@ -589,12 +600,17 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A part of the PRD document that one scope keeps names its package;
+		// --name, given on the command line, still names the first.
+		prd = env.doc.nameKept(prd)
 		if o.Name != "" {
 			prd.SpecName = o.Name
 		}
+		result.Parts = env.doc.partsReport(prd)
 		if len(prd.RecommendedSplit) > 0 {
 			plan = newSplitPlan(o.Input, prd.RecommendedSplit)
 			plan.Scopes[0].Name = prd.SpecName
+			plan.Parts = result.Parts
 			o.Progress.Step("plan", "the input is %d specs' worth of work; writing every scope: %s",
 				len(plan.Scopes), scopeNames(plan))
 			if !o.DryRun {
@@ -759,6 +775,9 @@ type slot struct {
 	specID  string
 	dirName string
 	path    string
+	// after are the numbers of the earlier packages of a split its tasks
+	// must depend on, beside the packages the PRD document points at.
+	after []string
 }
 
 // reservePackage takes the package's number before any of its phases run.
@@ -923,7 +942,7 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 			RelevantFiles:   prd.RelevantFiles,
 			RepoMap:         e.repoMap,
 			CodebaseNotes:   prd.CodebaseNotes,
-			Dependencies:    e.doc.dependencies(),
+			Dependencies:    append(e.doc.dependencies(), sl.after...),
 		}
 		if step == afspec.StepRequirements {
 			// The paths are checked against the specs this one depends on, by
