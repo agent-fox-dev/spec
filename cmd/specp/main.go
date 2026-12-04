@@ -52,12 +52,13 @@ const description = "Reads a PRD document (NN-name.prd.json), refuses one that i
 const inputDescription = "Exactly one PRD document: a path to a file whose name ends in .prd.json. " +
 	"With --import, none: the Markdown PRD is the flag's value."
 
-const usage = `specp — read a PRD document and render it as Markdown
+const usage = `specp — read a PRD document and render it as Markdown, or import a Markdown PRD
 
 ` + cli.SiblingCommands + `
 
 Usage:
   specp [flags] <file>
+  specp --import <file.md> [--force] [--dry-run]
 
 The file is a PRD document, NN-name.prd.json, that validates against
 specification/schemas/prd.v1.json.
@@ -73,6 +74,11 @@ Forms:
                                     report the document's checklist and
                                     whether it is ready for the spec step,
                                     and write nothing
+  specp --import <file.md> [--force] [--dry-run]
+                                    read a Markdown PRD into a document and
+                                    write it beside it as NN-name.prd.json;
+                                    --dry-run gives it in result.document
+                                    and writes nothing
 
 --check reports fourteen lines in a fixed order, three must lines (intent,
 no_open_decisions, ids_resolve) and eleven should lines, each with what it
@@ -83,23 +89,40 @@ lines passed. The document's file, prd and adr refs are looked up under
 refs in <dir>/go.mod; a url is never fetched. render_current compares NN-name.md
 beside the document with its render.
 
+--import reads the Markdown by its headings and list entries: the # title,
+a section per ## heading, an item per ### area of Requirements and Verified
+External API and per list entry of the other sections, each with an id
+unique in the document. It infers no refs, covers, suggested marks or
+authors, and writes no timestamps. It takes no positional file and combines
+with --force and --dry-run only. It never overwrites an existing
+NN-name.prd.json unless --force is given; importing a render over its
+document with --force replaces the document and loses its ids and refs.
+
 Output is one JSON object on stdout. --schema prints the flags and the shape
 of the output as JSON Schema; --version prints the build.
 
 Exit codes:
-  0  read; with --check, checked, whatever the checklist says
+  0  read; with --check, checked, whatever the checklist says; with
+     --import, imported
   1  failed: the file is not JSON or does not validate against prd.v1.json
-     (every failing value is named by its JSON pointer), or the render could
-     not be written
+     (every failing value is named by its JSON pointer), or the render or
+     the imported document could not be written; with --import, the
+     Markdown is empty, opens with frontmatter (---), has no # title before
+     its first ## heading, or has a second # title (stage import, with the
+     line)
   2  usage error — no file, a path that is no regular file, a name that does
-     not end in .prd.json, a --dir that is no directory, or a flag that
-     cannot hold, such as --check with --render or --dry-run. Nothing was
-     read
+     not end in .prd.json (with --import, in .md), a --dir that is no
+     directory, a document that --import would overwrite without --force,
+     or a flag that cannot hold, such as --check with --render or
+     --dry-run, or --import with a positional file, --render, --check, --dir
+     or --specs-dir. Nothing was read
 
 Examples:
   specp docs/prd/10-keep-a-prd-as-a-document.prd.json
   specp docs/prd/10-keep-a-prd-as-a-document.prd.json --render
   specp docs/prd/10-keep-a-prd-as-a-document.prd.json --check --dir .
+  specp --import docs/prd/10-keep-a-prd-as-a-document.md --dry-run
+  specp --import docs/prd/10-keep-a-prd-as-a-document.md
 
 Flags:
 `

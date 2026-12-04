@@ -3,6 +3,7 @@ package prddoc
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -21,13 +22,7 @@ func imported(t *testing.T, md, path string) *Document {
 	if err != nil {
 		t.Fatalf("Import: %v", err)
 	}
-	b, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(write(t, string(b))); err != nil {
-		t.Fatalf("the imported document does not validate: %v\n%s", err, b)
-	}
+	validates(t, doc)
 	return doc
 }
 
@@ -745,5 +740,107 @@ An area.
 			}
 			seen[id] = true
 		}
+	}
+}
+
+// headingsOutsideFences are the lines of md that start with one to three #
+// and a space, outside fenced blocks, as they are written.
+func headingsOutsideFences(md string) []string {
+	var out []string
+	fence := ""
+	for line := range strings.SplitSeq(md, "\n") {
+		bare := strings.TrimLeft(line, " \t")
+		switch {
+		case fence != "":
+			if strings.HasPrefix(bare, fence) && strings.TrimSpace(strings.TrimLeft(bare, fence[:1])) == "" {
+				fence = ""
+			}
+		case strings.HasPrefix(bare, "```") || strings.HasPrefix(bare, "~~~"):
+			fence = bare[:len(bare)-len(strings.TrimLeft(bare, bare[:1]))]
+		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "### "):
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// Every Markdown PRD of the repository imports into a document that
+// validates, and its render has the file's title, section and area
+// headings, in the file's order.
+func TestImport_KeepsTheHeadingsOfEveryPRDOfTheRepository(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "docs", "prd", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) < 9 {
+		t.Fatalf("%d Markdown PRDs under docs/prd; want at least nine: %v", len(files), files)
+	}
+	for _, f := range files {
+		t.Run(filepath.Base(f), func(t *testing.T) {
+			md, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc := imported(t, string(md), f)
+			name := strings.TrimSuffix(filepath.Base(f), ".md") + ".prd.json"
+			want := headingsOutsideFences(string(md))
+			if got := headingsOutsideFences(Render(doc, name)); !slices.Equal(got, want) {
+				t.Errorf("the render's headings\n%q\nwant the file's\n%q", got, want)
+			}
+		})
+	}
+}
+
+// withoutNestedItems is doc with the items of its items removed.
+func withoutNestedItems(doc *Document) *Document {
+	for i := range doc.Sections {
+		for j := range doc.Sections[i].Items {
+			doc.Sections[i].Items[j].Items = nil
+		}
+	}
+	return doc
+}
+
+// firstDifference is the line where a and b first differ, with its number,
+// for a failure message.
+func firstDifference(a, b string) string {
+	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
+	for i := range max(len(al), len(bl)) {
+		var x, y string
+		if i < len(al) {
+			x = al[i]
+		}
+		if i < len(bl) {
+			y = bl[i]
+		}
+		if x != y || i >= len(al) || i >= len(bl) {
+			return fmt.Sprintf("line %d: %q, then %q", i+1, x, y)
+		}
+	}
+	return "none"
+}
+
+// A document without nested items renders, and the render imported and
+// rendered again gives the same bytes: over the example and documents
+// generated from a fixed seed in every form an import reads.
+func TestImport_GivesARenderBackByteForByte(t *testing.T) {
+	type input struct {
+		name string
+		doc  *Document
+	}
+	inputs := []input{{"the example without nested items", withoutNestedItems(exampleDoc(t))}}
+	g := newGenerator(2026)
+	for n := range 300 {
+		inputs = append(inputs, input{fmt.Sprintf("generated %03d", n), g.document()})
+	}
+	for _, in := range inputs {
+		t.Run(in.name, func(t *testing.T) {
+			validates(t, in.doc)
+			r1 := Render(in.doc, "10-name.prd.json")
+			r2 := Render(imported(t, r1, "10-name.md"), "10-name.prd.json")
+			if r1 != r2 {
+				t.Errorf("the render does not come back; first difference at %s\nrender:\n%s\nagain:\n%s", firstDifference(r1, r2), r1, r2)
+			}
+		})
 	}
 }

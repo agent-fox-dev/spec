@@ -3,7 +3,7 @@
   "spec_id": "34",
   "spec_name": "prd_import",
   "schema_version": 3,
-  "updated_at": "2026-12-04T15:12:15Z",
+  "updated_at": "2026-12-04T15:22:11Z",
   "tasks": [
     {
       "id": 1,
@@ -443,7 +443,35 @@
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-5.3",
+          "no_red": "the importer of tasks 1 and 2 already holds the corpus: every docs/prd/*.md imports, validates and keeps its heading lines in the render; this test guards it",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_KeepsTheHeadingsOfEveryPRDOfTheRepository",
+              "passed": {
+                "at": "2026-12-04T15:22:11Z",
+                "tree": "729703205148d3034b2c207e2de8a7e509bcfa80"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-5.4",
+          "no_red": "the importer of tasks 1 and 2 already holds the round trip: the example without nested items and all 300 generated documents give their render back byte for byte; this test guards it",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_GivesARenderBackByteForByte",
+              "passed": {
+                "at": "2026-12-04T15:22:11Z",
+                "tree": "729703205148d3034b2c207e2de8a7e509bcfa80"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 4,
