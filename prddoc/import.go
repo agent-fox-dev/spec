@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -47,10 +48,16 @@ var (
 // document (ADR 14), and it sets no x- key, which are an application's data
 // (ADR 18).
 //
-// Lines inside a fenced block are text, never a heading. A first line that
-// is an HTML comment, as a render opens with, is skipped; text between the
-// title and the first ## heading is the custom section preamble. Each
-// section keeps its body, less the empty lines around it, as its text.
+// Lines inside a fenced block are text, never a heading or a list entry. A
+// first line that is an HTML comment, as a render opens with, is skipped;
+// text between the title and the first ## heading is the custom section
+// preamble. The intent keeps its body, less the empty lines around it, as
+// its text. Requirements and Verified External API make an item of each ###
+// heading; any other section whose body is an optional text and one list to
+// its end makes an item of each entry, and keeps a body of any other form
+// whole as its text. Every section and item gets an id unique in the
+// document, in document order. Import infers no refs, covers, suggested
+// marks or authors, and nests no items.
 //
 // A file that is empty, opens with frontmatter, has no # title before its
 // first ## heading or has a second # title is refused with an *ImportError.
@@ -107,9 +114,20 @@ func Import(markdown []byte, path string) (*Document, error) {
 		} else {
 			// A document holds each kind once, so a second use of a kind's
 			// heading is a section of the author's own.
-			s = Section{ID: ids.unique(slug(heading)), Kind: "custom", Title: heading}
+			s = Section{ID: ids.unique(slug(heading, "")), Kind: "custom", Title: heading}
 		}
-		s.Text = bodyText(lineTexts(lines[i+1 : end]))
+		body := lines[i+1 : end]
+		switch s.Kind {
+		case "intent":
+			// Activation hashes the intent's text, so it is the body as written.
+			s.Text = bodyText(lineTexts(body))
+		case "requirements":
+			s.Text, s.Items = requirements(body, ids)
+		case "external_api":
+			s.Text, s.Items = externalPackageItems(body, ids)
+		default:
+			s.Text, s.Items = listSection(s.Kind, body, ids)
+		}
 		doc.Sections = append(doc.Sections, s)
 		i = end
 	}
@@ -145,6 +163,9 @@ type mdLine struct {
 	// level is 1, 2 or 3 for a heading of that many # outside a fenced
 	// block, and 0 for any other line.
 	level int
+	// inFence is set for a line inside a fenced block opened on an earlier
+	// line, its closing fence included.
+	inFence bool
 	// heading is the heading's text, without the white space around it.
 	heading string
 }
@@ -160,6 +181,7 @@ func scan(md string) []mdLine {
 	for i, text := range raw {
 		out[i].text = text
 		if open != nil {
+			out[i].inFence = true
 			if open.closedBy(text) {
 				open = nil
 			}
@@ -270,4 +292,441 @@ func (t idTable) unique(id string) string {
 	}
 	t[candidate] = true
 	return candidate
+}
+
+// listEntry is one top-level entry of a list: whether its marker is a
+// number, and the entry without its marker, its continuation lines dedented
+// by the marker's width.
+type listEntry struct {
+	numbered bool
+	body     string
+}
+
+// listMarker is the marker of a line that begins a list entry: -, * or +,
+// or a number and a full stop, then a space.
+var listMarker = regexp.MustCompile(`^(?:[-*+]|[0-9]{1,9}\.) `)
+
+// readList reads a body that is an optional text and then one list running
+// to its end: the text, and the entries. ok is false for a body of any
+// other form: no list, a line at the start of a line that begins no entry
+// after the list has begun, a list whose marker changes, which Markdown
+// reads as a second list, or an entry with nothing in it.
+func readList(body []mdLine) (text string, entries []listEntry, ok bool) {
+	first := slices.IndexFunc(body, func(l mdLine) bool { return !l.inFence && listMarker.MatchString(l.text) })
+	if first < 0 {
+		return "", nil, false
+	}
+	var family string
+	var lines []string
+	width := 0
+	done := func() bool {
+		if len(lines) == 0 {
+			return true
+		}
+		entry := bodyText(lines)
+		entries = append(entries, listEntry{numbered: family == ".", body: entry})
+		return strings.TrimSpace(entry) != ""
+	}
+	for _, l := range body[first:] {
+		marker := ""
+		if !l.inFence {
+			marker = listMarker.FindString(l.text)
+		}
+		switch {
+		case marker != "":
+			f := marker[len(marker)-2 : len(marker)-1]
+			if family != "" && f != family || !done() {
+				return "", nil, false
+			}
+			family, width, lines = f, len(marker), []string{l.text[len(marker):]}
+		case l.inFence || strings.TrimSpace(l.text) == "" || l.text[0] == ' ' || l.text[0] == '\t':
+			// A continuation line, or an empty line inside the entry or between
+			// two entries; bodyText drops the empty lines at an entry's end.
+			lines = append(lines, dedent(l.text, width))
+		default:
+			return "", nil, false
+		}
+	}
+	if !done() {
+		return "", nil, false
+	}
+	return bodyText(lineTexts(body[:first])), entries, true
+}
+
+// dedent is line less at most width leading spaces: the indentation that
+// makes it continue a list entry whose marker is width wide.
+func dedent(line string, width int) string {
+	n := len(line) - len(strings.TrimLeft(line, " "))
+	return line[min(n, width):]
+}
+
+// listSection reads the body of a section other than the intent,
+// Requirements and Verified External API. A body that is an optional text
+// and one list is that text and an item per entry: a decision in Design
+// Decisions and a part in Sequencing where the list is numbered, a titled
+// entry otherwise. Any other body is the section's text whole: guessing
+// where an item ends would lose or reorder prose.
+func listSection(kind string, body []mdLine, ids idTable) (string, []Item) {
+	text, entries, ok := readList(body)
+	if !ok {
+		return bodyText(lineTexts(body)), nil
+	}
+	items := make([]Item, 0, len(entries))
+	for _, e := range entries {
+		var it Item
+		switch {
+		case kind == "decisions" && e.numbered:
+			it = decisionItem(e.body)
+		case kind == "split" && e.numbered:
+			var isPart bool
+			if it, isPart = partItem(e.body); !isPart {
+				it = titledItem(e.body)
+			}
+		default:
+			it = titledItem(e.body)
+		}
+		items = append(items, withID(it, ids))
+	}
+	return text, items
+}
+
+// withID is it with its id made unique in the document: the id it has, a
+// part's, or else the slug of its title or text.
+func withID(it Item, ids idTable) Item {
+	if it.ID == "" {
+		it.ID = slug(it.Title, it.Text)
+	}
+	it.ID = ids.unique(it.ID)
+	return it
+}
+
+// boldLead splits an entry that opens with a bold run on one line into the
+// run's text and what follows it.
+func boldLead(entry string) (bold, rest string, ok bool) {
+	inner, found := strings.CutPrefix(entry, "**")
+	if !found {
+		return "", "", false
+	}
+	end := strings.Index(inner, "**")
+	if end <= 0 || strings.Contains(inner[:end], "\n") {
+		return "", "", false
+	}
+	return inner[:end], inner[end+2:], true
+}
+
+// afterLead is the text that follows a lead: on the lead's line after one
+// space, or, where the lead stands alone on its line, the block after it
+// (ADR 32).
+func afterLead(rest string) string {
+	switch {
+	case strings.HasPrefix(rest, " "):
+		return rest[1:]
+	case strings.HasPrefix(rest, "\n"):
+		return bodyText(strings.Split(rest, "\n"))
+	}
+	return rest
+}
+
+// leads reports whether rest can follow a lead: nothing, or a space or a
+// line end before the text.
+func leads(rest string) bool {
+	return rest == "" || rest[0] == ' ' || rest[0] == '\n'
+}
+
+// titledItem is a list entry as an item: a bold run at its start is the
+// title where a colon follows it, where it ends in a mark of its own inside
+// the bold, or where it is the whole entry, less one closing full stop, which
+// the render adds; any other entry is text alone.
+func titledItem(entry string) Item {
+	if bold, rest, ok := boldLead(entry); ok {
+		switch {
+		case strings.HasPrefix(rest, ":"):
+			return Item{Title: bold, Text: afterLead(rest[1:])}
+		case strings.ContainsAny(bold[len(bold)-1:], ".?!:") && leads(rest):
+			if title := strings.TrimSuffix(bold, "."); title != "" {
+				return Item{Title: title, Text: afterLead(rest)}
+			}
+		case rest == "":
+			return Item{Title: bold}
+		}
+	}
+	return Item{Text: entry}
+}
+
+// stateMarkers are the states a marker after a decision's number or
+// question sets, in the order they are tried.
+var stateMarkers = []string{"provisional", "open"}
+
+// provisionalWord finds the word provisional in any case, and not inside
+// another word.
+var provisionalWord = regexp.MustCompile(`(?i)\bprovisional\b`)
+
+// decisionItem is a numbered entry of Design Decisions as a decision: a bold
+// run at its start followed by a space is the question; a marker of a state
+// after the number or the question sets the state and is not kept, and
+// without one the state is provisional where the entry holds the word, and
+// settled otherwise; "Why: " splits off the reason.
+func decisionItem(entry string) Item {
+	var it Item
+	rest, sep := entry, ""
+	if bold, after, ok := boldLead(entry); ok && leads(after) {
+		it.Title, rest, sep = bold, after, " "
+	}
+	for _, state := range stateMarkers {
+		if after, ok := strings.CutPrefix(rest, sep+markers[state]); ok && leads(after) {
+			it.State, rest, sep = state, after, " "
+			break
+		}
+	}
+	if sep != "" {
+		rest = afterLead(rest)
+	}
+	it.Text, it.Reason = splitWhy(rest)
+	if it.State == "" {
+		it.State = "settled"
+		if provisionalWord.MatchString(entry) {
+			it.State = "provisional"
+		}
+	}
+	if it.Title == "" && it.Text == "" {
+		// Nothing but a marker or a reason: the entry is its own text.
+		it.Text, it.Reason = entry, ""
+	}
+	return it
+}
+
+// splitWhy splits the reason off a decision's text: what follows "Why: "
+// after a space, or at the start of a line, outside a fenced block. A text
+// with no reason is returned whole.
+func splitWhy(text string) (string, string) {
+	lines := scan(text)
+	for i, l := range lines {
+		if l.inFence || opensFence(l.text) != nil {
+			continue
+		}
+		at := 0
+		if !strings.HasPrefix(l.text, "Why: ") {
+			if at = strings.Index(l.text, " Why: ") + 1; at == 0 {
+				continue
+			}
+		}
+		before := append(lineTexts(lines[:i]), l.text[:at])
+		reason := bodyText(append([]string{l.text[at+len("Why: "):]}, lineTexts(lines[i+1:])...))
+		if strings.TrimSpace(reason) == "" {
+			continue
+		}
+		return strings.TrimRight(bodyText(before), " "), reason
+	}
+	return text, ""
+}
+
+// packageNamePattern is a part's name as Sequencing writes it: snake_case, from a
+// letter, so that with hyphens it is an id.
+var packageNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+
+// partItem is a numbered entry of Sequencing written "**name**: text" as a
+// part: its id the package name with hyphens, its text without a closing
+// "After: names.", and after those names with hyphens. ok is false for an
+// entry of another form, or one with no text, which a part needs.
+func partItem(entry string) (Item, bool) {
+	name, rest, ok := boldLead(entry)
+	if !ok || !packageNamePattern.MatchString(name) || !strings.HasPrefix(rest, ":") {
+		return Item{}, false
+	}
+	text, after := splitAfter(afterLead(rest[1:]))
+	if text == "" {
+		return Item{}, false
+	}
+	return Item{ID: strings.ReplaceAll(name, "_", "-"), Text: text, After: after}, true
+}
+
+// splitAfter splits the parts a part builds on off its text: a closing
+// "After: names." on its last line, after a space or at the line's start,
+// outside a fenced block. A text without one, or whose names are not each
+// a package name named once, is returned whole.
+func splitAfter(text string) (string, []string) {
+	lines := scan(text)
+	last := lines[len(lines)-1]
+	if last.inFence {
+		return text, nil
+	}
+	at := strings.LastIndex(last.text, " After: ") + 1
+	if at == 0 && !strings.HasPrefix(last.text, "After: ") {
+		return text, nil
+	}
+	list, ok := strings.CutSuffix(last.text[at+len("After: "):], ".")
+	if !ok {
+		return text, nil
+	}
+	var after []string
+	for name := range strings.SplitSeq(list, ", ") {
+		id := strings.ReplaceAll(name, "_", "-")
+		if !packageNamePattern.MatchString(name) || slices.Contains(after, id) {
+			return text, nil
+		}
+		after = append(after, id)
+	}
+	before := append(lineTexts(lines[:len(lines)-1]), last.text[:at])
+	return strings.TrimRight(bodyText(before), " "), after
+}
+
+// areaHeadings are the ### headings of body, by index, in order.
+func areaHeadings(body []mdLine) []int {
+	var at []int
+	for i, l := range body {
+		if l.level == 3 {
+			at = append(at, i)
+		}
+	}
+	return at
+}
+
+// areaText is the text under the ### heading at index i of body, up to the
+// next one or the body's end.
+func areaText(body []mdLine, at []int, k int) []mdLine {
+	end := len(body)
+	if k+1 < len(at) {
+		end = at[k+1]
+	}
+	return body[at[k]+1 : end]
+}
+
+// requirements reads the body of Requirements: the text before its first
+// ### heading, less the closing paragraphs labelled as constraints or
+// flows, which are untitled tagged items placed first, and an item per ###
+// heading with everything under it as its text. An area is never split
+// (PRD 10 decision 2), so a label inside one stays in its text.
+func requirements(body []mdLine, ids idTable) (string, []Item) {
+	at := areaHeadings(body)
+	pre := body
+	if len(at) > 0 {
+		pre = body[:at[0]]
+	}
+	text, items := closingLabelled(pre)
+	for i := range items {
+		items[i] = withID(items[i], ids)
+	}
+	for k, i := range at {
+		it := Item{Title: body[i].heading, Text: bodyText(lineTexts(areaText(body, at, k)))}
+		if title, ok := strings.CutPrefix(it.Title, areaLabels["flow"]); ok && strings.TrimSpace(title) != "" {
+			it.Title, it.Tag = strings.TrimSpace(title), "flow"
+		}
+		items = append(items, withID(it, ids))
+	}
+	return text, items
+}
+
+// labelTags are the tags of the labels that open a requirement written as a
+// paragraph.
+var labelTags = func() map[string]string {
+	m := make(map[string]string, len(labels))
+	for tag, label := range labels {
+		m[label] = tag
+	}
+	return m
+}()
+
+// labelOf reads the first line of a paragraph opened by the label of a tag: the tag and the
+// text after the label on its first line. The text is empty where the label
+// stands alone.
+func labelOf(first string) (tag, rest string, ok bool) {
+	for label, tag := range labelTags {
+		if first == label {
+			return tag, "", true
+		}
+		if rest, found := strings.CutPrefix(first, label+" "); found {
+			return tag, rest, true
+		}
+	}
+	return "", "", false
+}
+
+// closingLabelled splits the text before the first area into the text that
+// stays the section's and the run of labelled paragraphs that closes it,
+// each an untitled item tagged by its label, its text the paragraph less the
+// label. A label alone on its paragraph leads the block after it (ADR 32).
+// A labelled paragraph followed by an unlabelled one stays in the text.
+func closingLabelled(pre []mdLine) (string, []Item) {
+	paras := paragraphs(pre)
+	run := -1
+	var items []Item
+	for k := 0; k < len(paras); k++ {
+		p := paras[k]
+		tag, rest, ok := labelOf(pre[p[0]].text)
+		lines := append([]string{rest}, lineTexts(pre[p[0]+1:p[1]])...)
+		if ok && bodyText(lines) == "" && k+1 < len(paras) {
+			k++
+			lines = lineTexts(pre[paras[k][0]:paras[k][1]])
+		}
+		if !ok || bodyText(lines) == "" {
+			run, items = -1, nil
+			continue
+		}
+		if run < 0 {
+			run = p[0]
+		}
+		items = append(items, Item{Tag: tag, Text: bodyText(lines)})
+	}
+	if run < 0 {
+		return bodyText(lineTexts(pre)), nil
+	}
+	return bodyText(lineTexts(pre[:run])), items
+}
+
+// paragraphs are the runs of lines of body between empty lines outside a
+// fenced block, each as the index of its first line and of the line after
+// its last.
+func paragraphs(body []mdLine) [][2]int {
+	var out [][2]int
+	empty := func(l mdLine) bool { return !l.inFence && strings.TrimSpace(l.text) == "" }
+	for i := 0; i < len(body); {
+		if empty(body[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(body) && !empty(body[j]) {
+			j++
+		}
+		out = append(out, [2]int{i, j})
+		i = j
+	}
+	return out
+}
+
+// statesOfStatus are the states the closing status line of an external
+// package names.
+var statesOfStatus = func() map[string]string {
+	m := make(map[string]string, len(statuses))
+	for state, line := range statuses {
+		m[line] = state
+	}
+	return m
+}()
+
+// externalPackageItems reads the body of Verified External API: the text
+// before its first ### heading, and an item per ### heading with what stands
+// under it as its text, less a closing status line, which sets its state.
+// A body without a ### heading is the section's text whole.
+func externalPackageItems(body []mdLine, ids idTable) (string, []Item) {
+	at := areaHeadings(body)
+	if len(at) == 0 {
+		return bodyText(lineTexts(body)), nil
+	}
+	items := make([]Item, 0, len(at))
+	for k, i := range at {
+		under := areaText(body, at, k)
+		for len(under) > 0 && strings.TrimSpace(under[len(under)-1].text) == "" {
+			under = under[:len(under)-1]
+		}
+		it := Item{Title: body[i].heading}
+		if n := len(under); n > 0 && !under[n-1].inFence {
+			if state, ok := statesOfStatus[strings.TrimSpace(under[n-1].text)]; ok {
+				it.State, under = state, under[:n-1]
+			}
+		}
+		it.Text = bodyText(lineTexts(under))
+		items = append(items, withID(it, ids))
+	}
+	return bodyText(lineTexts(body[:at[0]])), items
 }

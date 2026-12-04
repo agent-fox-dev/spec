@@ -3,7 +3,7 @@
   "spec_id": "34",
   "spec_name": "prd_import",
   "schema_version": 3,
-  "updated_at": "2026-12-04T15:00:56Z",
+  "updated_at": "2026-12-04T15:12:15Z",
   "tasks": [
     {
       "id": 1,
@@ -237,7 +237,209 @@
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_MakesEachEntryOfAListSectionAnItem",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_TakesTheTitleOfAnEntryFromItsBoldLead",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "no_red": "task 1's Import already keeps every section body as its text with no items, which is this behaviour for a body that is not one list; the test guards it once list entries are read",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_KeepsABodyThatIsNotTextAndOneListAsText",
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_SetsNoMemberAnAuthorAddsAfterwards",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_ReadsEachRequirementAreaAsAnItem",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            },
+            {
+              "test": "./prddoc:TestImport_ReadsNothingInsideAFencedBlock",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.2",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_TagsAFlowArea",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.3",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_MakesTheClosingConstraintsAndFlowsTaggedItems",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.4",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_ReadsEachNumberedDecision",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.5",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_ReadsThePartsOfASplit",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.6",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_ReadsEachExternalPackage",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-5.1",
+          "tests": [
+            {
+              "test": "./prddoc:TestSlug_MakesAnIDFromTheTitleOrTheFirstWordsOfTheText",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-5.2",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_MakesEveryIDUniqueInDocumentOrder",
+              "failed": {
+                "at": "2026-12-04T15:06:44Z",
+                "tree": "229c8dbc644e17a5f076930a68ce809046199570"
+              },
+              "passed": {
+                "at": "2026-12-04T15:12:15Z",
+                "tree": "53b9d7a35c8cdaa2844449f507dbe8465a99bb18"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,

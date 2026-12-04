@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -247,8 +248,9 @@ func TestImport_ReadsNothingInsideAFencedBlock(t *testing.T) {
 			if doc.Title != "T" {
 				t.Errorf("title %q", doc.Title)
 			}
-			if !slices.ContainsFunc(texts(doc), func(s string) bool { return strings.Contains(s, tc.block) }) {
-				t.Errorf("no text holds the block whole:\n%q", texts(doc))
+			area := sectionOf(t, doc, "requirements").Items
+			if len(area) != 1 || area[0].Title != "An area" || !strings.Contains(area[0].Text, tc.block) {
+				t.Errorf("the requirement area does not hold the block whole: %+v", area)
 			}
 		})
 	}
@@ -286,5 +288,462 @@ func TestImport_SkipsAnOpeningHTMLComment(t *testing.T) {
 	}
 	if slices.ContainsFunc(texts(doc), func(s string) bool { return strings.Contains(s, "Generated from") }) {
 		t.Errorf("a text holds the comment: %q", texts(doc))
+	}
+}
+
+// sectionOf is the section of doc with the id, or fails the test.
+func sectionOf(t *testing.T, doc *Document, id string) Section {
+	t.Helper()
+	for _, s := range doc.Sections {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("no section %s in %+v", id, doc.Sections)
+	return Section{}
+}
+
+// piece is what an item says, without its id.
+type piece struct{ title, text, tag, state, reason string }
+
+// pieces are what items say, in order.
+func pieces(items []Item) []piece {
+	out := make([]piece, 0, len(items))
+	for _, it := range items {
+		out = append(out, piece{it.Title, it.Text, it.Tag, it.State, it.Reason})
+	}
+	return out
+}
+
+// A list section whose body is an optional text and one list to its end
+// keeps the text, and each top-level entry is an item: its marker removed,
+// and the indentation of its continuation lines and nested lists, the width
+// of its marker, removed with it.
+func TestImport_MakesEachEntryOfAListSectionAnItem(t *testing.T) {
+	for _, tc := range []struct {
+		name, heading, id, body, text string
+		items                         []string
+	}{
+		{"three goals", "Goals", "goals", "- One.\n- Two.\n- Three.", "", []string{"One.", "Two.", "Three."}},
+		{"entries begun by a star", "Non-goals", "non-goals", "* One.\n* Two.", "", []string{"One.", "Two."}},
+		{"entries begun by a plus", "Dependencies", "dependencies", "+ One.\n+ Two.", "", []string{"One.", "Two."}},
+		{"a text, then four entries", "Background", "background",
+			"What there is.\n\n- One.\n- Two.\n- Three.\n- Four.", "What there is.", []string{"One.", "Two.", "Three.", "Four."}},
+		{"an entry wrapped over three lines", "Goals", "goals",
+			"- A goal that\n  runs over\n  three lines.", "", []string{"A goal that\nruns over\nthree lines."}},
+		{"an entry with a nested list", "Goals", "goals",
+			"- A goal of two parts:\n  - the first;\n  - the second.", "", []string{"A goal of two parts:\n- the first;\n- the second."}},
+		{"a numbered list", "Dependencies", "dependencies", "1. Package 32.\n2. Package 33.", "", []string{"Package 32.", "Package 33."}},
+		{"a numbered entry past nine, indented by its marker's width", "Dependencies", "dependencies",
+			"1. One.\n2. Two.\n3. Three.\n4. Four.\n5. Five.\n6. Six.\n7. Seven.\n8. Eight.\n9. Nine.\n10. Ten,\n    wrapped.",
+			"", []string{"One.", "Two.", "Three.", "Four.", "Five.", "Six.", "Seven.", "Eight.", "Nine.", "Ten,\nwrapped."}},
+		{"a loose list with a paragraph in an entry", "Glossary", "glossary",
+			"- One.\n\n  More on one.\n\n- Two.", "", []string{"One.\n\nMore on one.", "Two."}},
+		{"a section of the author's own", "Open questions", "open-questions", "- Who?\n- When?", "", []string{"Who?", "When?"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := imported(t, "# T\n\n## "+tc.heading+"\n\n"+tc.body+"\n", "10-t.md")
+			s := sectionOf(t, doc, tc.id)
+			if s.Text != tc.text {
+				t.Errorf("text %q; want %q", s.Text, tc.text)
+			}
+			var got []string
+			for _, it := range s.Items {
+				got = append(got, it.Text)
+				if it.Title != "" {
+					t.Errorf("item %q has the title %q", it.Text, it.Title)
+				}
+			}
+			if !slices.Equal(got, tc.items) {
+				t.Errorf("items %q; want %q", got, tc.items)
+			}
+		})
+	}
+}
+
+// A bold run that opens an entry is its title where a colon follows it, where
+// it ends inside the bold in a full stop, a question mark, an exclamation
+// mark or a colon, or where it is the whole entry; one closing full stop and
+// the colon after it are not part of the title. Any other bold run stays in
+// the text.
+func TestImport_TakesTheTitleOfAnEntryFromItsBoldLead(t *testing.T) {
+	for _, tc := range []struct{ entry, title, text string }{
+		{"**Automatic mirroring.** It would make hub a proxy.", "Automatic mirroring", "It would make hub a proxy."},
+		{"**term**: a definition", "term", "a definition"},
+		{"**Why not?** Because", "Why not?", "Because"},
+		{"**Now!** At once.", "Now!", "At once."},
+		{"**Ends in a colon:** what follows", "Ends in a colon:", "what follows"},
+		{"**Only a title**", "Only a title", ""},
+		{"**bold** words follow", "", "**bold** words follow"},
+		{"plain", "", "plain"},
+		{"**A list follows.**\n\n  - one;\n  - two.", "A list follows", "- one;\n- two."},
+	} {
+		t.Run(tc.entry, func(t *testing.T) {
+			doc := imported(t, "# T\n\n## Goals\n\n- "+tc.entry+"\n", "10-t.md")
+			want := []piece{{title: tc.title, text: tc.text}}
+			if got := pieces(sectionOf(t, doc, "goals").Items); !slices.Equal(got, want) {
+				t.Errorf("items %+v; want %+v", got, want)
+			}
+		})
+	}
+}
+
+// A list section whose body is not an optional text and one list to its end
+// keeps the body, less the empty lines around it, byte for byte as its text,
+// and has no items.
+func TestImport_KeepsABodyThatIsNotTextAndOneListAsText(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"a list, a paragraph, a second list", "- One.\n\nA paragraph.\n\n- Two."},
+		{"a list followed by a table", "- One.\n- Two.\n\n| a | b |\n|---|---|\n| 1 | 2 |"},
+		{"a list that turns into a numbered list", "- One.\n1. Two."},
+		{"a paragraph only", "A paragraph,\nwrapped."},
+		{"a table only", "| a | b |\n|---|---|\n| 1 | 2 |"},
+		{"an empty body", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := imported(t, "# T\n\n## Background\n\n\n"+tc.body+"\n\n\n## Goals\n\n- A goal.\n", "10-t.md")
+			s := sectionOf(t, doc, "background")
+			if s.Text != tc.body || len(s.Items) != 0 {
+				t.Errorf("text %q and %d items; want %q and none", s.Text, len(s.Items), tc.body)
+			}
+		})
+	}
+}
+
+// An import infers no refs, covers, suggested marks, authors, x- keys or
+// nested items: they are for a person or an assistant to add afterwards.
+func TestImport_SetsNoMemberAnAuthorAddsAfterwards(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "docs", "prd", "*.md"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no Markdown PRD under docs/prd: %v", err)
+	}
+	inputs := map[string]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inputs[f] = string(b)
+	}
+	inputs["the render of the example"] = Render(exampleDoc(t), "05-push-a-workspace-branch-to-the-forge.prd.json")
+	for name, md := range inputs {
+		t.Run(filepath.Base(name), func(t *testing.T) {
+			doc := imported(t, md, "05-push-a-workspace-branch-to-the-forge.md")
+			if countItems(doc) == 0 {
+				t.Fatalf("no items read")
+			}
+			b, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var tree struct {
+				Sections []map[string]json.RawMessage `json:"sections"`
+			}
+			if err := json.Unmarshal(b, &tree); err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range tree.Sections {
+				var items []map[string]json.RawMessage
+				if raw, ok := s["items"]; ok {
+					if err := json.Unmarshal(raw, &items); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, obj := range append([]map[string]json.RawMessage{s}, items...) {
+					for k := range obj {
+						if strings.HasPrefix(k, "x-") {
+							t.Errorf("section %s has the key %s", s["id"], k)
+						}
+					}
+				}
+				for _, it := range items {
+					for _, k := range []string{"refs", "covers", "suggested", "by", "items"} {
+						if _, ok := it[k]; ok {
+							t.Errorf("item %s has %s", it["id"], k)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// The text of Requirements before its first ### heading is the section's,
+// and each ### heading outside a fenced block is an item titled with it,
+// whose text is everything under it to the next ### or ## heading, deeper
+// headings included: an area is never split.
+func TestImport_ReadsEachRequirementAreaAsAnItem(t *testing.T) {
+	t.Run("the requirements of a PRD of the repository", func(t *testing.T) {
+		path := filepath.Join("..", "docs", "prd", "10-keep-a-prd-as-a-document-of-addressable-pieces.md")
+		md, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := sectionOf(t, imported(t, string(md), path), "requirements")
+		if !strings.HasPrefix(s.Text, "A new command, `specp`,") {
+			t.Errorf("the section's text opens %q", s.Text)
+		}
+		lines := strings.Split(string(md), "\n")
+		var want []piece
+		for i, line := range lines {
+			if title, ok := strings.CutPrefix(line, "### "); ok {
+				want = append(want, piece{title: title, text: lines[i+2]})
+			}
+		}
+		var got []piece
+		for _, it := range s.Items {
+			first, _, _ := strings.Cut(it.Text, "\n")
+			got = append(got, piece{title: it.Title, text: first})
+		}
+		if len(want) != 6 || want[0].title != "The document" || want[3].title != "Import" || !slices.Equal(got, want) {
+			t.Errorf("areas %q; want the six of the file, %q", got, want)
+		}
+	})
+	for _, tc := range []struct {
+		name, body, text string
+		items            []piece
+	}{
+		{"an area with a deeper heading", "### An area\n\nIts text.\n\n#### A detail\n\nMore.", "",
+			[]piece{{title: "An area", text: "Its text.\n\n#### A detail\n\nMore."}}},
+		{"an area with lists and a fenced block", "Before.\n\n### An area\n\n- one\n- two\n\n```\n### not an area\n```\n\n1. three",
+			"Before.", []piece{{title: "An area", text: "- one\n- two\n\n```\n### not an area\n```\n\n1. three"}}},
+		{"two areas", "### One\n\nThe first.\n\n### Two\n\nThe second.", "",
+			[]piece{{title: "One", text: "The first."}, {title: "Two", text: "The second."}}},
+		{"no area at all", "Only text,\n\nin two paragraphs.", "Only text,\n\nin two paragraphs.", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := imported(t, "# T\n\n## Requirements\n\n"+tc.body+"\n\n## Goals\n\n- A goal.\n", "10-t.md")
+			s := sectionOf(t, doc, "requirements")
+			if s.Text != tc.text {
+				t.Errorf("text %q; want %q", s.Text, tc.text)
+			}
+			if got := pieces(s.Items); !slices.Equal(got, append([]piece{}, tc.items...)) {
+				t.Errorf("items %+v; want %+v", got, tc.items)
+			}
+		})
+	}
+}
+
+// A requirement area headed "Flow: " and a title is a flow, titled without
+// the prefix; any other heading is an untagged area.
+func TestImport_TagsAFlowArea(t *testing.T) {
+	for _, tc := range []struct{ heading, title, tag string }{
+		{"Flow: A person pushes with afc", "A person pushes with afc", "flow"},
+		{"Flowers", "Flowers", ""},
+		{"Flow:", "Flow:", ""},
+	} {
+		t.Run(tc.heading, func(t *testing.T) {
+			doc := imported(t, "# T\n\n## Requirements\n\n### "+tc.heading+"\n\nWhat happens.\n", "10-t.md")
+			want := []piece{{title: tc.title, tag: tc.tag, text: "What happens."}}
+			if got := pieces(sectionOf(t, doc, "requirements").Items); !slices.Equal(got, want) {
+				t.Errorf("items %+v; want %+v", got, want)
+			}
+		})
+	}
+}
+
+// The paragraphs that close the text of Requirements before its first area
+// and begin "Constraint: " or "End-to-end flow: " are untitled items tagged
+// constraint or flow, without the label, placed before the areas; one
+// followed by an unlabelled paragraph, or inside an area, stays in its text.
+func TestImport_MakesTheClosingConstraintsAndFlowsTaggedItems(t *testing.T) {
+	area := piece{title: "An area", text: "What it does."}
+	for _, tc := range []struct {
+		name, body, text string
+		items            []piece
+	}{
+		{"a constraint", "Some text.\n\nConstraint: Linux and macOS.\n\n### An area\n\nWhat it does.", "Some text.",
+			[]piece{{tag: "constraint", text: "Linux and macOS."}, area}},
+		{"a constraint and an end-to-end flow", "Some text.\n\nConstraint: Linux and macOS.\n\nEnd-to-end flow: a person\nimports a PRD.\n\n### An area\n\nWhat it does.",
+			"Some text.", []piece{{tag: "constraint", text: "Linux and macOS."}, {tag: "flow", text: "a person\nimports a PRD."}, area}},
+		{"a constraint followed by an unlabelled paragraph", "Some text.\n\nConstraint: Linux and macOS.\n\nMore text.\n\n### An area\n\nWhat it does.",
+			"Some text.\n\nConstraint: Linux and macOS.\n\nMore text.", []piece{area}},
+		{"a constraint inside an area", "Some text.\n\n### An area\n\nWhat it does.\n\nConstraint: Linux and macOS.", "Some text.",
+			[]piece{{title: "An area", text: "What it does.\n\nConstraint: Linux and macOS."}}},
+		{"a constraint whose text is a list, after its label", "Some text.\n\nConstraint:\n\n- Linux;\n- macOS.\n\n### An area\n\nWhat it does.",
+			"Some text.", []piece{{tag: "constraint", text: "- Linux;\n- macOS."}, area}},
+		{"a constraint and no area", "Some text.\n\nConstraint: Linux and macOS.", "Some text.",
+			[]piece{{tag: "constraint", text: "Linux and macOS."}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := imported(t, "# T\n\n## Requirements\n\n"+tc.body+"\n", "10-t.md")
+			s := sectionOf(t, doc, "requirements")
+			if s.Text != tc.text {
+				t.Errorf("text %q; want %q", s.Text, tc.text)
+			}
+			if got := pieces(s.Items); !slices.Equal(got, tc.items) {
+				t.Errorf("items %+v; want %+v", got, tc.items)
+			}
+		})
+	}
+}
+
+// Each numbered entry of Design Decisions is a decision: its bold question,
+// its answer, the reason after "Why: ", and its state from a marker after
+// the number or the question, else provisional where the entry holds the
+// word, else settled.
+func TestImport_ReadsEachNumberedDecision(t *testing.T) {
+	body := `1. **One branch or several?** One. Why: A batch is a loop.
+2. **Deadline?** (provisional) Two minutes.
+3. **Events?** (open)
+4. (provisional) Keep it.
+5. The JSON is the source (the person).
+6. Marked **provisional**: two minutes.
+7. Improvisional naming stays.
+8. **Which list?** This one:
+
+   - first;
+   - second.
+
+   Why: Both are needed.
+9. **Open with a block?** (open)
+
+   ` + "```" + `
+   Why: not a reason
+   ` + "```"
+	want := []piece{
+		{title: "One branch or several?", text: "One.", reason: "A batch is a loop.", state: "settled"},
+		{title: "Deadline?", text: "Two minutes.", state: "provisional"},
+		{title: "Events?", state: "open"},
+		{text: "Keep it.", state: "provisional"},
+		{text: "The JSON is the source (the person).", state: "settled"},
+		{text: "Marked **provisional**: two minutes.", state: "provisional"},
+		{text: "Improvisional naming stays.", state: "settled"},
+		{title: "Which list?", text: "This one:\n\n- first;\n- second.", reason: "Both are needed.", state: "settled"},
+		{title: "Open with a block?", text: "```\nWhy: not a reason\n```", state: "open"},
+	}
+	doc := imported(t, "# T\n\n## Design Decisions\n\nWhat was decided.\n\n"+body+"\n", "10-t.md")
+	s := sectionOf(t, doc, "decisions")
+	if s.Text != "What was decided." {
+		t.Errorf("text %q", s.Text)
+	}
+	got := pieces(s.Items)
+	if len(got) != len(want) {
+		t.Fatalf("%d decisions; want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("decision %d: %+v; want %+v", i+1, got[i], want[i])
+		}
+	}
+}
+
+// An entry of Sequencing written "**name**: text" with a snake_case package
+// name is a part: its id the name with hyphens, its text without the closing
+// "After: names.", and after those names with hyphens. Any other entry is an
+// item like an entry of any list.
+func TestImport_ReadsThePartsOfASplit(t *testing.T) {
+	split := Section{ID: "split", Kind: "split", Items: []Item{
+		{ID: "forge-client-reads", Text: "The client and the read routes."},
+		{ID: "forge-writes", Text: "The routes that write.", After: []string{"forge-client-reads"}},
+		{ID: "forge-webhook-ingress", Text: "Webhooks, verified\nand queued.", After: []string{"forge-writes"}},
+		{ID: "forge-upstream-targets", Text: "Two targets:\n\n- upstream;\n- origin.", After: []string{"forge-writes"}},
+	}}
+	md := Render(document(split), "10-name.prd.json")
+	s := sectionOf(t, imported(t, md, "10-name.md"), "split")
+	if len(s.Items) != len(split.Items) {
+		t.Fatalf("%d parts; want %d:\n%s", len(s.Items), len(split.Items), md)
+	}
+	for i, want := range split.Items {
+		got := s.Items[i]
+		if got.ID != want.ID || got.Text != want.Text || !slices.Equal(got.After, want.After) || got.Title != "" || got.Covers != nil {
+			t.Errorf("part %d: %+v; want %+v", i+1, got, want)
+		}
+	}
+
+	doc := imported(t, "# T\n\n## Sequencing\n\n1. First the client, then the reads.\n2. **a_b**: Two names. After: c_d, e_f.\n", "10-t.md")
+	items := sectionOf(t, doc, "split").Items
+	if len(items) != 2 || items[0].ID != "first-the-client-then-the" || items[0].After != nil ||
+		items[0].Text != "First the client, then the reads." {
+		t.Errorf("the entry in another form: %+v", items)
+	}
+	if len(items) == 2 && (items[1].ID != "a-b" || items[1].Text != "Two names." || !slices.Equal(items[1].After, []string{"c-d", "e-f"})) {
+		t.Errorf("the part after two: %+v", items[1])
+	}
+}
+
+// Each ### heading of Verified External API is an item titled with it, its
+// text what stands under it, and a closing "Status: **…**" line its state,
+// left out of the text.
+func TestImport_ReadsEachExternalPackage(t *testing.T) {
+	block := "```go\nfunc Open(path string) (*Repo, error)\n```"
+	for _, tc := range []struct {
+		name, body, text string
+		items            []piece
+	}{
+		{"verified", "### github.com/go-git/go-git/v5 v5.12.0\n\n" + block + "\n\nStatus: **verified**", "",
+			[]piece{{title: "github.com/go-git/go-git/v5 v5.12.0", text: block, state: "verified"}}},
+		{"unverified", "### github.com/go-git/go-git/v5\n\n" + block + "\n\nStatus: **unverified**", "",
+			[]piece{{title: "github.com/go-git/go-git/v5", text: block, state: "unverified"}}},
+		{"not found", "What was read.\n\n### github.com/go-git/go-git/v5\n\n" + block + "\n\nStatus: **NOT FOUND**", "What was read.",
+			[]piece{{title: "github.com/go-git/go-git/v5", text: block, state: "not_found"}}},
+		{"no status line", "### github.com/go-git/go-git/v5\n\n" + block, "",
+			[]piece{{title: "github.com/go-git/go-git/v5", text: block}}},
+		{"no ### heading", "- `go-git`: `Open`.\n\nStatus: **verified**", "- `go-git`: `Open`.\n\nStatus: **verified**", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := imported(t, "# T\n\n## Verified External API\n\n"+tc.body+"\n", "10-t.md")
+			s := sectionOf(t, doc, "external-api")
+			if s.Text != tc.text {
+				t.Errorf("text %q; want %q", s.Text, tc.text)
+			}
+			if got := pieces(s.Items); !slices.Equal(got, append([]piece{}, tc.items...)) {
+				t.Errorf("items %+v; want %+v", got, tc.items)
+			}
+		})
+	}
+}
+
+// Every id in the document is unique: the second and later use of a slug,
+// a section's or an item's, in document order, gets -2, -3 and so on.
+func TestImport_MakesEveryIDUniqueInDocumentOrder(t *testing.T) {
+	md := `# T
+
+## Goals
+
+- Ship the importer for every PRD, first.
+- Ship the importer for every PRD, again.
+- Ship the importer for every PRD, last.
+
+## Goals
+
+- Another goal.
+
+## Background
+
+Some context.
+
+## Requirements
+
+### Background
+
+An area.
+`
+	doc := imported(t, md, "10-t.md")
+	var goals []string
+	for _, it := range sectionOf(t, doc, "goals").Items {
+		goals = append(goals, it.ID)
+	}
+	if want := []string{"ship-the-importer-for-every", "ship-the-importer-for-every-2", "ship-the-importer-for-every-3"}; !slices.Equal(goals, want) {
+		t.Errorf("goal ids %v; want %v", goals, want)
+	}
+	if custom := sectionOf(t, doc, "goals-2"); custom.Kind != "custom" || custom.Title != "Goals" {
+		t.Errorf("goals-2 is %+v", custom)
+	}
+	if areas := sectionOf(t, doc, "requirements").Items; len(areas) != 1 || areas[0].ID != "background-2" {
+		t.Errorf("areas %+v; want one, background-2", areas)
+	}
+	seen := map[string]bool{}
+	for _, s := range doc.Sections {
+		ids := []string{s.ID}
+		for _, it := range s.Items {
+			ids = append(ids, it.ID)
+		}
+		for _, id := range ids {
+			if seen[id] {
+				t.Errorf("the id %s occurs twice", id)
+			}
+			seen[id] = true
+		}
 	}
 }
