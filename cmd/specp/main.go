@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/agent-fox-dev/spec"
+	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
 	"github.com/agent-fox-dev/spec/prddoc"
@@ -41,7 +42,9 @@ const maxProblems = 20
 // leaves out --schema and --version, so this sentence names them.
 const description = "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not " +
 	"validate against prd.v1.json, and renders it as a Markdown PRD; --render writes the render " +
-	"beside the document. --schema prints this description and --version the build. " + cli.SiblingCommands
+	"beside the document; --check reports the document's checklist, three must lines and eleven should lines, " +
+	"and whether it is ready for the spec step, and writes nothing. --schema prints this description and " +
+	"--version the build. " + cli.SiblingCommands
 
 // inputDescription is what --schema says the one positional input may be.
 const inputDescription = "Exactly one PRD document: a path to a file whose name ends in .prd.json."
@@ -63,36 +66,58 @@ Forms:
                                     as NN-name.md
   specp <file> --render --dry-run   say whether --render would write it,
                                     and write nothing
+  specp <file> --check [--dir <repo>] [--specs-dir <dir>]
+                                    report the document's checklist and
+                                    whether it is ready for the spec step,
+                                    and write nothing
+
+--check reports fourteen lines in a fixed order, three must lines (intent,
+no_open_decisions, ids_resolve) and eleven should lines, each with what it
+is about when it did not pass; result.ready is true exactly when the must
+lines passed. The document's file, prd and adr refs are looked up under
+--dir (default the current directory), its spec refs in --specs-dir
+(default $AF_SPEC_DIR, else <dir>/.specs) and its archive/, its package
+refs in <dir>/go.mod; a url is never fetched. render_current compares NN-name.md
+beside the document with its render.
 
 Output is one JSON object on stdout. --schema prints the flags and the shape
 of the output as JSON Schema; --version prints the build.
 
 Exit codes:
-  0  read
+  0  read; with --check, checked, whatever the checklist says
   1  failed: the file is not JSON or does not validate against prd.v1.json
      (every failing value is named by its JSON pointer), or the render could
      not be written
   2  usage error — no file, a path that is no regular file, a name that does
-     not end in .prd.json, or a flag that cannot hold. Nothing was read
+     not end in .prd.json, a --dir that is no directory, or a flag that
+     cannot hold, such as --check with --render or --dry-run. Nothing was
+     read
 
 Examples:
   specp docs/prd/10-keep-a-prd-as-a-document.prd.json
   specp docs/prd/10-keep-a-prd-as-a-document.prd.json --render
+  specp docs/prd/10-keep-a-prd-as-a-document.prd.json --check --dir .
 
 Flags:
 `
 
 // options are specp's flags.
 type options struct {
-	render  bool
-	dryRun  bool
-	schema  bool
-	version bool
+	render   bool
+	dryRun   bool
+	check    bool
+	dir      string
+	specsDir string
+	schema   bool
+	version  bool
 }
 
 func (o *options) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.render, "render", false, "write the render beside the document as NN-name.md, unless it already holds the same bytes")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "with --render: say whether the render would be written, and write nothing")
+	fs.BoolVar(&o.check, "check", false, "report the document's checklist and whether it is ready for the spec step, and write nothing")
+	fs.StringVar(&o.dir, "dir", ".", "the repository the document's refs are resolved against")
+	fs.StringVar(&o.specsDir, "specs-dir", "", "where NN_name packages live, for a spec ref; default <dir>/"+afspec.DefaultSpecDirName+" or $"+afspec.SpecDirEnv)
 	fs.BoolVar(&o.schema, "schema", false, "print the flags, the input and the output's JSON Schema as one JSON object, and exit")
 	fs.BoolVar(&o.version, "version", false, "print the build identity and exit")
 }
@@ -100,6 +125,14 @@ func (o *options) register(fs *flag.FlagSet) {
 // validate refuses the flag values that cannot hold, before anything is
 // read.
 func (o *options) validate() error {
+	// --check never writes and --render does, so a caller who wants both
+	// runs both.
+	if o.check && o.render {
+		return errors.New("--check cannot be combined with --render: --check writes nothing; run specp --render on its own")
+	}
+	if o.check && o.dryRun {
+		return errors.New("--check cannot be combined with --dry-run: --check writes nothing to begin with")
+	}
 	if o.dryRun && !o.render {
 		return errors.New("--dry-run needs --render: without --render specp writes nothing to begin with")
 	}
@@ -115,10 +148,12 @@ type Result struct {
 
 // Summary is the envelope's one sentence. With --render it leads with the
 // render file's base name and what was done, since the envelope cuts a long
-// summary short.
+// summary short; with --check it says whether the document is ready.
 func (r *Result) Summary() string {
 	md := filepath.Base(r.RenderFile)
 	switch {
+	case r.Ready != nil:
+		return checkSummary(r)
 	case r.Rendered == "":
 		return fmt.Sprintf("specp: read %s, %s", r.File, r.Title)
 	case r.DryRun:
@@ -184,8 +219,15 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: %v\n", tool, uerr)
 		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(uerr, nil))
 	}
+	// The roots are resolved in every form, so a --dir that is no directory
+	// is refused before the document is read; only --check uses them.
+	root, specsDir, rerr := cli.ResolveRoot(o.dir, o.specsDir)
+	if rerr != nil {
+		fmt.Fprintf(stderr, "%s: %v\n", tool, rerr)
+		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(rerr, nil))
+	}
 
-	code, result, failure := execute(file, o)
+	code, result, failure := execute(file, o, root, specsDir)
 	return emit(stdout, run, code, result, failure)
 }
 
@@ -213,8 +255,10 @@ func checkPath(file string) error {
 }
 
 // execute loads the document and renders it: into the result in the bare
-// form, beside the document with --render.
-func execute(file string, o options) (int, *Result, *cli.ErrorInfo) {
+// form, beside the document with --render. With --check it reports the
+// document's checklist instead, against the repository root and the spec
+// root.
+func execute(file string, o options, root, specsDir string) (int, *Result, *cli.ErrorInfo) {
 	doc, err := prddoc.Load(file)
 	if err != nil {
 		return cli.ExitFailed, nil, &cli.ErrorInfo{Stage: "load", Category: "input", Message: loadMessage(file, err)}
@@ -226,6 +270,10 @@ func execute(file string, o options) (int, *Result, *cli.ErrorInfo) {
 		Title:  doc.Title,
 		Status: doc.Status,
 	}}
+	if o.check {
+		checkDocument(result, doc, root, specsDir)
+		return cli.ExitOK, result, nil
+	}
 	markdown := prddoc.Render(doc, filepath.Base(file))
 	if !o.render {
 		result.Markdown = markdown
@@ -285,9 +333,9 @@ func describe(fs *flag.FlagSet) cli.SelfDescription {
 		// classified input, so those envelope fields never appear.
 		Result: cli.EnvelopeDocument(Result{}, "side_effects", "input", "model", "usage"),
 		ExitCodes: map[int]string{
-			cli.ExitOK:     "read",
+			cli.ExitOK:     "read; with --check, checked, whatever the checklist says",
 			cli.ExitFailed: "failed: the file is not JSON or does not validate against prd.v1.json, or the render could not be written; the stage is named in error",
-			cli.ExitUsage:  "usage error: no file, a path that is no regular file, a name that does not end in .prd.json, or a flag that cannot hold; nothing was read",
+			cli.ExitUsage:  "usage error: no file, a path that is no regular file, a name that does not end in .prd.json, a --dir that is no directory, or a flag that cannot hold, such as --check with --render or --dry-run; nothing was read",
 		},
 	}
 }

@@ -246,7 +246,8 @@ func TestHelp_NamesTheSiblingsTheFormsAndTheExitCodes(t *testing.T) {
 			if usage < 0 || !strings.Contains(help[:usage], "\n\n"+cli.SiblingCommands+"\n\n") {
 				t.Errorf("the sibling sentence is not on a line of its own before Usage::\n%s", help)
 			}
-			for _, want := range []string{"specp <file>", "specp <file> --render", "--dry-run", "--schema", "--version", "Exit codes:"} {
+			for _, want := range []string{"specp <file>", "specp <file> --render", "--dry-run",
+				"specp <file> --check", "--dir <repo>", "--specs-dir <dir>", "--schema", "--version", "Exit codes:"} {
 				if !strings.Contains(help, want) {
 					t.Errorf("the help does not say %q", want)
 				}

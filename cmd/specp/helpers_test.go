@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/agent-fox-dev/spec/envelope"
@@ -123,4 +124,27 @@ func namesIn(t *testing.T, dir string) []string {
 		names[i] = e.Name()
 	}
 	return names
+}
+
+// repository is a temporary repository with a directory .specs/prd/ for
+// documents; it returns the repository and that directory.
+func repository(t *testing.T) (string, string) {
+	t.Helper()
+	repo := t.TempDir()
+	prd := filepath.Join(repo, ".specs", "prd")
+	if err := os.MkdirAll(prd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return repo, prd
+}
+
+// lineOf is the line id of the checklist in r, failing the test when there is
+// none.
+func lineOf(t *testing.T, r *envelope.PRDResult, id string) envelope.PRDCheckLine {
+	t.Helper()
+	i := slices.IndexFunc(r.Checklist, func(l envelope.PRDCheckLine) bool { return l.ID == id })
+	if i < 0 {
+		t.Fatalf("no line %s: %+v", id, r.Checklist)
+	}
+	return r.Checklist[i]
 }

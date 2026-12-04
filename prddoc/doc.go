@@ -14,5 +14,11 @@
 // refs and x- keys are not rendered, and the same document always gives the
 // same bytes.
 //
+// Check reports a document's checklist: fourteen lines in a fixed order,
+// three must lines (an intent, no open decision, ids that hold together) and
+// eleven should lines about what a draft still lacks, and whether the
+// document is ready, which is exactly when the must lines passed. It never
+// refuses a document, writes nothing and fetches nothing.
+//
 // The package is what the specp command reads documents with.
 package prddoc

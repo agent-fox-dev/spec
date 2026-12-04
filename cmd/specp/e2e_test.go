@@ -1,14 +1,16 @@
 package main
 
-// The test here runs the built specp: only a binary proves that the command,
+// The tests here run the built specp: only a binary proves that the command,
 // the schema embedded in it and the file system work together.
 
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 
@@ -130,5 +132,66 @@ func TestTheBuiltSpecpWritesTheRenderAndThenLeavesItAsItIs(t *testing.T) {
 	}
 	if !bytes.Equal(again, written) || !after.ModTime().Equal(before.ModTime()) {
 		t.Errorf("the second call changed %s: mtime %v, was %v", md, after.ModTime(), before.ModTime())
+	}
+}
+
+// An author checks a document with the built specp while a decision is still
+// open and no render is beside it, settles the decision, renders, and checks
+// again; then edits a goal without rendering and checks once more. Each check
+// exits 0 and leaves the repository as it found it.
+func TestTheBuiltSpecpChecksADocumentUntilItIsReady(t *testing.T) {
+	bin := buildSpecp(t)
+	repo, prd := repository(t)
+	decision := map[string]any{"id": "the-id", "title": "Where the render goes", "state": "open"}
+	goal := map[string]any{"id": "one-call", "text": "One call."}
+	doc := minimal()
+	doc["sections"] = append(doc["sections"].([]any),
+		map[string]any{"id": "goals", "kind": "goals", "items": []any{goal}},
+		map[string]any{"id": "decisions", "kind": "decisions", "items": []any{decision}})
+	file := writeDoc(t, prd, "10-name.prd.json", doc)
+	md := filepath.Join(prd, "10-name.md")
+
+	check := func(t *testing.T) *envelope.PRDResult {
+		t.Helper()
+		before := treeOf(t, repo)
+		env, code := specp(t, bin, file, "--check", "--dir", repo)
+		if code != cli.ExitOK || env.Result == nil || env.Result.Ready == nil {
+			t.Fatalf("check: exit %d, result %+v, error %+v", code, env.Result, env.Error)
+		}
+		if after := treeOf(t, repo); !maps.Equal(before, after) {
+			t.Errorf("the check changed the repository:\nbefore %v\nafter  %v", before, after)
+		}
+		return env.Result
+	}
+
+	first := check(t)
+	if *first.Ready {
+		t.Errorf("first check: ready with an open decision")
+	}
+	if about := lineOf(t, first, "no_open_decisions").About; !slices.Equal(about, []string{"the-id"}) {
+		t.Errorf("first check: no_open_decisions about %q; want [the-id]", about)
+	}
+	if l := lineOf(t, first, "render_current"); l.Passed || !slices.Equal(l.About, []string{md}) {
+		t.Errorf("first check: render_current passed %v, about %q; want failed about [%s]", l.Passed, l.About, md)
+	}
+
+	decision["state"] = "settled"
+	writeDoc(t, prd, "10-name.prd.json", doc)
+	if env, code := specp(t, bin, file, "--render"); code != cli.ExitOK || env.Result == nil {
+		t.Fatalf("render: exit %d, error %+v", code, env.Error)
+	}
+	second := check(t)
+	if !*second.Ready {
+		t.Errorf("second check: not ready after the decision was settled: %+v", second.Checklist)
+	}
+	if l := lineOf(t, second, "render_current"); !l.Passed {
+		t.Errorf("second check: render_current about %q after the render", l.About)
+	}
+
+	goal["text"] = "One call, and nothing written."
+	writeDoc(t, prd, "10-name.prd.json", doc)
+	third := check(t)
+	if l := lineOf(t, third, "render_current"); l.Passed || !slices.Equal(l.About, []string{md}) {
+		t.Errorf("third check: render_current passed %v, about %q after a goal changed; want failed about [%s]", l.Passed, l.About, md)
 	}
 }
