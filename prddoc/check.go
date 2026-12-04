@@ -344,12 +344,7 @@ func refsOf(doc *Document, f func(Ref)) {
 // its business: a url is never fetched, and an item ref is an id that
 // ids_resolve looks up.
 func checkRefs(doc *Document, opts CheckOptions) Line {
-	// A spec root or an archive that is not there holds no package; that
-	// is a missing target for a spec ref, not a reason to fail the check.
-	packages, _ := afspec.ListSpecDirs(opts.SpecsDir)
-	archived, _ := afspec.ListSpecDirs(filepath.Join(opts.SpecsDir, "archive"))
-	packages = append(packages, archived...)
-
+	packages := packageDirs(opts.SpecsDir)
 	var about []string
 	refsOf(doc, func(r Ref) {
 		var found bool
@@ -382,6 +377,28 @@ func inRepository(root, target string) bool {
 	}
 	_, err := os.Stat(filepath.Join(root, rel))
 	return err == nil
+}
+
+// FindPackage returns the directory name of the package a spec ref's target
+// names in the spec root specsDir or in its archive, by the rule the
+// refs_exist line checks the ref by, and whether one does. The spec root is
+// searched before the archive.
+func FindPackage(specsDir, target string) (string, bool) {
+	for _, dir := range packageDirs(specsDir) {
+		if namesPackage(target, dir) {
+			return dir, true
+		}
+	}
+	return "", false
+}
+
+// packageDirs are the package directories of the spec root, then of its
+// archive. A spec root or an archive that is not there holds no package;
+// that is a missing target for a spec ref, not a failure.
+func packageDirs(specsDir string) []string {
+	packages, _ := afspec.ListSpecDirs(specsDir)
+	archived, _ := afspec.ListSpecDirs(filepath.Join(specsDir, "archive"))
+	return append(packages, archived...)
 }
 
 // namesPackage says whether a spec ref's target names the package directory

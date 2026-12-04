@@ -3,7 +3,7 @@
   "spec_id": "35",
   "spec_name": "spec_takes_prd_document",
   "schema_version": 3,
-  "updated_at": "2026-12-04T16:10:53Z",
+  "updated_at": "2026-12-04T16:27:17Z",
   "tasks": [
     {
       "id": 1,
@@ -142,7 +142,178 @@
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "no_red": "task 1 already made the input's body the render of the document read from JSON (cli.Resolve), and the PRD prompt is built from that body; nothing reads the .md beside a document, so this test passes before this task's change",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_GivesThePRDPhaseTheRenderNotTheFileBesideIt",
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_WritesTheDocumentsPathAsSourceAndHoldsThePRDToItsIntent",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            },
+            {
+              "test": "./specgen:TestSubmitPRD_RejectsWhatWouldFailLater",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./specgen:TestSubmitPRD_RejectsWhatWouldFailLater",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_ReportsTheDocumentsFilesAsRelevant",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_LeavesOutAndWarnsOfRefsThatNameNothing",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            },
+            {
+              "test": "./prddoc:TestFindPackage_ByNameOrNumberInTheRootOrItsArchive",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_RequiresTheDocumentsSpecsAsDependencies",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            },
+            {
+              "test": "./prddoc:TestFindPackage_ByNameOrNumberInTheRootOrItsArchive",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.7",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_WritesTheDocumentsProfile",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.8",
+          "tests": [
+            {
+              "test": "./specgen:TestProvisionalDecisionsBlock_NamesOnlyTheProvisionalDecisions",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            },
+            {
+              "test": "./specgen:TestRun_TellsThePRDPhaseTheProvisionalDecisions",
+              "failed": {
+                "at": "2026-12-04T16:18:30Z",
+                "tree": "7dc5a67af59c41898ef4a4202df4c3cb64c325ba"
+              },
+              "passed": {
+                "at": "2026-12-04T16:27:14Z",
+                "tree": "726f3f42d6fcb2c4ab8a6ed19e92ef2cf4cc6f6c"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,

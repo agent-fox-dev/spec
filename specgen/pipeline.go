@@ -520,7 +520,8 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 	root := o.Workspace.Root()
 	specsDir := afspec.ResolveSpecsDir(o.SpecsDir, root)
 
-	env := &runEnv{o: o, root: root, specsDir: specsDir, author: o.author, reviewer: o.reviewer}
+	env := &runEnv{o: o, root: root, specsDir: specsDir, author: o.author, reviewer: o.reviewer,
+		doc: readDocument(o, specsDir)}
 	if env.author == nil || (env.reviewer == nil && (o.Adversarial || o.AdversarialPlan)) {
 		phases := &agentAuthor{runner: o.Runner, ws: o.Workspace, codeSearch: o.Index != nil}
 		if env.author == nil {
@@ -674,6 +675,8 @@ type runEnv struct {
 	// repoMap is the run's repository map, or "" when it is disabled or could
 	// not be built.
 	repoMap string
+	// doc is what the run's PRD document says, nil for any other input.
+	doc *documentInput
 
 	// mu guards what the packages of a split, generated concurrently, share:
 	// the landscape, the numbering and the split plan.
@@ -724,6 +727,7 @@ func (e *runEnv) writePRD(ctx context.Context, split *splitContext, label string
 		SteeringVersion: e.steering.Version,
 		Split:           split,
 		RepoMap:         e.repoMap,
+		Document:        e.doc,
 	})
 	scope := prd.SpecName
 	if split != nil {
@@ -860,6 +864,7 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 	o := e.o
 	wrap := func(err error) error { return scopedIf(label, err) }
 	specID, dirName, specPath := sl.specID, sl.dirName, sl.path
+	prd = e.doc.apply(prd)
 	// The packages after this one wait for it, however it ends.
 	sib := e.sibling(specID)
 	defer sib.settle()
@@ -892,8 +897,8 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 	spec.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	spec.Title = prd.Title
 	spec.Source = pkg.Source
-	// The profile is the PRD phase's choice (format v3 §12.4); a full
-	// package names none.
+	// The profile is the PRD phase's choice (format v3 §12.4), or the PRD
+	// document's where it names one; a full package names none.
 	spec.Profile = prd.Profile
 	// The version of the steering the package was written under; empty, and so
 	// left out, when the steering is unversioned, malformed or says nothing.
@@ -918,6 +923,7 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 			RelevantFiles:   prd.RelevantFiles,
 			RepoMap:         e.repoMap,
 			CodebaseNotes:   prd.CodebaseNotes,
+			Dependencies:    e.doc.dependencies(),
 		}
 		if step == afspec.StepRequirements {
 			// The paths are checked against the specs this one depends on, by
@@ -1189,7 +1195,7 @@ func formatSpecID(n int) string {
 // is knowable at the moment it is written.
 func sourceField(in cli.Input) string {
 	switch in.Kind {
-	case cli.KindIssue, cli.KindFile:
+	case cli.KindIssue, cli.KindFile, cli.KindPRD:
 		return in.Origin
 	default:
 		return "interactive"

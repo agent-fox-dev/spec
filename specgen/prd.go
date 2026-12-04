@@ -131,14 +131,17 @@ func relevantFilesArraySchema() *schema.Schema {
 // prdSink is the guarded destination the tool handler writes into.
 type prdSink = sink[PRD]
 
-// submitPRDTool is the terminator of the PRD phase.
+// submitPRDTool is the terminator of the PRD phase. doc is what the PRD
+// document the run reads says, nil for any other input.
 //
-// The three checks it makes are the three that would otherwise fail later and
-// more expensively: an unusable spec name fails afspec's C1 rule after three
-// more phases, an empty title fails the frontmatter schema, and a body with
-// no `## Intent` section cannot be activated at all. Each is repairable on
-// the next turn, so each is an error result rather than a Go error.
-func submitPRDTool(sink *prdSink, ws *workspace.Workspace) core.Tool {
+// The checks it makes are the ones that would otherwise fail later and more
+// expensively: an unusable spec name fails afspec's C1 rule after three more
+// phases, an empty title fails the frontmatter schema, a body with no
+// `## Intent` section cannot be activated at all, and on a document an
+// Intent that is not the document's is a package that does not keep what its
+// author wrote. Each is repairable on the next turn, so each is an error
+// result rather than a Go error.
+func submitPRDTool(sink *prdSink, ws *workspace.Workspace, doc *documentInput) core.Tool {
 	return core.Tool{
 		Name: ToolSubmitPRD,
 		Description: "Submit the finished PRD and end this phase. Call this once, after you " +
@@ -169,7 +172,7 @@ func submitPRDTool(sink *prdSink, ws *workspace.Workspace) core.Tool {
 				return core.ErrResult("empty_title",
 					"title is empty, and the PRD frontmatter schema requires a non-empty one.")
 			}
-			if bad, ok := checkPRDBody(prd.Body); !ok {
+			if bad, ok := checkPRDBody(prd.Body, doc); !ok {
 				return bad
 			}
 			if err := checkSplit(prd.SpecName, prd.RecommendedSplit); err != nil {
@@ -197,9 +200,11 @@ func normalizeProfile(profile string) string {
 }
 
 // checkPRDBody is the PRD tool's rejection of a body that cannot be written
-// as prd.md, and ok when there is none. The revision tool returns the same
-// rejection for the same body.
-func checkPRDBody(body string) (core.ToolResult, bool) {
+// as prd.md, or on a run on a PRD document (doc, nil for any other input)
+// whose Intent is not the document's, and ok when there is none. The
+// revision tool returns the same rejection for the same body, so a revised
+// PRD keeps what the PRD phase was held to.
+func checkPRDBody(body string, doc *documentInput) (core.ToolResult, bool) {
 	if !HasIntent(body) {
 		return core.ErrResult("missing_intent",
 			"the body has no '## Intent' section, spelled exactly so on a line of its own. It is "+
@@ -211,7 +216,7 @@ func checkPRDBody(body string) (core.ToolResult, bool) {
 			"the body starts with YAML frontmatter. Submit the Markdown body only — the "+
 				"frontmatter is written by the tool."), false
 	}
-	return core.ToolResult{}, true
+	return checkDocumentIntent(body, doc)
 }
 
 // checkRelevantFiles is the PRD tool's rejection of relevant files that are

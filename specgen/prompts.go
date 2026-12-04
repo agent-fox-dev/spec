@@ -63,16 +63,18 @@ func runContextBlock(languageBlock, steering, steeringVersion, repoMap string) s
 	return "\n\n# This project\n\nWhat follows is the same for every phase of this run.\n" + body
 }
 
-// prdInputPrompt is the PRD phase's input: the idea and the caller's
-// context. It is the phase's cached prefix, the same for every scope of a
+// prdInputPrompt is the PRD phase's input: the idea, the caller's context,
+// and for a PRD document what it says beyond its render, after the input it
+// qualifies. It is the phase's cached prefix, the same for every scope of a
 // split, ahead of the task that differs.
-func prdInputPrompt(root, sourceKind, sourceOrigin, input, contextBlock string) string {
+func prdInputPrompt(root, sourceKind, sourceOrigin, input, contextBlock, documentBlock string) string {
 	return fill(template("prd_input.md"), map[string]string{
-		"root":          root,
-		"source_kind":   sourceKind,
-		"source_origin": sourceOrigin,
-		"input":         strings.TrimSpace(input),
-		"context_block": callerContextBlock(contextBlock),
+		"root":           root,
+		"source_kind":    sourceKind,
+		"source_origin":  sourceOrigin,
+		"input":          strings.TrimSpace(input),
+		"context_block":  callerContextBlock(contextBlock),
+		"document_block": documentBlock,
 	})
 }
 

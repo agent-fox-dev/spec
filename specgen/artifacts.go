@@ -402,6 +402,57 @@ func settleArtifact(content map[string]any, step afspec.GenerationStep, partial 
 	return res
 }
 
+// dependencyAudit is the check that a tasks submission depends on every
+// package in specs, by number, or nil when specs is empty. The packages a PRD
+// document points at are its author's word on what the work builds on; the
+// reason written for each is the phase's.
+func dependencyAudit(specs []string) func(map[string]any) error {
+	if len(specs) == 0 {
+		return nil
+	}
+	return func(content map[string]any) error {
+		var have []string
+		deps, _ := content["dependencies"].([]any)
+		for _, d := range deps {
+			if m, ok := d.(map[string]any); ok {
+				if spec, ok := m["spec"].(string); ok {
+					have = append(have, strings.TrimSpace(spec))
+				}
+			}
+		}
+		var missing []string
+		for _, s := range specs {
+			if !slices.Contains(have, s) {
+				missing = append(missing, s)
+			}
+		}
+		if len(missing) == 0 {
+			return nil
+		}
+		return fmt.Errorf("the PRD document this package is written from points at spec %s, and the tasks do not "+
+			"depend on it. Add a dependencies entry for each, {\"spec\": %q, \"reason\": ...}, saying what the work "+
+			"takes from that package.", strings.Join(missing, ", "), missing[0])
+	}
+}
+
+// joinAudits is one audit made of every audit given that is not nil, or nil
+// when none is; its error holds the error of each that fails.
+func joinAudits(audits ...func(map[string]any) error) func(map[string]any) error {
+	audits = slices.DeleteFunc(audits, func(a func(map[string]any) error) bool { return a == nil })
+	if len(audits) == 0 {
+		return nil
+	}
+	return func(content map[string]any) error {
+		var errs []error
+		for _, a := range audits {
+			if err := a(content); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		return errors.Join(errs...)
+	}
+}
+
 // codeReviewWarnings is the tool error of a submission that passes every rule
 // and is sent back once for its warnings.
 const codeReviewWarnings = "review_warnings"

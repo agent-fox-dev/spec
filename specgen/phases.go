@@ -85,6 +85,17 @@ type prdRequest struct {
 	// RepoMap is the repository map built once for the run, or "" when it
 	// is disabled or could not be built.
 	RepoMap string
+	// Document is what the PRD document the input is says beyond its
+	// render, nil for any other input: the phase is told it, and its tool
+	// holds the PRD to the document's intent.
+	Document *documentInput
+}
+
+// prefix is the PRD phase's cached prefix: the input, the caller's context
+// and what the document says beyond its render, the same for every scope of
+// a split.
+func (req prdRequest) prefix() string {
+	return prdInputPrompt(req.Root, req.SourceKind, req.SourceOrigin, req.Input, req.Context, req.Document.block())
 }
 
 // reviewRequest is what a review phase is sent: what the PRD phase saw, and
@@ -117,6 +128,9 @@ type reviewRequest struct {
 	// Earlier are the findings of the rounds before this one, with their
 	// dispositions and reasons.
 	Earlier []Finding
+	// Document is what the run's PRD document says, nil for any other input:
+	// a revision is held to its intent as the PRD phase was.
+	Document *documentInput
 }
 
 // revisionRequest is what a revision phase is sent: what the review was
@@ -159,6 +173,10 @@ type artifactRequest struct {
 	// step, whose execution paths the cross-spec rules check. Empty for the
 	// other steps.
 	Actors []specActors
+	// Dependencies are the numbers of the packages the tasks must depend on:
+	// those the PRD document points at. The tasks step's submission is
+	// turned back without one of them.
+	Dependencies []string
 }
 
 type architectureRequest struct {
@@ -194,11 +212,11 @@ func (a *agentAuthor) WritePRD(ctx context.Context, req prdRequest) (PRD, agentr
 		Name:               "prd",
 		Kind:               agentrun.PhasePRD,
 		System:             prdSystemPrompt() + runContextBlock(req.Profile.LanguageBlock(), req.Steering, req.SteeringVersion, req.RepoMap),
-		Prefix:             prdInputPrompt(req.Root, req.SourceKind, req.SourceOrigin, req.Input, req.Context),
+		Prefix:             req.prefix(),
 		User:               prdUserPrompt(req.Root, landscapeBlock(req.Landscape, req.SpecRoot), splitBlock(req.Split)),
 		RepoMap:            req.RepoMap,
 		Terminator:         ToolSubmitPRD,
-		Custom:             []core.Tool{submitPRDTool(&sink, a.ws)},
+		Custom:             []core.Tool{submitPRDTool(&sink, a.ws, req.Document)},
 		BuiltinTools:       agentrun.WithCodeSearch(agentrun.ReadOnlyFileTools, a.codeSearch),
 		MaxTokens:          maxTokens,
 		LoadProjectContext: true,
@@ -271,7 +289,7 @@ func (a *agentAuthor) Revise(ctx context.Context, req revisionRequest) (PRD, []D
 	var sink revisionSink
 	res, err := a.runner.Run(ctx, a.reviewPhase(agentrun.PhasePRDRevision, prdRevisionSystemPrompt(),
 		prdRevisionUserPrompt(req), req.reviewRequest, ToolSubmitPRDRevision,
-		newRevisionTool(&sink, req.PRD, req.Findings, req.Input, a.ws)))
+		newRevisionTool(&sink, req.PRD, req.Findings, req.Input, a.ws, req.Document)))
 	if err != nil {
 		return PRD{}, nil, res, err
 	}
@@ -306,7 +324,7 @@ func (a *agentAuthor) GenerateArtifact(ctx context.Context, req artifactRequest)
 	}
 	var audit func(map[string]any) error
 	if req.Step == afspec.StepTasks {
-		audit = req.Profile.AuditTasks
+		audit = joinAudits(req.Profile.AuditTasks, dependencyAudit(req.Dependencies))
 	}
 
 	var sink artifactSink

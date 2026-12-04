@@ -14,6 +14,7 @@ const (
 	WarnCommentsUnreadable       = envelope.WarnCommentsUnreadable
 	WarnCommentsTruncated        = envelope.WarnCommentsTruncated
 	WarnPRDStatusDraft           = envelope.WarnPRDStatusDraft
+	WarnPRDSpecRefUnknown        = envelope.WarnPRDSpecRefUnknown
 	WarnEffortClamped            = envelope.WarnEffortClamped
 	WarnCodeSearchUnavailable    = envelope.WarnCodeSearchUnavailable
 	WarnSpecsDirUnreadable       = envelope.WarnSpecsDirUnreadable
@@ -66,6 +67,7 @@ var warnStages = map[WarnCode]string{
 	WarnNameFlagIgnored:          "usage",
 	WarnRepoMapBuildFailed:       "repo_map",
 	WarnScopeRenamed:             "prd",
+	WarnPRDSpecRefUnknown:        "prd",
 	WarnScopeCountMismatch:       "prd",
 	WarnRelevantFilesUnavailable: "prd",
 	WarnToolErrors:               "phase",

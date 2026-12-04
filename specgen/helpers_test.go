@@ -132,6 +132,11 @@ type scriptedAuthor struct {
 
 	// shapes bends the fixture for the packages it names, by spec name.
 	shapes map[string]packageShape
+	// retry is the shape a package's artifact is submitted again with, by
+	// spec name, when the submission before it is turned back; turnedBack
+	// holds why each one was.
+	retry      map[string]packageShape
+	turnedBack []string
 
 	// prdCost is the spend every PRD phase reports.
 	prdCost float64
@@ -208,10 +213,27 @@ func (a *scriptedAuthor) GenerateArtifact(_ context.Context, req artifactRequest
 		}
 		return content, res, nil
 	}
-	if err := validateArtifactContent(content, req.Step, req.Partial); err != nil {
+	err := submitArtifact(req, content)
+	if s, ok := a.retry[req.SpecName]; ok && err != nil {
+		a.turnedBack = append(a.turnedBack, err.Error())
+		s.apply(req.Step, content)
+		err = submitArtifact(req, content)
+	}
+	if err != nil {
 		return nil, res, err
 	}
 	return content, res, nil
+}
+
+// submitArtifact checks content as the step's submit tool does for req, the
+// project's own tooling aside, and records it in req.Partial when it passes.
+func submitArtifact(req artifactRequest, content map[string]any) error {
+	var audit func(map[string]any) error
+	if req.Step == afspec.StepTasks {
+		audit = dependencyAudit(req.Dependencies)
+	}
+	_, err := checkArtifact(content, req.Step, req.Partial, audit, false)
+	return err
 }
 
 func (a *scriptedAuthor) WriteArchitecture(_ context.Context, req architectureRequest) (string, agentrun.Result, error) {
@@ -276,11 +298,18 @@ type packageShape struct {
 	dependsOn string
 	// actor, when set, is the actor of every step of its execution paths.
 	actor string
+	// lite makes it a lite package's: its requirements have no execution
+	// path.
+	lite bool
 }
 
 func (s packageShape) apply(step afspec.GenerationStep, content map[string]any) {
 	switch step {
 	case afspec.StepRequirements:
+		if s.lite {
+			delete(content, "execution_paths")
+			return
+		}
 		if s.actor == "" {
 			return
 		}

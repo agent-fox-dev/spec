@@ -65,7 +65,7 @@ func TestRevisionTool_AcceptsAnAnsweredRevision(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sink revisionSink
-			tool := newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", nil)
+			tool := newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", nil, nil)
 			r := submitRevision(t, tool, map[string]any{"body": tc.body, "dispositions": tc.dispositions})
 			if !r.OK || !r.Terminate {
 				t.Fatalf("%+v", r)
@@ -114,7 +114,7 @@ func TestRevisionTool_KeepsWhatItDoesNotReplace(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sink revisionSink
-			tool := newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", ws)
+			tool := newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", ws, nil)
 			payload := map[string]any{"body": revisedIntentBody, "dispositions": []any{fixed("R1-F1")}}
 			for k, v := range tc.extra {
 				payload[k] = v
@@ -135,13 +135,15 @@ func TestRevisionTool_KeepsWhatItDoesNotReplace(t *testing.T) {
 func TestRevisionTool_TurnsBackAnInvalidRevision(t *testing.T) {
 	ws := revisionWorkspace(t)
 	prd := prdUnderRevision()
-	// The body checks are the PRD tool's, with its codes.
-	prdToolCode := func(body string) string {
+	// The body checks are the PRD tool's, with its codes, on a run on a PRD
+	// document as on any other.
+	prdToolCode := func(body string, doc *documentInput) string {
 		var s prdSink
-		return submitPRDTool(&s, nil).Execute(context.Background(),
+		return submitPRDTool(&s, nil, doc).Execute(context.Background(),
 			mustJSON(t, map[string]any{"spec_name": "widget_cache", "title": "Widget cache", "body": body})).Error
 	}
 	noIntent, frontmatter := "## Goals\n\n- no intent here\n", "---\ntitle: x\n---\n## Intent\n\nan intent\n"
+	document := &documentInput{intent: "old intent"}
 	for _, tc := range []struct {
 		name     string
 		findings []string
@@ -149,22 +151,27 @@ func TestRevisionTool_TurnsBackAnInvalidRevision(t *testing.T) {
 		code     string
 		want     []string
 		notWant  []string
+		// doc is the run's PRD document, nil for any other input.
+		doc *documentInput
 	}{
 		{"missing, duplicated and unknown answers", []string{"R1-F1", "R1-F2", "R1-F3"},
 			map[string]any{"body": revisedIntentBody, "dispositions": []any{fixed("R1-F1"), fixed("R1-F1"), fixed("R1-F2"), fixed("R1-F9")}},
-			"invalid_dispositions", []string{"no disposition for R1-F3", "answered twice: R1-F1", "R1-F9: not one of"}, nil},
+			"invalid_dispositions", []string{"no disposition for R1-F3", "answered twice: R1-F1", "R1-F9: not one of"}, nil, nil},
 		{"a body with no Intent", []string{"R1-F1"},
-			map[string]any{"body": noIntent, "dispositions": []any{fixed("R1-F1")}}, prdToolCode(noIntent), nil, nil},
+			map[string]any{"body": noIntent, "dispositions": []any{fixed("R1-F1")}}, prdToolCode(noIntent, nil), nil, nil, nil},
 		{"a body with frontmatter", []string{"R1-F1"},
-			map[string]any{"body": frontmatter, "dispositions": []any{fixed("R1-F1")}}, prdToolCode(frontmatter), nil, nil},
+			map[string]any{"body": frontmatter, "dispositions": []any{fixed("R1-F1")}}, prdToolCode(frontmatter, nil), nil, nil, nil},
+		{"an Intent that is not the PRD document intent", []string{"R1-F1"},
+			map[string]any{"body": revisedIntentBody, "dispositions": []any{fixed("R1-F1")}},
+			prdToolCode(revisedIntentBody, document), []string{"Intent", "verbatim", "old intent"}, nil, document},
 		{"relevant files that are not regular files", []string{"R1-F1"},
 			map[string]any{"body": revisedIntentBody, "dispositions": []any{fixed("R1-F1")},
 				"relevant_files": []map[string]string{{"path": "missing.go", "why": "w"}, {"path": "d", "why": "w"}, {"path": "a.go", "why": "w"}}},
-			"invalid_relevant_files", []string{"missing.go", ", d"}, []string{"a.go"}},
+			"invalid_relevant_files", []string{"missing.go", ", d"}, []string{"a.go"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sink revisionSink
-			r := submitRevision(t, newRevisionTool(&sink, prd, roundFindings(tc.findings...), "", ws), tc.payload)
+			r := submitRevision(t, newRevisionTool(&sink, prd, roundFindings(tc.findings...), "", ws, tc.doc), tc.payload)
 			if r.OK || r.Terminate || r.Error != tc.code {
 				t.Fatalf("result %+v, want %s", r, tc.code)
 			}
@@ -184,7 +191,7 @@ func TestRevisionTool_TurnsBackAnInvalidRevision(t *testing.T) {
 		})
 	}
 	var sink revisionSink
-	if r := newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", nil).Execute(context.Background(),
+	if r := newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", nil, nil).Execute(context.Background(),
 		json.RawMessage(`{"body":7}`)); r.OK || r.Error != "invalid_arguments" {
 		t.Errorf("arguments that are not a revision: %+v", r)
 	}
@@ -196,7 +203,7 @@ func TestRevisionTool_TurnsBackAnInvalidRevision(t *testing.T) {
 func revise(t *testing.T, prd PRD, findings []Finding, input string, ws *workspace.Workspace, body string, answers ...any) (core.ToolResult, bool) {
 	t.Helper()
 	var sink revisionSink
-	r := submitRevision(t, newRevisionTool(&sink, prd, findings, input, ws), map[string]any{"body": body, "dispositions": answers})
+	r := submitRevision(t, newRevisionTool(&sink, prd, findings, input, ws, nil), map[string]any{"body": body, "dispositions": answers})
 	_, _, recorded := sink.get()
 	return r, recorded
 }
@@ -230,7 +237,7 @@ func TestRevisionTool_TakesTheFourDispositionsAndNothingElse(t *testing.T) {
 	for name, submitted := range byDisposition {
 		t.Run(name, func(t *testing.T) {
 			var sink revisionSink
-			r := submitRevision(t, newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", nil),
+			r := submitRevision(t, newRevisionTool(&sink, prd, roundFindings("R1-F1"), "", nil, nil),
 				map[string]any{"body": body, "dispositions": []any{submitted}})
 			_, ds, ok := sink.get()
 			if !r.OK || !ok || len(ds) != 1 || ds[0].Disposition != name {
@@ -340,7 +347,7 @@ func TestRevisionTool_CannotChangeASeverityOrARubric(t *testing.T) {
 			submitted[k] = v
 		}
 		var sink revisionSink
-		r := submitRevision(t, newRevisionTool(&sink, prd, findings, "", nil), map[string]any{"body": revisedIntentBody, "dispositions": []any{submitted}})
+		r := submitRevision(t, newRevisionTool(&sink, prd, findings, "", nil, nil), map[string]any{"body": revisedIntentBody, "dispositions": []any{submitted}})
 		_, ds, ok := sink.get()
 		if !r.OK || !ok {
 			t.Fatalf("%v: turned back: %+v", extra, r)

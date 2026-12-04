@@ -128,12 +128,13 @@ func dispositionsSchema() *schema.Schema {
 // newRevisionTool is the terminator of the revision of current, answering
 // findings, the findings of this round. input is the text the PRD was written
 // from, and ws the repository: a contest's counter-evidence must be found in
-// one of them or in current.
+// one of them or in current. doc is what the run's PRD document says, nil for
+// any other input: the revised body is checked as the PRD tool checks one.
 //
 // What the revision does not supply it keeps: an omitted optional field
 // keeps the earlier value, so a reviser that forgets to repeat the open
 // questions does not drop them from the PRD.
-func newRevisionTool(sink *revisionSink, current PRD, findings []Finding, input string, ws *workspace.Workspace) core.Tool {
+func newRevisionTool(sink *revisionSink, current PRD, findings []Finding, input string, ws *workspace.Workspace, doc *documentInput) core.Tool {
 	return core.Tool{
 		Name: ToolSubmitPRDRevision,
 		Description: "Submit the revised PRD and your answer to every finding, and end this phase. Call this " +
@@ -159,7 +160,7 @@ func newRevisionTool(sink *revisionSink, current PRD, findings []Finding, input 
 			if bad, ok := checkDispositions(findings, payload.Dispositions, evidenceSources{current.Body, input, ws}, payload.Body); !ok {
 				return bad
 			}
-			if bad, ok := checkPRDBody(payload.Body); !ok {
+			if bad, ok := checkPRDBody(payload.Body, doc); !ok {
 				return bad
 			}
 
