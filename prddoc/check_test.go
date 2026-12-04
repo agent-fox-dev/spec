@@ -1,8 +1,10 @@
 package prddoc
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -231,6 +233,294 @@ func TestCheck_ResolvesIDsInOneIDSpace(t *testing.T) {
 			assertLine(t, l, tc.passed, tc.about)
 			if l.Level != LevelMust {
 				t.Errorf("level %q; want %q", l.Level, LevelMust)
+			}
+		})
+	}
+}
+
+// shouldLine is the should line id of the checklist of doc.
+func shouldLine(t *testing.T, doc *Document, id string) Line {
+	t.Helper()
+	l := lineOf(t, Check(doc, checkOptions(t)), id)
+	if l.Level != LevelShould {
+		t.Errorf("%s: level %q; want %q", id, l.Level, LevelShould)
+	}
+	return l
+}
+
+// requirementsOf is a requirements section of the items.
+func requirementsOf(items ...Item) Section {
+	return Section{ID: "requirements", Kind: "requirements", Items: items}
+}
+
+// splitOf is a split section of the parts.
+func splitOf(parts ...Item) Section {
+	return Section{ID: "split", Kind: "split", Items: parts}
+}
+
+// areas are n top-level requirement items a1 to an.
+func areas(n int) []Item {
+	items := make([]Item, n)
+	for i := range items {
+		items[i] = Item{ID: fmt.Sprintf("a%d", i+1), Title: "An area", Text: "It does."}
+	}
+	return items
+}
+
+// The goals, non_goals and background lines each pass exactly when the
+// section of that kind is there and has a text that is not white space or at
+// least one item, and fail naming the line otherwise.
+func TestCheck_PassesAContentSectionWithTextOrAnItem(t *testing.T) {
+	for _, kind := range []string{"goals", "non_goals", "background"} {
+		for _, tc := range []struct {
+			name    string
+			section *Section
+			passed  bool
+		}{
+			{"section missing", nil, false},
+			{"section with one item", &Section{Items: []Item{{ID: "one", Text: "One."}}}, true},
+			{"section with text only", &Section{Text: "What there is."}, true},
+			{"section with white-space text and no items", &Section{Text: " \n\t"}, false},
+			{"section with an empty items list", &Section{Items: []Item{}}, false},
+		} {
+			t.Run(kind+"/"+tc.name, func(t *testing.T) {
+				doc := document(Section{ID: "intent", Kind: "intent", Text: "Why."})
+				if tc.section != nil {
+					s := *tc.section
+					s.ID, s.Kind = "the-"+kind, kind
+					doc.Sections = append(doc.Sections, s)
+				}
+				var about []string
+				if !tc.passed {
+					about = []string{kind}
+				}
+				assertLine(t, shouldLine(t, doc, kind), tc.passed, about)
+			})
+		}
+	}
+}
+
+// The requirement_area line passes exactly when the requirements section has
+// an item, and fails naming the requirements otherwise.
+func TestCheck_PassesRequirementAreaOnARequirementItem(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		doc    *Document
+		passed bool
+	}{
+		{"no requirements section", document(Section{ID: "intent", Kind: "intent", Text: "Why."}), false},
+		{"a requirements section with text only", document(Section{ID: "requirements", Kind: "requirements", Text: "It does."}), false},
+		{"a requirements section with one item", document(requirementsOf(Item{ID: "read", Text: "Read."})), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var about []string
+			if !tc.passed {
+				about = []string{"requirements"}
+			}
+			assertLine(t, shouldLine(t, tc.doc, "requirement_area"), tc.passed, about)
+		})
+	}
+}
+
+// The flow line passes exactly when a requirement item at either level is
+// tagged flow; under the lite profile it does not apply, and passes with a
+// note that names the profile.
+func TestCheck_PassesFlowOnAFlowItemOrUnderTheLiteProfile(t *testing.T) {
+	withProfile := func(profile string, items ...Item) *Document {
+		doc := document(requirementsOf(items...))
+		doc.Profile = profile
+		return doc
+	}
+	constraint := Item{ID: "fast", Text: "Fast.", Tag: "constraint"}
+
+	for _, tc := range []struct {
+		name   string
+		doc    *Document
+		passed bool
+		note   bool
+	}{
+		{"a top-level item tagged flow", withProfile("", Item{ID: "land", Text: "Land.", Tag: "flow"}), true, false},
+		{"only a nested item tagged flow", withProfile("", Item{ID: "read", Text: "Read.",
+			Items: []Item{{ID: "land", Text: "Land.", Tag: "flow"}}}), true, false},
+		{"only constraint tags", withProfile("", constraint, Item{ID: "read", Text: "Read.",
+			Items: []Item{{ID: "small", Text: "Small.", Tag: "constraint"}}}), false, false},
+		{"no profile and no flow", withProfile("", Item{ID: "read", Text: "Read."}), false, false},
+		{"profile full and no flow", withProfile("full", Item{ID: "read", Text: "Read."}), false, false},
+		{"profile lite and no flow", withProfile("lite", constraint), true, true},
+		{"profile lite and a flow", withProfile("lite", Item{ID: "land", Text: "Land.", Tag: "flow"}), true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var about []string
+			if !tc.passed {
+				about = []string{"requirements"}
+			}
+			l := shouldLine(t, tc.doc, "flow")
+			assertLine(t, l, tc.passed, about)
+			if tc.note && !strings.Contains(l.Note, "lite") {
+				t.Errorf("note %q; want one that names the profile lite", l.Note)
+			}
+			if !tc.note && l.Note != "" {
+				t.Errorf("note %q; want none", l.Note)
+			}
+		})
+	}
+}
+
+// The size line passes exactly when the requirements have at most six
+// top-level items, or the document has a split with at least one part;
+// nested items do not count.
+func TestCheck_PassesSizeUpToSixAreasOrWithASplit(t *testing.T) {
+	nested := areas(6)
+	for i := range nested {
+		nested[i].Items = make([]Item, 9)
+		for j := range nested[i].Items {
+			nested[i].Items[j] = Item{ID: fmt.Sprintf("%s-%d", nested[i].ID, j+1), Text: "A piece."}
+		}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		doc    *Document
+		passed bool
+	}{
+		{"0 areas", document(requirementsOf()), true},
+		{"6 areas", document(requirementsOf(areas(6)...)), true},
+		{"7 areas and no split", document(requirementsOf(areas(7)...)), false},
+		{"7 areas and a split with one part", document(requirementsOf(areas(7)...),
+			splitOf(Item{ID: "all", Text: "All.", Covers: []string{"a1", "a2", "a3", "a4", "a5", "a6", "a7"}})), true},
+		{"7 areas and a split section with no items", document(requirementsOf(areas(7)...), splitOf()), false},
+		{"6 areas each with 9 nested items", document(requirementsOf(nested...)), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var about []string
+			if !tc.passed {
+				about = []string{"requirements"}
+			}
+			assertLine(t, shouldLine(t, tc.doc, "size"), tc.passed, about)
+		})
+	}
+}
+
+// The nothing_suggested line fails on every item that carries suggested, at
+// either level and in any section, parts included, naming each in document
+// order.
+func TestCheck_NamesEverySuggestedItemInDocumentOrder(t *testing.T) {
+	example, err := Load(filepath.Join("..", "specification", "examples", "05-push-a-workspace-branch-to-the-forge.prd.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name   string
+		doc    *Document
+		passed bool
+		about  []string
+	}{
+		{"nothing suggested", complete(), true, nil},
+		{"a suggested goal", document(Section{ID: "goals", Kind: "goals", Items: []Item{
+			{ID: "one-call", Text: "One call."}, {ID: "no-write", Text: "No write.", Suggested: true}}}),
+			false, []string{"no-write"}},
+		{"a suggested nested requirement item and a suggested part", document(
+			requirementsOf(Item{ID: "read", Text: "Read.", Items: []Item{{ID: "parse", Text: "Parse.", Suggested: true}}}),
+			splitOf(Item{ID: "first", Text: "First.", Covers: []string{"read"}, Suggested: true})),
+			false, []string{"parse", "first"}},
+		{"the example document", example, false, []string{"deadline"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertLine(t, shouldLine(t, tc.doc, "nothing_suggested"), tc.passed, tc.about)
+		})
+	}
+}
+
+// The split_covers line passes exactly when every top-level requirement item
+// is covered by exactly one part, every covers entry names a top-level
+// requirement item, no part covers more than six, and every after entry names
+// a part listed before it. Otherwise it names, once each and in document
+// order, the areas not covered once, the covers targets that are no area and
+// the parts that cover too much or build on a part not before them.
+func TestCheck_PassesSplitCoversWhenTheSplitHoldsTogether(t *testing.T) {
+	// The proposal's split of hub's PRD 02: five areas in four parts.
+	forge := func(suggested bool) *Document {
+		return document(
+			requirementsOf(
+				Item{ID: "forge-client", Text: "The client."},
+				Item{ID: "api-reads", Text: "The reads."},
+				Item{ID: "api-writes", Text: "The writes."},
+				Item{ID: "webhook-ingress", Text: "The ingress."},
+				Item{ID: "upstream-targets", Text: "Upstream targets."}),
+			splitOf(
+				Item{ID: "forge-client-reads", Text: "The client and the reads.", Covers: []string{"forge-client", "api-reads"}, Suggested: suggested},
+				Item{ID: "forge-writes", Text: "The writes.", Covers: []string{"api-writes"}, After: []string{"forge-client-reads"}, Suggested: suggested},
+				Item{ID: "forge-webhook-ingress", Text: "The ingress.", Covers: []string{"webhook-ingress"}, After: []string{"forge-writes"}, Suggested: suggested},
+				Item{ID: "forge-upstream-targets", Text: "Upstream.", Covers: []string{"upstream-targets"}, After: []string{"forge-writes"}, Suggested: true}))
+	}
+	part := func(id string, covers []string, after ...string) Item {
+		return Item{ID: id, Text: "A part.", Covers: covers, After: after}
+	}
+	three := requirementsOf(areas(3)...)
+
+	for _, tc := range []struct {
+		name   string
+		doc    *Document
+		passed bool
+		about  []string
+	}{
+		{"the proposal's four-part split over its five areas", forge(false), true, nil},
+		{"one area in no part", document(three,
+			splitOf(part("p1", []string{"a1"}), part("p2", []string{"a3"}))), false, []string{"a2"}},
+		{"one area in two parts", document(three,
+			splitOf(part("p1", []string{"a1", "a2"}), part("p2", []string{"a2", "a3"}))), false, []string{"a2"}},
+		{"a part covering 7 areas", document(requirementsOf(areas(8)...),
+			splitOf(part("big", []string{"a1", "a2", "a3", "a4", "a5", "a6", "a7"}), part("rest", []string{"a8"}))),
+			false, []string{"big"}},
+		{"a part whose after names a later part", document(three,
+			splitOf(part("p1", []string{"a1"}, "p2"), part("p2", []string{"a2", "a3"}))), false, []string{"p1"}},
+		{"a part whose after names itself", document(three,
+			splitOf(part("p1", []string{"a1"}), part("p2", []string{"a2", "a3"}, "p2"))), false, []string{"p2"}},
+		{"covers naming a goal", document(
+			Section{ID: "goals", Kind: "goals", Items: []Item{{ID: "fast", Text: "Fast."}}}, three,
+			splitOf(part("p1", []string{"a1", "a2", "a3", "fast"}))), false, []string{"fast"}},
+		{"covers naming a nested requirement item", document(
+			requirementsOf(Item{ID: "read", Text: "Read.", Items: []Item{{ID: "parse", Text: "Parse."}}}),
+			splitOf(part("p1", []string{"read"}), part("p2", []string{"parse"}))), false, []string{"parse"}},
+		{"all parts suggested but otherwise sound", forge(true), true, nil},
+		// Each id is placed where it first occurs in the document, as an
+		// item's id or a covers entry: the goal before the areas, the area
+		// covered twice before the one covered by none, a target that names
+		// nothing at its covers entry, then the part.
+		{"each fault once, in document order", document(
+			Section{ID: "goals", Kind: "goals", Items: []Item{{ID: "g", Text: "A goal."}}}, three,
+			splitOf(part("p1", []string{"a1", "g", "gone"}), part("p2", []string{"a1", "a3", "g"}, "p3"), part("p3", nil))),
+			false, []string{"g", "a1", "a2", "gone", "p2"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := shouldLine(t, tc.doc, "split_covers")
+			assertLine(t, l, tc.passed, tc.about)
+			if l.Note != "" {
+				t.Errorf("note %q; want none for a document with a split", l.Note)
+			}
+		})
+	}
+}
+
+// A document without a split, or with a split section that has no parts,
+// passes split_covers with a note that says there is no split.
+func TestCheck_PassesSplitCoversWithANoteWithoutASplit(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		doc  *Document
+	}{
+		{"no split section", document(requirementsOf(areas(3)...))},
+		{"a split section with an empty items list", document(requirementsOf(areas(3)...),
+			Section{ID: "split", Kind: "split", Items: []Item{}})},
+		{"a split section with text only", document(requirementsOf(areas(3)...),
+			Section{ID: "split", Kind: "split", Text: "One package will do."})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := shouldLine(t, tc.doc, "split_covers")
+			assertLine(t, l, true, nil)
+			if strings.TrimSpace(l.Note) == "" {
+				t.Error("the line has no note")
 			}
 		})
 	}
