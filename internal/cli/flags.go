@@ -51,8 +51,8 @@ type Common struct {
 	// Detail selects the result view on stdout: "summary" (the default) or
 	// "full".
 	Detail string
-	// InputKind forces how the argument is classified: "file", "text",
-	// "issue" or "stdin". Empty means guess.
+	// InputKind forces how the argument is classified: "file", "prd",
+	// "text", "issue" or "stdin". Empty means guess.
 	InputKind string
 	// DryRun makes no change on disk or on a forge.
 	DryRun bool
@@ -143,7 +143,7 @@ func (c *Common) Register(fs *flag.FlagSet) {
 	fs.BoolVar(&c.Version, "version", false, "print the build identity and exit")
 	fs.Var((*contextFlag)(&c.Context), "context", "additional context for the model, repeatable")
 	fs.StringVar(&c.Detail, "detail", "summary", "result view: summary (a trimmed subset) or full (everything computed)")
-	fs.StringVar(&c.InputKind, "input-kind", "", "force how the argument is classified: file, text, issue or stdin; a mismatch is a usage error (default: guess)")
+	fs.StringVar(&c.InputKind, "input-kind", "", "force how the argument is classified: file, prd, text, issue or stdin; a mismatch is a usage error (default: guess)")
 	fs.BoolVar(&c.DryRun, "dry-run", false, "write nothing to disk or to a forge; report what would have been written")
 	fs.StringVar(&c.Output, "output", "", "also write a copy of the stdout envelope to this file, atomically and before stdout")
 	fs.IntVar(&c.RepoMapTokens, "repo-map-tokens", DefaultRepoMapTokens, "token budget of the repository map in every phase's prompt; 0 disables the map")
@@ -170,10 +170,10 @@ func (c *Common) Validate() error {
 		errs = append(errs, fmt.Errorf("--detail must be %q or %q, got %q", "summary", "full", c.Detail))
 	}
 	switch c.InputKind {
-	case "", string(KindFile), string(KindText), string(KindIssue), string(KindStdin):
+	case "", string(KindFile), string(KindPRD), string(KindText), string(KindIssue), string(KindStdin):
 	default:
-		errs = append(errs, fmt.Errorf("--input-kind must be one of %q, %q, %q or %q, got %q",
-			KindFile, KindText, KindIssue, KindStdin, c.InputKind))
+		errs = append(errs, fmt.Errorf("--input-kind must be one of %q, %q, %q, %q or %q, got %q",
+			KindFile, KindPRD, KindText, KindIssue, KindStdin, c.InputKind))
 	}
 	if c.Budget < 0 {
 		errs = append(errs, errors.New("--budget cannot be negative"))

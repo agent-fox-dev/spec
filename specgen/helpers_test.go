@@ -738,6 +738,42 @@ func fileOptions(ws *workspace.Workspace, a author) Options {
 	return o
 }
 
+// prdDocument is a PRD document with the status given, empty for none, an
+// intent, and the sections given after it.
+func prdDocument(status string, sections ...any) map[string]any {
+	doc := map[string]any{
+		"schema_version": 1,
+		"title":          "Load and validate spec packages",
+		"sections": append([]any{
+			map[string]any{"id": "intent", "kind": "intent", "text": "A library that loads and validates spec packages."},
+		}, sections...),
+	}
+	if status != "" {
+		doc["status"] = status
+	}
+	return doc
+}
+
+// documentOptions is newOptions on doc, written to
+// .specs/prd/10-packages.prd.json in ws and read as the shell reads its
+// argument.
+func documentOptions(t *testing.T, ws *workspace.Workspace, a author, doc any) Options {
+	t.Helper()
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(ws.Root(), ".specs", "prd", "10-packages.prd.json")
+	writeFiles(t, ws.Root(), map[string]string{".specs/prd/10-packages.prd.json": string(raw)})
+	in, err := cli.Resolve(context.Background(), path, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("the document is not read: %v", err)
+	}
+	o := newOptions(ws, a)
+	o.Input = in
+	return o
+}
+
 // adversarialOptions is newOptions with the review on and rv as its model
 // half.
 func adversarialOptions(t *testing.T, a author, rv reviewer, rounds int) Options {

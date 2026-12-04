@@ -170,3 +170,43 @@ func siblingLine(t *testing.T, what, help string) {
 		t.Errorf("%s: the title line %q does not come before the sentence:\n%s", what, title, before)
 	}
 }
+
+// writeDocument writes content to dir/name, creating dir, and returns the
+// path: a string as it is, anything else as JSON.
+func writeDocument(t *testing.T, dir, name string, content any) string {
+	t.Helper()
+	raw, ok := content.(string)
+	if !ok {
+		b, err := json.Marshal(content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = string(b)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// treeOf is every path under root, relative to it, in walk order.
+func treeOf(t *testing.T, root string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(root, func(path string, _ os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		out = append(out, rel)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}

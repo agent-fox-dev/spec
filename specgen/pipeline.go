@@ -359,8 +359,13 @@ const (
 	CategoryDisk = envelope.CategoryDisk
 )
 
-// Preflight validates the run options before spending turns or tokens.
+// Preflight validates the run options before spending turns or tokens. A
+// PRD document is checked first: its must lines are the input's own, and
+// none of the other refusals says anything about it.
 func Preflight(ctx context.Context, o Options) (*Result, *Failure) {
+	if f := documentNotReady(o); f != nil {
+		return nil, f
+	}
 	if o.Comment && !o.DryRun {
 		if o.Input.Issue == nil {
 			return nil, failf("preflight", "usage",
@@ -420,6 +425,9 @@ func RunPreflight(ctx context.Context, o Options) (*Result, error) {
 	if o.Comment && !o.DryRun {
 		add("comment_target", true, o.Input.Issue.String())
 		add("comment_credential", true, "")
+	}
+	if o.Input.Document != nil {
+		add("prd_document", true, o.Input.Origin)
 	}
 	add("schemas_valid", true, "")
 
@@ -505,6 +513,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 	if _, f := Preflight(ctx, o); f != nil {
 		return nil, f
 	}
+	warnDraftDocument(o)
 	// Whether the run has an index is decided once, here, for every phase.
 	// It is the index the Runner's phases read.
 	o.Index = runIndex(o)

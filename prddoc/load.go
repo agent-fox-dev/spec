@@ -90,6 +90,36 @@ func (e *LoadError) Error() string {
 
 func (e *LoadError) Unwrap() error { return e.Err }
 
+// maxProblems is how many schema failures LoadMessage lists before it says
+// how many more there are: one wrong value can fail many branches of the
+// schema, and the message has to stay readable.
+const maxProblems = 20
+
+// LoadMessage is how a command words why Load refused a file: for a file
+// that does not validate, every value that fails the schema by its pointer,
+// at most twenty of them and then how many more there are; for any other
+// error, the error itself.
+func LoadMessage(err error) string {
+	var le *LoadError
+	if !errors.As(err, &le) || len(le.Problems) == 0 {
+		return err.Error()
+	}
+	shown := le.Problems[:min(len(le.Problems), maxProblems)]
+	parts := make([]string, len(shown))
+	for i, p := range shown {
+		parts[i] = p.String()
+	}
+	count := fmt.Sprintf("%d errors", len(le.Problems))
+	if len(le.Problems) == 1 {
+		count = "1 error"
+	}
+	msg := fmt.Sprintf("%s does not follow prd.v1.json (%s): %s", le.File, count, strings.Join(parts, "; "))
+	if more := len(le.Problems) - len(shown); more > 0 {
+		msg += fmt.Sprintf("; and %d more", more)
+	}
+	return msg
+}
+
 // Load reads the document at path. It refuses a file that is not JSON, or
 // that does not validate against prd.v1.json, with a *LoadError, and reads it
 // no further.

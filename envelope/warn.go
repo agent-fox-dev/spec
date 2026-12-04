@@ -10,6 +10,7 @@ const (
 	WarnInputLooksLikePath       WarnCode = "input_looks_like_path"
 	WarnCommentsUnreadable       WarnCode = "comments_unreadable"
 	WarnCommentsTruncated        WarnCode = "comments_truncated"
+	WarnPRDStatusDraft           WarnCode = "prd_status_draft"
 	WarnEffortClamped            WarnCode = "effort_clamped"
 	WarnCodeSearchUnavailable    WarnCode = "code_search_unavailable"
 	WarnSpecsDirUnreadable       WarnCode = "specs_dir_unreadable"

@@ -13,6 +13,7 @@ const (
 	WarnInputLooksLikePath       = envelope.WarnInputLooksLikePath
 	WarnCommentsUnreadable       = envelope.WarnCommentsUnreadable
 	WarnCommentsTruncated        = envelope.WarnCommentsTruncated
+	WarnPRDStatusDraft           = envelope.WarnPRDStatusDraft
 	WarnEffortClamped            = envelope.WarnEffortClamped
 	WarnCodeSearchUnavailable    = envelope.WarnCodeSearchUnavailable
 	WarnSpecsDirUnreadable       = envelope.WarnSpecsDirUnreadable
@@ -56,6 +57,7 @@ var warnStages = map[WarnCode]string{
 	WarnInputLooksLikePath:       "input",
 	WarnCommentsUnreadable:       "input",
 	WarnCommentsTruncated:        "input",
+	WarnPRDStatusDraft:           "input",
 	WarnEffortClamped:            "preflight",
 	WarnCodeSearchUnavailable:    "preflight",
 	WarnSpecsDirUnreadable:       "preflight",

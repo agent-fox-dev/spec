@@ -1003,6 +1003,56 @@ func TestRunPreflight_ReportsTheConditionalChecksOnlyWhenTheyApply(t *testing.T)
 	}
 }
 
+// A document is checked as the run checks it: one whose must lines do not
+// all pass is refused with the failure Run returns for it, one that passes
+// is reported as prd_document, and an input that is no document has no such
+// entry. Nothing is written either way.
+func TestRunPreflight_ChecksADocumentAsTheRunDoes(t *testing.T) {
+	openDecision := prdDocument("ready", map[string]any{"id": "decisions", "kind": "decisions", "items": []any{
+		map[string]any{"id": "deadline", "title": "When is the deadline?", "state": "open"},
+	}})
+	t.Run("a document with an open decision", func(t *testing.T) {
+		a := newAuthor(t, "01", "test_feature")
+		o := documentOptions(t, newWorkspace(t), a, openDecision)
+		_, runErr := Run(context.Background(), o)
+		res, err := RunPreflight(context.Background(), o)
+		got, want := asFailure(t, err), asFailure(t, runErr)
+		if got.Stage != "input" || got.Category != "input" || got.Stage != want.Stage || got.Category != want.Category || got.Error() != want.Error() {
+			t.Errorf("preflight failure = %+v, run failure = %+v", got, want)
+		}
+		if res != nil || len(a.prdRequests) != 0 {
+			t.Errorf("a refusal carries a result %+v or ran %d PRD phases", res, len(a.prdRequests))
+		}
+	})
+	t.Run("a ready document", func(t *testing.T) {
+		o := documentOptions(t, newWorkspace(t), newAuthor(t, "01", "test_feature"), prdDocument("ready"))
+		o.Runner = preflightRunner(t, faux.New(), "")
+		specsDir := afspec.ResolveSpecsDir(o.SpecsDir, o.Workspace.Root())
+		before := dirNames(t, specsDir)
+		res, err := RunPreflight(context.Background(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c, ok := findCheck(res.Preflight, "prd_document"); !ok || !c.OK || c.Detail != o.Input.Origin {
+			t.Errorf("prd_document = %+v (present %v), want ok naming %s", c, ok, o.Input.Origin)
+		}
+		if !slices.Equal(dirNames(t, specsDir), before) {
+			t.Errorf("the spec root changed: %v -> %v", before, dirNames(t, specsDir))
+		}
+	})
+	t.Run("a Markdown input", func(t *testing.T) {
+		o := fileOptions(newWorkspace(t), newAuthor(t, "01", "test_feature"))
+		o.Runner = preflightRunner(t, faux.New(), "")
+		res, err := RunPreflight(context.Background(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c, ok := findCheck(res.Preflight, "prd_document"); ok {
+			t.Errorf("an input that is no document has %+v", c)
+		}
+	})
+}
+
 // A refusal is the pipeline's own Preflight failure, verbatim, with no
 // result: a partial checklist would be a second answer to "would this start".
 func TestRunPreflight_RefusesAsTheRunWould(t *testing.T) {
