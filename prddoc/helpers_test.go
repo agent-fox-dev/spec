@@ -393,3 +393,124 @@ func (g *generator) externalPackages() []Item {
 	}
 	return items
 }
+
+// imported is the document Import reads from md under path. It fails the
+// test when Import refuses md or the document does not validate against the
+// schema, which only Load checks, from a file.
+func imported(t *testing.T, md, path string) *Document {
+	t.Helper()
+	doc, err := Import([]byte(md), path)
+	if err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	validates(t, doc)
+	return doc
+}
+
+// texts are the section texts and the item titles and texts of doc, nested
+// items included.
+func texts(doc *Document) []string {
+	var out []string
+	var walk func([]Item)
+	walk = func(items []Item) {
+		for _, it := range items {
+			out = append(out, it.Title, it.Text)
+			walk(it.Items)
+		}
+	}
+	for _, s := range doc.Sections {
+		out = append(out, s.Title, s.Text)
+		walk(s.Items)
+	}
+	return out
+}
+
+// countItems is how many items doc holds, nested items included.
+func countItems(doc *Document) int {
+	n := 0
+	var walk func([]Item)
+	walk = func(items []Item) {
+		n += len(items)
+		for _, it := range items {
+			walk(it.Items)
+		}
+	}
+	for _, s := range doc.Sections {
+		walk(s.Items)
+	}
+	return n
+}
+
+// sectionOf is the section of doc with the id, or fails the test.
+func sectionOf(t *testing.T, doc *Document, id string) Section {
+	t.Helper()
+	for _, s := range doc.Sections {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("no section %s in %+v", id, doc.Sections)
+	return Section{}
+}
+
+// piece is what an item says, without its id.
+type piece struct{ title, text, tag, state, reason string }
+
+// pieces are what items say, in order.
+func pieces(items []Item) []piece {
+	out := make([]piece, 0, len(items))
+	for _, it := range items {
+		out = append(out, piece{it.Title, it.Text, it.Tag, it.State, it.Reason})
+	}
+	return out
+}
+
+// headingsOutsideFences are the lines of md that start with one to three #
+// and a space, outside fenced blocks, as they are written.
+func headingsOutsideFences(md string) []string {
+	var out []string
+	fence := ""
+	for line := range strings.SplitSeq(md, "\n") {
+		bare := strings.TrimLeft(line, " \t")
+		switch {
+		case fence != "":
+			if strings.HasPrefix(bare, fence) && strings.TrimSpace(strings.TrimLeft(bare, fence[:1])) == "" {
+				fence = ""
+			}
+		case strings.HasPrefix(bare, "```") || strings.HasPrefix(bare, "~~~"):
+			fence = bare[:len(bare)-len(strings.TrimLeft(bare, bare[:1]))]
+		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "### "):
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// withoutNestedItems is doc with the items of its items removed.
+func withoutNestedItems(doc *Document) *Document {
+	for i := range doc.Sections {
+		for j := range doc.Sections[i].Items {
+			doc.Sections[i].Items[j].Items = nil
+		}
+	}
+	return doc
+}
+
+// firstDifference is the line where a and b first differ, with its number,
+// for a failure message.
+func firstDifference(a, b string) string {
+	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
+	for i := range max(len(al), len(bl)) {
+		var x, y string
+		if i < len(al) {
+			x = al[i]
+		}
+		if i < len(bl) {
+			y = bl[i]
+		}
+		if x != y || i >= len(al) || i >= len(bl) {
+			return fmt.Sprintf("line %d: %q, then %q", i+1, x, y)
+		}
+	}
+	return "none"
+}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -176,6 +177,9 @@ func TestImport_DryRunGivesTheDocumentAndWritesNothing(t *testing.T) {
 	}
 }
 
+// lineNumber is a line a message names.
+var lineNumber = regexp.MustCompile(`line [0-9]+`)
+
 // Markdown that is no PRD is refused at the import: an empty file, no #
 // title before the first ## heading, a second # title, or frontmatter. The
 // message names the file, the reason and, but for an empty file, the line;
@@ -188,9 +192,9 @@ func TestImport_RefusesMarkdownThatIsNoPRD(t *testing.T) {
 	}{
 		{"an empty file", "", []string{"empty"}},
 		{"a section before any title", "## Intent\n\nWhy.\n", []string{"no title", "line 1"}},
-		{"a second title", "# A\n\n## Intent\n\nWhy.\n\n# B\n", []string{"line 7"}},
+		{"a second title", "# A\n\n## Intent\n\nWhy.\n\n# B\n", []string{"second", "line 7"}},
 		{"frontmatter", "---\ntitle: x\n---\n\n# A\n\n## Intent\n\nWhy.\n", []string{"frontmatter", "line 1"}},
-		{"a title only inside a fenced block", "```\n# A\n```\n\n## Intent\n\nWhy.\n", []string{"no title"}},
+		{"a title only inside a fenced block", "```\n# A\n```\n\n## Intent\n\nWhy.\n", []string{"no title", "line 5"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -206,6 +210,9 @@ func TestImport_RefusesMarkdownThatIsNoPRD(t *testing.T) {
 				if !strings.Contains(env.Error.Message, want) {
 					t.Errorf("the message does not say %q: %s", want, env.Error.Message)
 				}
+			}
+			if tc.md != "" && !lineNumber.MatchString(env.Error.Message) {
+				t.Errorf("the message names no line: %s", env.Error.Message)
 			}
 			if got := namesIn(t, dir); !slices.Equal(got, []string{"10-name.md"}) {
 				t.Errorf("the directory holds %v; want the Markdown alone", got)

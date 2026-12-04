@@ -111,16 +111,17 @@ func Import(markdown []byte, path string) (*Document, error)
     and no clock, so the same Markdown always gives the same document (ADR 14),
     and it sets no x- key, which are an application's data (ADR 18).
 
-    Lines inside a fenced block are text, never a heading or a list entry. A
-    first line that is an HTML comment, as a render opens with, is skipped; text
-    between the title and the first ## heading is the custom section preamble.
-    The intent keeps its body, less the empty lines around it, as its text.
-    Requirements and Verified External API make an item of each ### heading; any
-    other section whose body is an optional text and one list to its end makes
-    an item of each entry, and keeps a body of any other form whole as its text.
-    Every section and item gets an id unique in the document, in document order.
-    Import infers no refs, covers, suggested marks or authors, and nests no
-    items.
+    A line ends in a line feed, or a carriage return and a line feed, and a byte
+    order mark before the first line is not read. Lines inside a fenced block
+    are text, never a heading or a list entry. A first line that is an HTML
+    comment, as a render opens with, is skipped; text between the title and the
+    first ## heading is the custom section preamble. The intent keeps its body,
+    less the empty lines around it, as its text. Requirements and Verified
+    External API make an item of each ### heading; any other section whose body
+    is an optional text and one list to its end makes an item of each entry,
+    and keeps a body of any other form whole as its text. Every section and item
+    gets an id unique in the document, in document order. Import infers no refs,
+    covers, suggested marks or authors, and nests no items.
 
     A file that is empty, opens with frontmatter, has no # title before its
     first ## heading or has a second # title is refused with an *ImportError.

@@ -13,68 +13,23 @@ import (
 	"testing"
 )
 
-// imported is the document Import reads from md under path. It fails the
-// test when Import refuses md or the document does not validate against the
-// schema, which only Load checks, from a file.
-func imported(t *testing.T, md, path string) *Document {
-	t.Helper()
-	doc, err := Import([]byte(md), path)
-	if err != nil {
-		t.Fatalf("Import: %v", err)
-	}
-	validates(t, doc)
-	return doc
-}
-
-// texts are the section texts and the item titles and texts of doc, nested
-// items included.
-func texts(doc *Document) []string {
-	var out []string
-	var walk func([]Item)
-	walk = func(items []Item) {
-		for _, it := range items {
-			out = append(out, it.Title, it.Text)
-			walk(it.Items)
-		}
-	}
-	for _, s := range doc.Sections {
-		out = append(out, s.Title, s.Text)
-		walk(s.Items)
-	}
-	return out
-}
-
-// countItems is how many items doc holds, nested items included.
-func countItems(doc *Document) int {
-	n := 0
-	var walk func([]Item)
-	walk = func(items []Item) {
-		n += len(items)
-		for _, it := range items {
-			walk(it.Items)
-		}
-	}
-	for _, s := range doc.Sections {
-		walk(s.Items)
-	}
-	return n
-}
-
 // The document carries the schema's URL, version 1, the title, the status
 // draft and the path as it was given, with / separators; its id and name come
 // from a file named NN-name.md whose name the schema accepts, and it has no
-// timestamps, so one file imported twice marshals to the same bytes.
+// timestamps, so one file imported twice marshals to the same bytes. A byte
+// order mark before the title, which some editors write, is not read.
 func TestImport_SetsTheMembersOfTheDocument(t *testing.T) {
-	md := "# Keep a PRD as a document\n\n## Intent\n\nWhy the work is worth doing.\n"
 	for _, tc := range []struct {
-		path, source, id, name string
+		path, source, id, name, bom string
 	}{
-		{"10-keep-a-prd.md", "10-keep-a-prd.md", "10", "keep-a-prd"},
-		{"007-x.md", "007-x.md", "007", "x"},
-		{"notes.md", "notes.md", "", ""},
-		{"10-Keep_A.md", "10-Keep_A.md", "", ""},
-		{filepath.FromSlash("docs/prd/10-a-b.md"), "docs/prd/10-a-b.md", "10", "a-b"},
+		{"10-keep-a-prd.md", "10-keep-a-prd.md", "10", "keep-a-prd", ""},
+		{"007-x.md", "007-x.md", "007", "x", ""},
+		{"notes.md", "notes.md", "", "", ""},
+		{"10-Keep_A.md", "10-Keep_A.md", "", "", ""},
+		{filepath.FromSlash("docs/prd/10-a-b.md"), "docs/prd/10-a-b.md", "10", "a-b", ""},
+		{"11-with-a-bom.md", "11-with-a-bom.md", "11", "with-a-bom", "\uFEFF"},
 	} {
+		md := tc.bom + "# Keep a PRD as a document\n\n## Intent\n\nWhy the work is worth doing.\n"
 		t.Run(tc.source, func(t *testing.T) {
 			doc := imported(t, md, tc.path)
 			if doc.Schema != SchemaURL || doc.SchemaVersion != 1 || doc.Status != "draft" {
@@ -233,6 +188,9 @@ func TestImport_ReadsNothingInsideAFencedBlock(t *testing.T) {
 		{"backticks", "```\n" + inside + "\n```"},
 		{"tildes", "~~~md\n" + inside + "\n~~~"},
 		{"four backticks around a line of three", "````\n```\n" + inside + "\n```\n````"},
+		// An opening backtick fence's info string holds no backtick, so this
+		// line is inline code, and opens no block that would run to the end.
+		{"inline code at the start of a line", "```x``` is inline code."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := imported(t, prd(tc.block), "10-t.md")
@@ -270,6 +228,19 @@ func TestImport_KeepsTheIntentBodyAsItsText(t *testing.T) {
 	}
 }
 
+// A file whose lines end in a carriage return and a line feed imports to the
+// document its version with line feeds alone does: no text keeps a carriage
+// return, and a marker or a label at a line's end is read as one.
+func TestImport_ReadsCRLFLineEndsAsLineFeeds(t *testing.T) {
+	lf := "# T\n\n## Intent\n\nWhy.\n\n## Requirements\n\nSome text.\n\nConstraint:\n\n- Linux;\n- macOS.\n\n" +
+		"### An area\n\nWhat it does.\n\n## Design Decisions\n\n1. **Events?** (open)\n2. **Deadline?** Two minutes. Why: Enough.\n"
+	want := imported(t, lf, "10-t.md")
+	got := imported(t, strings.ReplaceAll(lf, "\n", "\r\n"), "10-t.md")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("with CRLF line ends:\n%+v\nwant, as with LF:\n%+v", got, want)
+	}
+}
+
 // A first line that is an HTML comment, as a render opens with, is skipped:
 // the title after it is read and the comment is in no text.
 func TestImport_SkipsAnOpeningHTMLComment(t *testing.T) {
@@ -284,30 +255,6 @@ func TestImport_SkipsAnOpeningHTMLComment(t *testing.T) {
 	if slices.ContainsFunc(texts(doc), func(s string) bool { return strings.Contains(s, "Generated from") }) {
 		t.Errorf("a text holds the comment: %q", texts(doc))
 	}
-}
-
-// sectionOf is the section of doc with the id, or fails the test.
-func sectionOf(t *testing.T, doc *Document, id string) Section {
-	t.Helper()
-	for _, s := range doc.Sections {
-		if s.ID == id {
-			return s
-		}
-	}
-	t.Fatalf("no section %s in %+v", id, doc.Sections)
-	return Section{}
-}
-
-// piece is what an item says, without its id.
-type piece struct{ title, text, tag, state, reason string }
-
-// pieces are what items say, in order.
-func pieces(items []Item) []piece {
-	out := make([]piece, 0, len(items))
-	for _, it := range items {
-		out = append(out, piece{it.Title, it.Text, it.Tag, it.State, it.Reason})
-	}
-	return out
 }
 
 // A list section whose body is an optional text and one list to its end
@@ -427,6 +374,9 @@ func TestImport_SetsNoMemberAnAuthorAddsAfterwards(t *testing.T) {
 			if countItems(doc) == 0 {
 				t.Fatalf("no items read")
 			}
+			if len(doc.Extensions) != 0 {
+				t.Errorf("the document has the x- keys %v", slices.Sorted(maps.Keys(doc.Extensions)))
+			}
 			b, err := json.Marshal(doc)
 			if err != nil {
 				t.Fatal(err)
@@ -541,6 +491,8 @@ func TestImport_TagsAFlowArea(t *testing.T) {
 // and begin "Constraint: " or "End-to-end flow: " are untitled items tagged
 // constraint or flow, without the label, placed before the areas; one
 // followed by an unlabelled paragraph, or inside an area, stays in its text.
+// A label alone on its paragraph leads the block after it, as the render
+// writes one; before a paragraph it labels nothing and stays in the text.
 func TestImport_MakesTheClosingConstraintsAndFlowsTaggedItems(t *testing.T) {
 	area := piece{title: "An area", text: "What it does."}
 	for _, tc := range []struct {
@@ -559,6 +511,14 @@ func TestImport_MakesTheClosingConstraintsAndFlowsTaggedItems(t *testing.T) {
 			"Some text.", []piece{{tag: "constraint", text: "- Linux;\n- macOS."}, area}},
 		{"a constraint and no area", "Some text.\n\nConstraint: Linux and macOS.", "Some text.",
 			[]piece{{tag: "constraint", text: "Linux and macOS."}}},
+		{"a constraint whose text is a fenced block, after its label", "Some text.\n\nConstraint:\n\n```\nLinux\n```\n\n### An area\n\nWhat it does.",
+			"Some text.", []piece{{tag: "constraint", text: "```\nLinux\n```"}, area}},
+		{"a label alone before a paragraph", "Some text.\n\nConstraint:\n\nLinux and macOS.\n\n### An area\n\nWhat it does.",
+			"Some text.\n\nConstraint:\n\nLinux and macOS.", []piece{area}},
+		{"a label alone before a labelled paragraph", "Some text.\n\nConstraint:\n\nEnd-to-end flow: x.\n\n### An area\n\nWhat it does.",
+			"Some text.\n\nConstraint:", []piece{{tag: "flow", text: "x."}, area}},
+		{"a flow label alone before a paragraph", "End-to-end flow:\n\nA person imports a PRD.",
+			"End-to-end flow:\n\nA person imports a PRD.", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := imported(t, "# T\n\n## Requirements\n\n"+tc.body+"\n", "10-t.md")
@@ -655,6 +615,28 @@ func TestImport_ReadsThePartsOfASplit(t *testing.T) {
 	if len(items) == 2 && (items[1].ID != "a-b" || items[1].Text != "Two names." || !slices.Equal(items[1].After, []string{"c-d", "e-f"})) {
 		t.Errorf("the part after two: %+v", items[1])
 	}
+
+	// A part whose id an earlier piece took is given another, and the parts
+	// after it name the id it was given, not the earlier piece.
+	t.Run("a part renamed to keep its id unique", func(t *testing.T) {
+		md := "# T\n\n## Requirements\n\n### Forge writes\n\nWrites.\n\n## Sequencing\n\n" +
+			"1. **forge_reads**: Reads.\n2. **forge_writes**: Writes.\n3. **forge_hooks**: Hooks. After: forge_writes.\n"
+		items := sectionOf(t, imported(t, md, "10-t.md"), "split").Items
+		if len(items) != 3 || items[1].ID != "forge-writes-2" || !slices.Equal(items[2].After, []string{"forge-writes-2"}) {
+			t.Fatalf("parts %+v; want forge-writes-2, and forge-hooks after it", items)
+		}
+		parts := map[string]bool{}
+		for _, it := range items {
+			parts[it.ID] = true
+		}
+		for _, it := range items {
+			for _, a := range it.After {
+				if !parts[a] {
+					t.Errorf("%s comes after %s, which is no part of the section", it.ID, a)
+				}
+			}
+		}
+	})
 }
 
 // Each ### heading of Verified External API is an item titled with it, its
@@ -743,27 +725,6 @@ An area.
 	}
 }
 
-// headingsOutsideFences are the lines of md that start with one to three #
-// and a space, outside fenced blocks, as they are written.
-func headingsOutsideFences(md string) []string {
-	var out []string
-	fence := ""
-	for line := range strings.SplitSeq(md, "\n") {
-		bare := strings.TrimLeft(line, " \t")
-		switch {
-		case fence != "":
-			if strings.HasPrefix(bare, fence) && strings.TrimSpace(strings.TrimLeft(bare, fence[:1])) == "" {
-				fence = ""
-			}
-		case strings.HasPrefix(bare, "```") || strings.HasPrefix(bare, "~~~"):
-			fence = bare[:len(bare)-len(strings.TrimLeft(bare, bare[:1]))]
-		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "### "):
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
 // Every Markdown PRD of the repository imports into a document that
 // validates, and its render has the file's title, section and area
 // headings, in the file's order.
@@ -789,35 +750,6 @@ func TestImport_KeepsTheHeadingsOfEveryPRDOfTheRepository(t *testing.T) {
 			}
 		})
 	}
-}
-
-// withoutNestedItems is doc with the items of its items removed.
-func withoutNestedItems(doc *Document) *Document {
-	for i := range doc.Sections {
-		for j := range doc.Sections[i].Items {
-			doc.Sections[i].Items[j].Items = nil
-		}
-	}
-	return doc
-}
-
-// firstDifference is the line where a and b first differ, with its number,
-// for a failure message.
-func firstDifference(a, b string) string {
-	al, bl := strings.Split(a, "\n"), strings.Split(b, "\n")
-	for i := range max(len(al), len(bl)) {
-		var x, y string
-		if i < len(al) {
-			x = al[i]
-		}
-		if i < len(bl) {
-			y = bl[i]
-		}
-		if x != y || i >= len(al) || i >= len(bl) {
-			return fmt.Sprintf("line %d: %q, then %q", i+1, x, y)
-		}
-	}
-	return "none"
 }
 
 // A document without nested items renders, and the render imported and

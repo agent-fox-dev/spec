@@ -48,7 +48,9 @@ var (
 // document (ADR 14), and it sets no x- key, which are an application's data
 // (ADR 18).
 //
-// Lines inside a fenced block are text, never a heading or a list entry. A
+// A line ends in a line feed, or a carriage return and a line feed, and a
+// byte order mark before the first line is not read. Lines inside a fenced
+// block are text, never a heading or a list entry. A
 // first line that is an HTML comment, as a render opens with, is skipped;
 // text between the title and the first ## heading is the custom section
 // preamble. The intent keeps its body, less the empty lines around it, as
@@ -62,7 +64,9 @@ var (
 // A file that is empty, opens with frontmatter, has no # title before its
 // first ## heading or has a second # title is refused with an *ImportError.
 func Import(markdown []byte, path string) (*Document, error) {
-	md := string(markdown)
+	// Some editors open a UTF-8 file with a byte order mark, which is no
+	// part of its first line.
+	md := strings.TrimPrefix(string(markdown), "\uFEFF")
 	if strings.TrimSpace(md) == "" {
 		return nil, &ImportError{Reason: "the file is empty: a PRD has a # title and its sections"}
 	}
@@ -170,8 +174,9 @@ type mdLine struct {
 	heading string
 }
 
-// scan cuts md into its lines, without the line end of the last one, and
-// reads which are headings: a line starting with one to three # and a
+// scan cuts md into its lines, a line feed or a carriage return and a line
+// feed ending each, without the line end of the last one, and reads which
+// are headings: a line starting with one to three # and a
 // space, with text after it, outside a fenced block. Deeper headings are
 // text.
 func scan(md string) []mdLine {
@@ -179,6 +184,7 @@ func scan(md string) []mdLine {
 	out := make([]mdLine, len(raw))
 	var open *fence
 	for i, text := range raw {
+		text = strings.TrimSuffix(text, "\r")
 		out[i].text = text
 		if open != nil {
 			out[i].inFence = true
@@ -218,14 +224,17 @@ type fence struct {
 }
 
 // opensFence is the fence a line opens, after its leading white space:
-// three or more backticks or tildes. It is nil for any other line.
+// three or more backticks or tildes, and for backticks an info string
+// without one, as CommonMark has it: a line such as "```x``` is code" is
+// inline code. It is nil for any other line.
 func opensFence(text string) *fence {
 	t := strings.TrimLeft(text, " \t")
 	if t == "" || t[0] != '`' && t[0] != '~' {
 		return nil
 	}
-	n := len(t) - len(strings.TrimLeft(t, t[:1]))
-	if n < 3 {
+	info := strings.TrimLeft(t, t[:1])
+	n := len(t) - len(info)
+	if n < 3 || t[0] == '`' && strings.Contains(info, "`") {
 		return nil
 	}
 	return &fence{char: t[0], n: n}
@@ -372,20 +381,37 @@ func listSection(kind string, body []mdLine, ids idTable) (string, []Item) {
 		return bodyText(lineTexts(body)), nil
 	}
 	items := make([]Item, 0, len(entries))
+	// given is the id each part was given, by its name with hyphens: an id
+	// an earlier piece took gives the part another, and the parts after it
+	// must name that one.
+	given := map[string]string{}
 	for _, e := range entries {
 		var it Item
+		isPart := false
 		switch {
 		case kind == "decisions" && e.numbered:
 			it = decisionItem(e.body)
 		case kind == "split" && e.numbered:
-			var isPart bool
 			if it, isPart = partItem(e.body); !isPart {
 				it = titledItem(e.body)
 			}
 		default:
 			it = titledItem(e.body)
 		}
-		items = append(items, withID(it, ids))
+		name := it.ID
+		it = withID(it, ids)
+		if _, seen := given[name]; isPart && !seen {
+			given[name] = it.ID
+		}
+		items = append(items, it)
+	}
+	// Only once every part has its id, so that a part may name one after it.
+	for _, it := range items {
+		for j, name := range it.After {
+			if id, ok := given[name]; ok {
+				it.After[j] = id
+			}
+		}
 	}
 	return text, items
 }
@@ -644,8 +670,10 @@ func labelOf(first string) (tag, rest string, ok bool) {
 // closingLabelled splits the text before the first area into the text that
 // stays the section's and the run of labelled paragraphs that closes it,
 // each an untitled item tagged by its label, its text the paragraph less the
-// label. A label alone on its paragraph leads the block after it (ADR 32).
-// A labelled paragraph followed by an unlabelled one stays in the text.
+// label. A label alone on its paragraph leads the block after it, as the
+// render writes one only before a block (ADR 32); before a paragraph it
+// labels nothing, and stays in the text like an unlabelled paragraph. A
+// labelled paragraph followed by an unlabelled one stays in the text.
 func closingLabelled(pre []mdLine) (string, []Item) {
 	paras := paragraphs(pre)
 	run := -1
@@ -654,7 +682,7 @@ func closingLabelled(pre []mdLine) (string, []Item) {
 		p := paras[k]
 		tag, rest, ok := labelOf(pre[p[0]].text)
 		lines := append([]string{rest}, lineTexts(pre[p[0]+1:p[1]])...)
-		if ok && bodyText(lines) == "" && k+1 < len(paras) {
+		if ok && bodyText(lines) == "" && k+1 < len(paras) && opensWithBlock(pre[paras[k+1][0]].text) {
 			k++
 			lines = lineTexts(pre[paras[k][0]:paras[k][1]])
 		}

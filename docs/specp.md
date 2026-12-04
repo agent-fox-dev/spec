@@ -351,8 +351,9 @@ partial file is left.
 
 ### What becomes what
 
-- A first line that is an HTML comment is skipped, so a render can be
-  imported. The `#` heading is the `title`. Text between it and the first
+- Line ends are `\n` or `\r\n`, and a leading UTF-8 byte order mark is
+  dropped. A first line that is an HTML comment is skipped, so a render can
+  be imported. The `#` heading is the `title`. Text between it and the first
   `##` heading, other than empty lines, is a `custom` section with the id
   `preamble` and the title `Preamble`, placed first.
 - Each `##` heading starts a section that runs to the next one. `Intent`,
@@ -395,10 +396,11 @@ partial file is left.
   the number or the question sets the `state` and is not kept; without it
   the state is `provisional` when the entry holds the word "provisional",
   in any case, and `settled` otherwise. A ` Why: ` splits off the `reason`.
-- **Sequencing**: an entry `**{package_name}**: {text}`, the name in
-  snake_case, is a part whose `id` is the name with `-` for `_`; a closing
-  ` After: {names}.` gives its `after`. Any other entry is an item like a
-  list entry.
+- **Sequencing**: a numbered entry `{n}. **{package_name}**: {text}`, the
+  name in snake_case, is a part whose `id` is the name with `-` for `_`; a
+  closing ` After: {names}.` gives its `after`. Where that id is already
+  taken it gets a suffix like any other, and the `after` of every part that
+  names it follows. Any other entry is an item like a list entry.
 - **Verified External API** is read like Requirements: each `###` heading is
   an item, and a last line `Status: **verified**`, `Status: **unverified**`
   or `Status: **NOT FOUND**` sets its `state` (`verified`, `unverified`,
@@ -423,12 +425,17 @@ closing newline, `<`, `>` and `&` as they are.
 Nothing is inferred: no `refs`, `covers`, `suggested`, `by` or `x-` key, and
 no nested items. A person or an assistant adds them to the document
 afterwards. A heading `### Constraint: {title}` stays an untagged area with
-that title.
+that title. The rules, and where they differ from the letter of the
+package that specified them, are
+[ADR 33](adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md).
 
 The import holds the render: every Markdown PRD under `docs/prd/` imports
 into a document that validates and whose render has the same `#`, `##` and
 `###` heading lines in the same order, and importing a render of a document
-without nested items and rendering the result gives the same bytes. An edit
+without nested items and rendering the result gives the same bytes, with
+one exception: a `settled` decision whose text holds the word
+"provisional" renders with no marker and comes back `provisional`, so its
+second render carries `(provisional)` ([ADR 33](adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md)). An edit
 made to a render is still not merged into its document: importing a render
 over its document with `--force` replaces the document and loses its ids,
 refs and `suggested` marks.

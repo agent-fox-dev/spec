@@ -493,7 +493,9 @@ reads no file and no clock. The command encodes the document with
 `cli.EncodeJSON` and writes it beside the Markdown through
 `cli.WriteAtomic`, or with `--dry-run` puts it into the result. The importer
 reads back the forms `prddoc.Render` writes, so a render imports into a
-document that renders to the same bytes; `render.go` is not changed for it.
+document that renders to the same bytes, but for the one exception
+[ADR 33](adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md)
+records; `render.go` is not changed for it.
 
 ## The specrun command
 
