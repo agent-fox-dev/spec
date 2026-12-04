@@ -26,7 +26,7 @@ cmd/spec/                   # The spec command: flags, help, the entry point
 cmd/specr/                  # The specr command: a package rendered as Markdown
 cmd/speca/                  # The speca command: a package's state, its verdict, the list, the gate
 cmd/specp/                  # The specp command: a PRD document read and rendered as Markdown
-prddoc/                     # A PRD document (NN-name.prd.json): load against prd.v1.json, render
+prddoc/                     # A PRD document (NN-name.prd.json): load against prd.v1.json, render, check
   schemas/                  #   The embedded copy of prd.v1.json
 cmd/specrun/                # The specrun command: the implementation loop
 specgen/                    # The generation pipeline: phases, prompts, review, split
@@ -453,7 +453,7 @@ PRD documents a package and a command of their own is
 [ADR 32](adr/32-keep-prd-documents-in-a-package-and-a-command-of-their-own.md).
 
 ```
-cmd/specp ──> prddoc           (Load: the document against the embedded prd.v1.json; Render)
+cmd/specp ──> prddoc           (Load: the document against the embedded prd.v1.json; Render; Check)
     ├──────> envelope          (its result: PRDResult)
     └──────> internal/cli      (the Run, SplitArgs, WriteAtomic, the --schema generator)
 ```
@@ -467,8 +467,17 @@ of `specification/schemas/prd.v1.json` that a test keeps byte-identical and that
 is not one of `afspec`'s bundled schemas. `prddoc.Render` turns the document
 into the Markdown PRD, reading no file and no clock; `cmd/specp/render.go`
 compares it with the file beside the document and writes it through
-`cli.WriteAtomic` only when the bytes differ. `prddoc` imports neither `afspec`
-nor anything under `internal/`, so a program can read a document with it alone.
+`cli.WriteAtomic` only when the bytes differ. With `--check`, `main.go`
+resolves the repository and the spec root with `cli.ResolveRoot` before the
+document is read, and `cmd/specp/check.go` hands the loaded document to
+`prddoc.Check` (`prddoc/check.go`), which evaluates the fourteen lines in
+their fixed order: the ids and the content from the document alone, the refs
+against the repository and the spec root (listed with `afspec.ListSpecDirs`,
+the one use `prddoc` makes of `afspec`), the package refs against the
+`require` lines of `go.mod`, read with the standard library
+(`prddoc/manifest.go`), and the render beside the document against `Render`.
+It writes nothing and opens no connection. `prddoc` imports nothing under
+`internal/`, so a program can read and check a document with it alone.
 
 ## The specrun command
 

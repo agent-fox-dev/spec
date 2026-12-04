@@ -243,31 +243,33 @@ depends on:
 Hub's PRD 05, converted by hand; 34 addressable pieces. The render reads like
 the original: its requirements are the original's own paragraphs, and its
 `Documentation` table is a custom section. The render beside it is
-`specp`'s ([specp.md](specp.md)); the checklist came from a throwaway
-script that is not part of this change. The checklist:
+`specp`'s ([specp.md](specp.md)), and so is the checklist,
+`specp specification/examples/05-push-a-workspace-branch-to-the-forge.prd.json --check`
+run in this repository (`ready: false`, 10 of 14 lines passed):
 
 ```
-[x] must   an intent
-[ ] must   no open questions: deadline, event-outcomes
-[x] must   ids are unique and item refs resolve
-[x] should goals
-[x] should non-goals
-[x] should background
-[x] should at least one requirement area
-[x] should at least one end-to-end flow (full profile)
-[ ] should every file, PRD and ADR it points at exists: internal/carrypatch/push_control.go, internal/carrypatch/push_mirror.go, internal/gitcmd/branch.go, internal/gitcmd/refname.go
-[ ] should nothing suggested is left unconfirmed: deadline
-[x] should at most 6 requirement areas, or a split
-[x] should a split covers every requirement area once, at most 6 a part
-[x] should a part builds only on parts before it
-[x] should every package it points at is in the manifest, at that version
+must    intent                pass
+must    no_open_decisions     fail  deadline, event-outcomes
+must    ids_resolve           pass
+should  goals                 pass
+should  non_goals             pass
+should  background            pass
+should  requirement_area      pass
+should  flow                  pass
+should  size                  pass
+should  split_covers          pass  (there is no split: the document has no part)
+should  refs_exist            fail  docs/prd/02-serve-the-forge-for-a-workspace.md, internal/workspace/clone.go, internal/wslock, internal/carrypatch/push_control.go, internal/carrypatch/push_mirror.go, internal/gitcmd/branch.go, internal/gitcmd/refname.go, internal/audit/emitter.go, docs/prd/03-bind-a-personal-access-token-to-a-workspace.md, docs/prd/04-let-org-members-read-org-workspaces.md
+should  packages_in_manifest  fail  github.com/go-git/go-git/v5@v5.19.3
+should  nothing_suggested     fail  deadline
+should  render_current        pass
 ```
 
 The two open questions are mine, not the format's: the PRD marks the push
 deadline `*spec time*` without saying what a caller sees when it passes, and
 does not say which outcomes emit the audit event. The format did not find
-them; it gave them a place where a person sees them. The four paths were
-right when the PRD was written and have since moved under `carrypatch/`.
+them; it gave them a place where a person sees them. The refs and the
+package fail here because the paths, the PRDs and the go-git dependency the
+example points at are the hub repository's, not this one's.
 
 ## What it costs
 

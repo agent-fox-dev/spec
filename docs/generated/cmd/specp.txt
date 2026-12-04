@@ -33,5 +33,5 @@ type Result struct {
 func (r *Result) Summary() string
     Summary is the envelope's one sentence. With --render it leads with the
     render file's base name and what was done, since the envelope cuts a long
-    summary short.
+    summary short; with --check it says whether the document is ready.
 
