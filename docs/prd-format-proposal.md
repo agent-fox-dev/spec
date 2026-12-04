@@ -1,7 +1,8 @@
 # Proposal: the PRD as a document model (`prd.json`)
 
-**Status:** proposal, third draft, for discussion. Nothing here is read by
-any tool yet.
+**Status:** proposal, fourth draft. The open decisions of the third draft
+are settled (see [Decisions](#decisions)); the next step is a spec. Nothing
+here is read by any tool yet.
 
 - Schema draft: [`specification/schemas/prd.v1.json`](../specification/schemas/prd.v1.json) (76 lines)
 - A real PRD in it (hub's PRD 05):
@@ -119,6 +120,11 @@ A split is proposed like anything else: the assistant adds the parts with
 as `## Sequencing`, which is what PRD 07 here and the hub PRDs already call
 it.
 
+A split is **advice to `spec`, not a contract**. The person knows the
+domain; `spec` knows how large a package may be. So `spec` starts from the
+PRD's parts and may merge, divide or reorder them, and reports each change
+against the part ids (see [The spec step](#the-spec-step)).
+
 ### API dependencies
 
 Two different things go by that name, and they live in different places.
@@ -168,14 +174,17 @@ released in `aflib` first) is an item in `dependencies` with a `prd`,
 | keep an inbox of what is still to answer | decisions with `state: open`, each pointing at what it blocks |
 | show progress | the checklist below |
 | link out: open the file, show the package's status | `refs` |
-| offer a team its own shape | a template: the sections a project wants, in its order, with its custom ones |
+| offer a team its own shape | `custom` sections now; templates later |
 | export | the render; `spec` takes it as it takes a PRD today |
+| bring in a PRD written by hand | import: Markdown in, by headings |
 
-A **template** is the answer to hub's different shape, and it is not part of
-the document format: a file a project keeps (say `.specs/prd-template.json`)
-that lists the sections a new PRD starts with. Hub's would add
-`Documentation` and `What is given up`; `spec`'s is `prd-shape.md` as it
-stands.
+A **template** is the full answer to hub's different shape, and it is not
+part of the document format: a file a project keeps (say
+`.specs/prd-template.json`) that lists the sections a new PRD starts with.
+Hub's would add `Documentation` and `What is given up`; `spec`'s is
+`prd-shape.md` as it stands. It is left to a later proposal. Until then a
+new PRD starts with the sections of `prd-shape.md`, and a team adds its own
+as `custom` sections.
 
 ## Checks: a checklist, not a verdict
 
@@ -221,11 +230,13 @@ depends on:
   to specs are the package's dependencies, without a model finding them
   again;
 - `profile` and provisional decisions are passed on as data;
-- a confirmed split is the split: one package per part, in order, each
-  generated from the render with the other parts' areas named as out of
-  scope, and `after` written as the package's `dependencies`. Today the PRD
-  phase proposes a split from prose (`recommended_split`, ADR 03); it still
-  does when the PRD has none, or only a suggested one.
+- a split is the starting point of the PRD phase's `recommended_split`
+  (ADR 03), instead of a split found again from prose. Where the phase
+  keeps a part, the package is generated from the render with the other
+  parts' areas named as out of scope, and the part's `after` becomes the
+  package's `dependencies`. Where it merges, divides or reorders parts, it
+  says so, per part id and with a reason, in what it reports. With no split
+  in the PRD, the phase proposes one from prose as it does today.
 
 ## The example
 
@@ -260,32 +271,38 @@ right when the PRD was written and have since moved under `carrypatch/`.
 ## What it costs
 
 - **JSON with Markdown in strings is not for editing by hand.** It assumes an
-  editor: an app, or an assistant. A person in a text editor edits the
-  Markdown, which then has to be read back in (open decision 1).
+  editor: an app, or an assistant. A person who wants a text editor writes
+  Markdown and imports it; edits to a render are not read back (decision 1).
 - **It checks little.** That is the trade this draft makes. A PRD that is
   complete by the checklist can still be vague.
 - **One more file per PRD**, and a render that must not be edited.
 
-## Open decisions
+## Decisions
 
-1. **One direction or two?** Proposed: JSON is the source and the Markdown a
-   render. An app would also want *import*: read a Markdown PRD into the
-   model, by headings, with each `###` and list entry an item. That is
-   feasible because the model is this loose, and it is how the fourteen
-   existing PRDs would come in. Round-tripping hand edits of a render is the
-   harder version, and I would leave it out.
-2. **How fine are the items of a requirement area?** The example splits "The
-   operation" into seven paragraphs. Finer items mean better addresses and a
-   render that reads as a list of labelled paragraphs.
-3. **Is `tag` worth having?** It is the one place the format knows something
-   about requirements. Without it the flow line of the checklist goes, and
-   `lite` is only the author's word.
-4. **Where does the file live?** `docs/prd/NN-name.prd.json` beside its
-   render, or inside an app's store with the repository holding only the
-   render. The first keeps the PRD reviewable in a pull request.
-5. **Does a confirmed split bind `spec`?** Proposed: yes for the parts,
-   their order and `after`; `spec` may still report that a part is too large
-   for one package, and stops there instead of splitting it again by itself.
-6. **Templates**: in this proposal, or a later one?
-7. **Existing PRDs**: leave them as records, or import them once decision 1
-   allows it.
+Settled with the person on 2026-12-04; they were the open decisions of the
+third draft.
+
+1. **One direction, plus import.** The JSON is the source and the Markdown a
+   render; the render is never edited and never read back. An importer reads
+   a Markdown PRD into the model by headings, each `###` and list entry an
+   item. That is how a PRD written by hand comes in. Round-tripping edits of
+   a render is out.
+2. **The author chooses how fine.** A requirement area is one `text`, or
+   one level of `items` where a paragraph needs its own address (a decision,
+   a comment or a split points at it). The format sets no rule, and the
+   assistant does not split an area only to split it.
+3. **`tag` stays**, with `flow` and `constraint`. It keeps the flow line of
+   the checklist, and the render can label both.
+4. **The PRD lives in `.specs/prd/`**: `.specs/prd/NN-name.prd.json` with
+   its render `.specs/prd/NN-name.md` beside it, both committed, so a pull
+   request shows a PRD that reads as one. `.specs/` is where the generated
+   documents are meant to gather (ADRs and errata later, in a change of
+   their own); this proposal moves nothing else.
+5. **A split is advice.** `spec` starts from it and may merge, divide or
+   reorder parts, and reports each change against the part ids with a
+   reason. It does not need the person's confirmation to do so.
+6. **Templates are a later proposal.** Until then new PRDs start with the
+   sections of `prd-shape.md`, and `custom` sections carry a team's own.
+7. **Existing PRDs stay as records.** The fourteen Markdown PRDs (nine in
+   `spec`, five in `hub`) are not converted; anyone who wants one in the
+   model imports it.
