@@ -43,11 +43,14 @@ const maxProblems = 20
 const description = "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not " +
 	"validate against prd.v1.json, and renders it as a Markdown PRD; --render writes the render " +
 	"beside the document; --check reports the document's checklist, three must lines and eleven should lines, " +
-	"and whether it is ready for the spec step, and writes nothing. --schema prints this description and " +
+	"and whether it is ready for the spec step, and writes nothing. --import reads a Markdown PRD (NN-name.md) " +
+	"into a document and writes it beside it as NN-name.prd.json, never over an existing one without --force. " +
+	"--schema prints this description and " +
 	"--version the build. " + cli.SiblingCommands
 
 // inputDescription is what --schema says the one positional input may be.
-const inputDescription = "Exactly one PRD document: a path to a file whose name ends in .prd.json."
+const inputDescription = "Exactly one PRD document: a path to a file whose name ends in .prd.json. " +
+	"With --import, none: the Markdown PRD is the flag's value."
 
 const usage = `specp — read a PRD document and render it as Markdown
 
@@ -103,19 +106,26 @@ Flags:
 
 // options are specp's flags.
 type options struct {
-	render   bool
-	dryRun   bool
-	check    bool
-	dir      string
-	specsDir string
-	schema   bool
-	version  bool
+	render     bool
+	dryRun     bool
+	check      bool
+	importFile string
+	force      bool
+	dir        string
+	specsDir   string
+	schema     bool
+	version    bool
+	// given are the flags the call named, by name: a flag left at its
+	// default is not the same as one given its default.
+	given map[string]bool
 }
 
 func (o *options) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.render, "render", false, "write the render beside the document as NN-name.md, unless it already holds the same bytes")
-	fs.BoolVar(&o.dryRun, "dry-run", false, "with --render: say whether the render would be written, and write nothing")
+	fs.BoolVar(&o.dryRun, "dry-run", false, "with --render: say whether the render would be written; with --import: give the document in result.document; and write nothing")
 	fs.BoolVar(&o.check, "check", false, "report the document's checklist and whether it is ready for the spec step, and write nothing")
+	fs.StringVar(&o.importFile, "import", "", "read the Markdown PRD at this path, NN-name.md, into a document and write it beside it as NN-name.prd.json")
+	fs.BoolVar(&o.force, "force", false, "with --import: replace the document beside the Markdown PRD when there is one")
 	fs.StringVar(&o.dir, "dir", ".", "the repository the document's refs are resolved against")
 	fs.StringVar(&o.specsDir, "specs-dir", "", "where NN_name packages live, for a spec ref; default <dir>/"+afspec.DefaultSpecDirName+" or $"+afspec.SpecDirEnv)
 	fs.BoolVar(&o.schema, "schema", false, "print the flags, the input and the output's JSON Schema as one JSON object, and exit")
@@ -133,8 +143,24 @@ func (o *options) validate() error {
 	if o.check && o.dryRun {
 		return errors.New("--check cannot be combined with --dry-run: --check writes nothing to begin with")
 	}
+	if o.given["import"] {
+		// An import writes a new document; reading, rendering and checking
+		// it are calls of their own, on the document it wrote (ADR 32).
+		switch {
+		case o.render:
+			return errors.New("--import cannot be combined with --render: import first, then run specp <file> --render on the document it wrote")
+		case o.check:
+			return errors.New("--import cannot be combined with --check: import first, then run specp <file> --check on the document it wrote")
+		case o.given["dir"] || o.given["specs-dir"]:
+			return errors.New("--import cannot be combined with --dir or --specs-dir: an import resolves no refs")
+		}
+		return nil
+	}
+	if o.force {
+		return errors.New("--force needs --import: only an import replaces a file that exists")
+	}
 	if o.dryRun && !o.render {
-		return errors.New("--dry-run needs --render: without --render specp writes nothing to begin with")
+		return errors.New("--dry-run needs --render or --import: without them specp writes nothing to begin with")
 	}
 	return nil
 }
@@ -148,10 +174,13 @@ type Result struct {
 
 // Summary is the envelope's one sentence. With --render it leads with the
 // render file's base name and what was done, since the envelope cuts a long
-// summary short; with --check it says whether the document is ready.
+// summary short, and so does --import with the document's; with --check it
+// says whether the document is ready.
 func (r *Result) Summary() string {
 	md := filepath.Base(r.RenderFile)
 	switch {
+	case r.Imported != "":
+		return importSummary(r)
 	case r.Ready != nil:
 		return checkSummary(r)
 	case r.Rendered == "":
@@ -192,6 +221,8 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: %v\n", tool, err)
 		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(err, nil))
 	}
+	o.given = map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { o.given[f.Name] = true })
 	if o.version {
 		fmt.Fprintf(stdout, "%s %s\n", tool, spec.Identity())
 		return cli.ExitOK
@@ -207,6 +238,14 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 	if verr := o.validate(); verr != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", tool, verr)
 		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(verr, nil))
+	}
+	if o.given["import"] {
+		if uerr := checkImport(o, file); uerr != nil {
+			fmt.Fprintf(stderr, "%s: %v\n", tool, uerr)
+			return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(uerr, nil))
+		}
+		code, result, failure := importMarkdown(o)
+		return emit(stdout, run, code, result, failure)
 	}
 	if strings.TrimSpace(file) == "" {
 		fs.Usage()
@@ -333,9 +372,9 @@ func describe(fs *flag.FlagSet) cli.SelfDescription {
 		// classified input, so those envelope fields never appear.
 		Result: cli.EnvelopeDocument(Result{}, "side_effects", "input", "model", "usage"),
 		ExitCodes: map[int]string{
-			cli.ExitOK:     "read; with --check, checked, whatever the checklist says",
-			cli.ExitFailed: "failed: the file is not JSON or does not validate against prd.v1.json, or the render could not be written; the stage is named in error",
-			cli.ExitUsage:  "usage error: no file, a path that is no regular file, a name that does not end in .prd.json, a --dir that is no directory, or a flag that cannot hold, such as --check with --render or --dry-run; nothing was read",
+			cli.ExitOK:     "read; with --check, checked, whatever the checklist says; with --import, imported",
+			cli.ExitFailed: "failed: the file is not JSON or does not validate against prd.v1.json, the render or the imported document could not be written, or with --import the Markdown is empty, opens with frontmatter, or has no # title before its first ## heading or a second one; the stage is named in error",
+			cli.ExitUsage:  "usage error: no file, a path that is no regular file, a name that does not end in .prd.json (with --import, in .md), a --dir that is no directory, a document that --import would overwrite without --force, or a flag that cannot hold, such as --check with --render or --dry-run; nothing was read",
 		},
 	}
 }

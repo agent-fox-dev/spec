@@ -3,11 +3,237 @@
   "spec_id": "34",
   "spec_name": "prd_import",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-04T15:00:56Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestImport_WritesTheDocumentBesideTheMarkdown",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestImport_RefusesToOverwriteADocumentWithoutForce",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestImport_ReplacesADocumentWithForce",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestImport_DryRunGivesTheDocumentAndWritesNothing",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.5",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestImport_RefusesMarkdownThatIsNoPRD",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.6",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestImport_RefusesAnInvocationBeforeAnythingIsRead",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.7",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestImport_FailsAtTheWriteAndLeavesNoFile",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_SetsTheMembersOfTheDocument",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_ReadsEachSectionByItsHeading",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_MakesAnyOtherHeadingACustomSection",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_KeepsTheTextBeforeTheFirstSectionAsThePreamble",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_ReadsNothingInsideAFencedBlock",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_KeepsTheIntentBodyAsItsText",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.7",
+          "tests": [
+            {
+              "test": "./prddoc:TestImport_SkipsAnOpeningHTMLComment",
+              "failed": {
+                "at": "2026-12-04T14:55:21Z",
+                "tree": "d49d31639d59d38e5a74bf237d9ac2a6d230d55d"
+              },
+              "passed": {
+                "at": "2026-12-04T15:00:54Z",
+                "tree": "e687e1183037ae13bd71d995cb1ec5718f638552"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,

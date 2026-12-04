@@ -20,5 +20,12 @@
 // document is ready, which is exactly when the must lines passed. It never
 // refuses a document, writes nothing and fetches nothing.
 //
+// Import reads a Markdown PRD into a document: its # title, and a section
+// for each ## heading, of the kind the heading names or custom. Lines in a
+// fenced block are never read as a heading, a first line that is an HTML
+// comment is skipped, so a render can be imported, and no text is lost. It
+// reads no file and no clock, and refuses a file without exactly one title
+// with an *ImportError that names the line.
+//
 // The package is what the specp command reads documents with.
 package prddoc

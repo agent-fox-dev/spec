@@ -7,22 +7,31 @@ const (
 	RenderedUnchanged = "unchanged"
 )
 
-// PRDResult is specp's result: the document that was read, what was done with
-// its render, and the render itself, last, so a reader meets what it is before
-// what it says.
+// What --import did with the document beside the Markdown PRD, the value of
+// PRDResult.Imported.
+const ImportedWritten = "written"
+
+// PRDResult is specp's result: the document that was read or imported, what
+// was done with its render or with it, and the render itself, last, so a
+// reader meets what it is before what it says.
 type PRDResult struct {
-	File       string `json:"file" description:"the document that was read, as the input named it"`
+	File       string `json:"file" description:"the document that was read, as the input named it; with --import, the document written beside the Markdown PRD, NN-name.prd.json"`
 	ID         string `json:"id,omitempty" description:"the document's number, from its id; absent when it has none"`
 	Name       string `json:"name,omitempty" description:"the document's name, from its name; absent when it has none"`
 	Title      string `json:"title" description:"the document's title"`
 	Status     string `json:"status,omitempty" description:"the document's status, draft or ready; absent when it has none"`
 	Rendered   string `json:"rendered,omitempty" description:"with --render: written when the render beside the document was written, unchanged when it already held the same bytes; absent without --render"`
 	RenderFile string `json:"render_file,omitempty" description:"with --render: the path of the render beside the document, NN-name.md"`
-	DryRun     bool   `json:"dry_run,omitempty" description:"true when --dry-run left the render beside the document as it was; rendered then says what --render would have done"`
+	DryRun     bool   `json:"dry_run,omitempty" description:"true when --dry-run wrote nothing: rendered or imported then says what the call without it would have done"`
 	Ready      *bool  `json:"ready,omitempty" description:"with --check: true exactly when the three must lines of the checklist passed, so the document can be handed to the spec step; absent without --check"`
 	// Checklist is nil without --check, which is what leaves it out.
 	Checklist []PRDCheckLine `json:"checklist,omitempty" description:"with --check: the fourteen lines of the checklist in their fixed order, intent, no_open_decisions, ids_resolve, goals, non_goals, background, requirement_area, flow, size, split_covers, refs_exist, packages_in_manifest, nothing_suggested, render_current; absent without --check"`
 	Markdown  string         `json:"markdown,omitempty" description:"the render of the document as a Markdown PRD; absent with --render, which writes it beside the document instead, and with --check"`
+	Imported  string         `json:"imported,omitempty" description:"with --import: written when the document was written beside the Markdown PRD, or with --dry-run would have been; absent without --import"`
+	// Document is the imported document as JSON, set by the command; a
+	// decoder reads it as any JSON value, since this package cannot name the
+	// document's type.
+	Document any `json:"document,omitempty" description:"with --import --dry-run: the document as the call without --dry-run would write it; absent otherwise"`
 }
 
 // PRDCheckLine is one line of the checklist of a document.
