@@ -3,11 +3,157 @@
   "spec_id": "33",
   "spec_name": "prd_checklist",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-04T14:19:46Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestCheck_ReportsTheFourteenLinesInOrder",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./prddoc:TestCheck_ReadyExactlyWhenTheMustLinesPass",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestCheck_WritesNothingAndFetchesNothing",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestCheck_RefusesAFileThatIsNotADocument",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.5",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestCheck_RefusesAFlagThatCannotHold",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./prddoc:TestCheck_PassesIntentOnlyForNonBlankText",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./prddoc:TestCheck_ReportsTheOpenDecisionsInListOrder",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./prddoc:TestCheck_ResolvesIDsInOneIDSpace",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./prddoc:TestCheck_ResolvesIDsInOneIDSpace",
+              "failed": {
+                "at": "2026-12-04T14:17:04Z",
+                "tree": "2b2e40b4d1f623dd1828c83c0f8e5f91530c585b"
+              },
+              "passed": {
+                "at": "2026-12-04T14:19:44Z",
+                "tree": "1322d5bc08f15fb05d543a8d7fb67e22c1b338bc"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,

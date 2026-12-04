@@ -1,6 +1,6 @@
 {
   "tool": "specp",
-  "description": "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not validate against prd.v1.json, and renders it as a Markdown PRD; --render writes the render beside the document. --schema prints this description and --version the build. spec writes a package from an idea, specr renders one, speca reports and changes its state, specp reads and renders a PRD document.",
+  "description": "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not validate against prd.v1.json, and renders it as a Markdown PRD; --render writes the render beside the document; --check reports the document's checklist, three must lines and eleven should lines, and whether it is ready for the spec step, and writes nothing. --schema prints this description and --version the build. spec writes a package from an idea, specr renders one, speca reports and changes its state, specp reads and renders a PRD document.",
   "input": {
     "description": "Exactly one PRD document: a path to a file whose name ends in .prd.json.",
     "examples": [
@@ -11,6 +11,16 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
+      "check": {
+        "type": "boolean",
+        "default": false,
+        "description": "report the document's checklist and whether it is ready for the spec step, and write nothing"
+      },
+      "dir": {
+        "type": "string",
+        "default": ".",
+        "description": "the repository the document's refs are resolved against"
+      },
       "dry-run": {
         "type": "boolean",
         "default": false,
@@ -20,6 +30,11 @@
         "type": "boolean",
         "default": false,
         "description": "write the render beside the document as NN-name.md, unless it already holds the same bytes"
+      },
+      "specs-dir": {
+        "type": "string",
+        "default": "",
+        "description": "where NN_name packages live, for a spec ref; default <dir>/.specs or $AF_SPEC_DIR"
       }
     }
   },
@@ -184,9 +199,50 @@
             "type": "boolean",
             "description": "true when --dry-run left the render beside the document as it was; rendered then says what --render would have done"
           },
+          "ready": {
+            "type": "boolean",
+            "description": "with --check: true exactly when the three must lines of the checklist passed, so the document can be handed to the spec step; absent without --check"
+          },
+          "checklist": {
+            "type": "array",
+            "description": "with --check: the fourteen lines of the checklist in their fixed order, intent, no_open_decisions, ids_resolve, goals, non_goals, background, requirement_area, flow, size, split_covers, refs_exist, packages_in_manifest, nothing_suggested, render_current; absent without --check",
+            "items": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "description": "must, a condition for handing the document to the spec step, or should"
+                },
+                "id": {
+                  "type": "string",
+                  "description": "what the line checks: intent, no_open_decisions, ids_resolve, goals, non_goals, background, requirement_area, flow, size, split_covers, refs_exist, packages_in_manifest, nothing_suggested or render_current"
+                },
+                "passed": {
+                  "type": "boolean",
+                  "description": "whether the document meets the line"
+                },
+                "about": {
+                  "type": "array",
+                  "description": "when the line did not pass: the item ids, section ids, targets or paths it is about, each once; absent when it passed",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "note": {
+                  "type": "string",
+                  "description": "why a line that does not apply to the document passed, such as flow under profile lite; absent otherwise"
+                }
+              },
+              "required": [
+                "level",
+                "id",
+                "passed"
+              ]
+            }
+          },
           "markdown": {
             "type": "string",
-            "description": "the render of the document as a Markdown PRD; absent with --render, which writes it beside the document instead"
+            "description": "the render of the document as a Markdown PRD; absent with --render, which writes it beside the document instead, and with --check"
           }
         },
         "required": [
@@ -294,8 +350,8 @@
     ]
   },
   "exit_codes": {
-    "0": "read",
+    "0": "read; with --check, checked, whatever the checklist says",
     "1": "failed: the file is not JSON or does not validate against prd.v1.json, or the render could not be written; the stage is named in error",
-    "2": "usage error: no file, a path that is no regular file, a name that does not end in .prd.json, or a flag that cannot hold; nothing was read"
+    "2": "usage error: no file, a path that is no regular file, a name that does not end in .prd.json, a --dir that is no directory, or a flag that cannot hold, such as --check with --render or --dry-run; nothing was read"
   }
 }
