@@ -17,7 +17,8 @@ Read `.specs/steering.md`, the project's steering directives:
 3. **Check git state:** `git log --oneline -20`, `git status --short --branch`.
 
 Do not read the rest of `docs/` to orient yourself. A spec package holds what
-a change needs from the PRDs in `docs/prd/`. The reference docs describe the
+a change needs from the PRDs in `.specs/prd/` and, for older ones,
+`docs/prd/`. The reference docs describe the
 code, and the code is authoritative: open one only to update it, at the
 section the change makes wrong, found by searching it.
 
@@ -80,10 +81,11 @@ When implementing a spec or any other feature:
 
 ## Documentation
 
-- **PRDs** live in `docs/prd/`. The Parley PRD is split there per section as
-  `NN_snake_case_topic.md` (`00_overview.md` to `17_sequencing_and_decisions.md`)
-  plus `appendix_*.md`. Where a new, separate PRD goes is not settled yet:
-  ask before creating one.
+- **PRDs** are kept as PRD documents in `.specs/prd/`:
+  `NN-name.prd.json`, with its Markdown render `NN-name.md` beside it, both
+  committed. `NN` is the next free number of that directory. The `af-prd`
+  skill writes them, and `specp` renders and checks them; never edit a
+  render. The Markdown PRDs written before documents stay in `docs/prd/`.
 - **ADRs** live in `docs/adr/NN-imperative-verb-phrase.md`. To choose NN,
   list existing files, find the max numeric prefix, and use the next number
   zero-padded to two digits for consistency (three digits once past 99).
