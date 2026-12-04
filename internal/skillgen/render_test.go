@@ -468,5 +468,20 @@ func TestMain_RendersTheRepositorysOwnSkillsTreeForEveryAgent(t *testing.T) {
 					a.name, sk.name, commas(len(body)), commas(bodyLimit))
 			}
 		}
+
+		// The skill that writes a PRD document and the one that takes it
+		// carry the same description of the format, for every agent.
+		var copies []string
+		for _, skill := range []string{"af-prd", "af-spec"} {
+			data, err := os.ReadFile(filepath.Join(out, a.name, skill, "references", "prd-document.md"))
+			if err != nil {
+				t.Errorf("%s/%s: %v", a.name, skill, err)
+				continue
+			}
+			copies = append(copies, string(data))
+		}
+		if len(copies) == 2 && copies[0] != copies[1] {
+			t.Errorf("%s: af-prd and af-spec carry different copies of references/prd-document.md", a.name)
+		}
 	}
 }

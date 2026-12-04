@@ -3,11 +3,46 @@
   "spec_id": "36",
   "spec_name": "skills_write_prd_document",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-04T17:17:39Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./internal/skillgen:TestMain_RendersTheRepositorysOwnSkillsTreeForEveryAgent",
+              "failed": {
+                "at": "2026-12-04T17:12:17Z",
+                "tree": "9af92f016e91e14004808715e83737bd29a959b0"
+              },
+              "passed": {
+                "at": "2026-12-04T17:17:39Z",
+                "tree": "f2e9eaf09356f79b8dc923c0c4520005a162e4be"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "no_red": "The body limit already held before the task (af-prd 13,140 and af-spec 23,934 bytes for pi): the shared test fails first only on REQ-1.1's missing references/prd-document.md.",
+          "tests": [
+            {
+              "test": "./internal/skillgen:TestMain_RendersTheRepositorysOwnSkillsTreeForEveryAgent",
+              "failed": {
+                "at": "2026-12-04T17:12:17Z",
+                "tree": "9af92f016e91e14004808715e83737bd29a959b0"
+              },
+              "passed": {
+                "at": "2026-12-04T17:17:39Z",
+                "tree": "f2e9eaf09356f79b8dc923c0c4520005a162e4be"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

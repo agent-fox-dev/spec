@@ -62,6 +62,7 @@ You stop short of a written package, and say why, for these reasons only:
   person has not said what this package changes (§2);
 - the work does not fit one package and the person has not chosen the scope
   to write first (§4);
+- the PRD is a document whose `ready` is false (§1);
 - `speca` refuses to read the spec root, or the spec root is not writable.
 
 Everything else is information, not a stop: a dependency that is not sealed,
@@ -88,6 +89,12 @@ The argument the skill was given is one of:
   the work in batches of three or four;
 - **absent** — run `speca --list` and ask which draft package to finish, or
   which PRD to turn into a package.
+
+A path ending in `.prd.json` is a PRD document: read
+[references/prd-document.md](references/prd-document.md) in full first. Its
+checklist decides whether the run goes on, its render is the PRD, and its
+intent, refs, profile and confirmed split carry into the package as that
+file says.
 
 With `--unattended` the run goes from its input, a path to a text file
 holding the idea, a path to a PRD, or a draft package, to its report

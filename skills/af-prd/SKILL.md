@@ -1,6 +1,6 @@
 ---
 name: af-prd
-description: Write a Product Requirements Document with the user, before the spec step. Reads the project and the existing spec packages, surveys the code the idea touches, drafts the PRD in the exact shape the spec tool's own PRD phase writes, closes its gaps with the user in small batches, checks it against what spec and the format will demand of it, and saves it where spec takes it as input. Says what the system does and how it behaves, never how it is built; never writes a spec package and never runs spec unasked.
+description: Write a Product Requirements Document with the user, before the spec step. Reads the project and the existing spec packages, surveys the code the idea touches, drafts the PRD as a PRD document (NN-name.prd.json) in the exact shape the spec tool's own PRD phase writes, every item it wrote marked suggested and every gap an open decision, closes the gaps with the user in small batches, checks it with specp and against what spec and the format will demand of it, and saves the document and its render in .specs/prd/, where spec takes it as input. Revises a Markdown PRD as Markdown, and works on Markdown where specp is not installed. Says what the system does and how it behaves, never how it is built; never writes a spec package and never runs spec unasked.
 argument-hint: "[an idea in prose, a file path, an issue URL, or nothing]"
 ---
 
@@ -31,6 +31,14 @@ sees, because that becomes the `contract` the format requires of an
 answers every question a PRD leaves open by itself; a question left open is
 a question handed to a model, so settle it here with the person who knows.
 
+The PRD is kept as a **document**, `NN-name.prd.json`: sections and items
+with ids that stay put, what you wrote marked `suggested` until the person
+confirms it, every gap an open decision, and `specp` to render and check it.
+Read [references/prd-document.md](references/prd-document.md) in full before
+the first draft: what a document holds, where it and its render live, and
+the `specp` calls. Where `specp` is not installed, write and save a Markdown
+PRD as the sections below say for that case, and say so in the report.
+
 If `.specs/steering.md` exists, read it first and let it answer any question
 it answers. Follow the repository's own agent instructions (`CLAUDE.md`,
 `AGENTS.md`) for where documents live, numbering and commits; where they say
@@ -58,7 +66,12 @@ The argument the skill was given is one of:
 
 - an idea in prose: the input as it stands;
 - a path to a file: an idea, notes, or a PRD to revise. A PRD to revise is
-  checked (§6) and its gaps closed (§5) rather than drafted again;
+  checked (§6) and its gaps closed (§5) rather than drafted again. A
+  document (`.prd.json`) is revised as a document. A Markdown PRD is revised
+  as Markdown, unless the person asks for a document: then
+  `specp --import <file.md>` brings it in beside the Markdown, and the run
+  goes on from the document, adding the refs, `suggested` marks and open
+  decisions the import does not infer;
 - an issue or pull-request URL: read the issue and its comments (with `gh`
   where it is installed), as `spec` would;
 - absent: ask what they want to build, and what prompted it.
@@ -86,8 +99,9 @@ Before reading any code in depth, find out what already exists:
   [references/speca-specr.md](references/speca-specr.md) before the first call
   for what the two commands return, their exit codes, and what to do when they
   are not installed.
-- The existing PRDs, where the repository keeps them (`docs/prd/` unless its
-  instructions say otherwise), for the numbering and for overlap.
+- The existing PRDs, for the numbering and for overlap: the documents and
+  their renders in `.specs/prd/`, and the Markdown PRDs written before them
+  (`docs/prd/`), unless the repository's instructions name other places.
 
 Then check what would make the PRD pointless or wrong in kind:
 
@@ -137,9 +151,24 @@ Read [references/prd-shape.md](references/prd-shape.md) in full before
 drafting. It gives the sections a PRD holds, in the order `spec`'s own PRD
 phase writes them, and what each one holds.
 
-Write the whole PRD at once, in that shape, and show it. Where you lack an
-answer, write `**[GAP]** the question` in its place, so every hole is in view.
-Do not save it yet.
+Write the whole PRD at once, in that shape, as a document in a file outside
+the repository (`${TMPDIR:-/tmp}/af-prd/NN-name.prd.json`), so nothing
+half-written lands in the working tree:
+
+- **Every item you wrote carries `suggested: true`**: the person has not
+  confirmed it yet.
+- **Every gap is a decision** in the `decisions` section with `state: open`:
+  its title is the question, its text the answer you would choose, `by:
+  assistant`. So every hole is in view, and the checklist counts them.
+- **Point at what you read.** The code the survey found, with `file` refs;
+  the packages and ADRs the PRD builds on, with `spec` and `adr` refs; each
+  library, with a `package` ref carrying the version you read.
+- **Show the render**, `result.markdown` of `specp <file>`, never the JSON:
+  the person reads a PRD.
+
+Without `specp`, write the draft as Markdown and show it; a gap is a
+numbered `## Design Decisions` entry marked **open**, with the question and
+the answer you would choose. Do not save it yet.
 
 Two rules of the shape are refusals, so they are here as well as there.
 `## Intent` is **required**, spelled exactly so on a line of its own: `spec`'s
@@ -152,27 +181,34 @@ body that has one.
 
 ## 5. Close the gaps
 
-Ask about the gaps in small batches, three or four at a time, the ones that
-most change the shape of the work first: the intent and the scope, then the
-core behaviours and their failures, then the edges, limits and constraints.
-For each, say what you would choose and why, so a "yes" is an answer. Fold
-each answer into the PRD, show what changed, and ask the next batch in the
-same turn.
+Ask about the gaps, the open decisions, in small batches, three or four at
+a time, the ones that most change the shape of the work first: the intent
+and the scope, then the core behaviours and their failures, then the edges,
+limits and constraints. For each, say what you would choose and why, so a
+"yes" is an answer. Fold each answer into the PRD, show what changed, and
+ask the next batch in the same turn.
 
-When the person says "you decide", decide every open point, record each in
-`## Design Decisions` with its reason, and carry on. When they want to stop
-with gaps left, turn each into a decision marked **provisional**: the
-answer you would choose, and why it is uncertain. `spec`'s PRD phase reads
-it as a decision it may revisit, and its `open_questions` says whether it
-did. A `[GAP]` never reaches the saved file.
+An answer settles its decision: `state: settled`, `by: person`, the answer
+as its text and one line of why as its `reason`. When the person says "you
+decide", settle every open decision with `by: assistant` and a reason, and
+carry on. When they want to stop with gaps left, make each one
+**provisional**: the answer you would choose, and as its reason why it is
+uncertain. `spec`'s PRD phase reads it as a decision it may revisit, and its
+`open_questions` says whether it did. An item loses `suggested` when the
+person confirms the draft that holds it: they have read it and not
+objected. Never set `status: ready`; that is the person's call. No open
+decision reaches the saved file.
 
 ## 6. Check
 
 Before the final version, check the PRD against what `spec` and the format
 will demand of it, and fix what fails:
 
+- **The checklist.** `specp <file> --check --dir <repo>`: fix what each
+  failing line names in its `about`, a must line before anything else. It
+  is beside this reading, not instead of it.
 - **The shape.** The sections of §4, in that order, with `## Intent` spelled
-  exactly so; no frontmatter; no `[GAP]`; no `## Open Questions`.
+  exactly so; no frontmatter; no decision still open; no `## Open Questions`.
 - **Checkable.** Every goal is verifiable. Every requirement has its trigger,
   its observable result, and every failure with what the caller observes.
   Every limit is a number.
@@ -181,6 +217,12 @@ will demand of it, and fix what fails:
   to: say what each flagged word stands for, and count the areas of
   `## Requirements` against what one package holds — and, at the other end,
   say in `## Design Decisions` when the work fits a `lite` package.
+- **The split.** Where the work is more than one package, propose a `split`
+  section: one `suggested` part per scope, in implementation order, each
+  with the areas it `covers` and the earlier parts it comes `after`. Show it
+  as the render's `## Sequencing`, and let the person reorder, merge or
+  confirm it; a confirmed part loses `suggested`. In a Markdown PRD, say the
+  split is coming, as before: `spec` does it.
 - **Behaviour, not design.** No package layout, internal types or
   signatures of code that does not exist yet, database schemas no user
   sees, concurrency design or optimisation strategy. A performance
@@ -193,25 +235,31 @@ will demand of it, and fix what fails:
 
 ## 7. Save
 
-- **Where.** The repository's convention: `docs/prd/NN-imperative-verb-phrase.md`
-  in a repository whose instructions say so, `NN` the next free number of
-  that directory, two digits (three past 99). Where the repository has no
-  convention, offer `docs/prd/` the same way. A path the person gives wins.
-  When the directory has an index (a `README.md` listing its PRDs), add a
+Save only when every must line of `specp <file> --check` passes: no open
+decision, an intent, ids that resolve.
+
+- **Where.** `.specs/prd/NN-name.prd.json`, `NN` the next free number of
+  that directory, two digits (three past 99), unless the repository's
+  instructions name another place; a path the person gives wins. Then, from
+  the repository, `specp <file> --render` writes the render beside it, and
+  `specp <file> --check` gives the checklist of what was saved. A Markdown
+  PRD goes where the repository keeps them,
+  `docs/prd/NN-imperative-verb-phrase.md` by default, numbered the same way;
+  when that directory has an index (a `README.md` listing its PRDs), add a
   row to it.
 - **Preflight.** If `spec` is installed, run
   `spec <path> --preflight` and read its JSON. It makes no model call and
   writes nothing. It runs every check the real run makes before its first
   model call (the input, the model, its credential), and refuses exactly as
-  the run would. `input.kind` must be `file`; an `input_truncated` or
-  `input_looks_like_path` warning means `spec` would not read the PRD as
-  written. `result.estimate` is the ceiling of what the run may cost. A
-  refusal or warning about the input is the PRD's to fix; one about the
-  credential or the model is the environment's, and is reported, not fixed.
-- **Commit** as the repository's instructions say, on a branch of its own.
-  Where they say nothing, leave the file uncommitted and say so: `spec`
-  reads it from disk, and the PRD is usually committed with the package it
-  produces.
+  the run would. `input.kind` must be `prd` for a document, `file` for a
+  Markdown PRD; an `input_truncated` or `input_looks_like_path` warning
+  means `spec` would not read the PRD as written, and `prd_status_draft`
+  only that the person has not set `status: ready`. `result.estimate` is the
+  ceiling of what the run may cost. A refusal or warning about the input is
+  the PRD's to fix; one about the credential or the model is the
+  environment's, and is reported, not fixed.
+- **Commit** the document and its render together (a Markdown PRD alone),
+  on a branch of its own, as the repository's instructions say.
 
 Do not run `spec` itself unless the person asks: it is an unattended model
 run that costs money, and they may want to read the PRD first or add
@@ -224,29 +272,40 @@ run that costs money, and they may want to read the PRD first or add
   such are not the how.
 - Write requirements in EARS, or `requirements.json`, `tasks.json` or
   `architecture.md`. They are `spec`'s.
-- Create or edit anything under the spec root, or change a package's state
-  (`speca --task`, `speca --status`). A change to an active package's intent
-  is a new PRD that supersedes it.
-- Save a PRD with a `[GAP]`, an `## Open Questions` section or frontmatter.
+- Create or edit anything under the spec root but the document and its
+  render in `.specs/prd/`, or change a package's state (`speca --task`,
+  `speca --status`). A change to an active package's intent is a new PRD
+  that supersedes it.
+- Save a document while a must line of its checklist fails, or any PRD with
+  an open decision, an `## Open Questions` section or frontmatter.
+- Edit a render: change the document and render it again.
+- Set a document's `status` to `ready`, or call a document ready that
+  `specp --check` did not check.
 - Name a module, command or term the code does not have without saying it is
   new, or invent a signature and present it as verified.
 - Run `spec` (beyond `--preflight`) unasked.
 
 ## 8. Report
 
-- The PRD: its path, title, the areas of `## Requirements`, and whether a
-  split is expected.
+- The PRD: the document's path and its render's, title, the areas of
+  `## Requirements`, and the split, its parts in order, or whether one is
+  expected. Where `specp` is not installed, that the PRD is Markdown for
+  that reason, and was not checked.
+- The checklist of the saved document, line by line: level, id, passed, and
+  `about` for a line that failed.
+- What is still `suggested`, by id.
 - The decisions made, the provisional ones first.
 - The dependencies, with each package's status, and any that is not yet
   sealed or done.
 - The external API: what was verified, and what is unverified or not found.
 - The preflight's verdict and estimate, or that `spec` is not installed.
-- The next steps:
+- The next steps, after the person sets `status: ready` (a Markdown PRD's
+  path in place of the document's):
 
   ```sh
-  spec docs/prd/NN-name.md                  # generate the package
-  spec docs/prd/NN-name.md --architecture   # and its architecture.md
-  spec docs/prd/NN-name.md --adversarial    # review the PRD adversarially first
-  speca <NN>                                # then: the package's state and verdict
-  {{invoke af-impl}} <NN>                   # and implement it
+  spec .specs/prd/NN-name.prd.json                  # generate the package
+  spec .specs/prd/NN-name.prd.json --architecture   # and its architecture.md
+  spec .specs/prd/NN-name.prd.json --adversarial    # review the PRD adversarially first
+  speca <NN>                                        # then: the package's state and verdict
+  {{invoke af-impl}} <NN>                           # and implement it
   ```
