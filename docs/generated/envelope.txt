@@ -1,7 +1,7 @@
 package envelope // import "github.com/agent-fox-dev/spec/envelope"
 
-Package envelope defines the JSON that the spec, specr and speca commands write
-to stdout, as Go types a program can decode it into.
+Package envelope defines the JSON that the spec, specr, speca and specp commands
+write to stdout, as Go types a program can decode it into.
 
 Every command writes exactly one JSON object on every program-driven path,
 including the failing ones: an Envelope. Its result property holds the command's
@@ -10,6 +10,7 @@ own result, and which type that is depends on the command:
     spec   a SpecResult    the package(s) a run wrote
     specr  a RenderResult  a package rendered as Markdown
     speca  an AdminResult  a package's state, its verdict, the list of packages, or a change to its tasks
+    specp  a PRDResult     a PRD document read, and its render
 
 Decode a command's output with the function for its result:
 
@@ -105,6 +106,13 @@ const (
 	GateVerdictNotRun = "not_run"
 )
     The gate's levels and verdicts, as speca's gate form writes them.
+
+const (
+	RenderedWritten   = "written"
+	RenderedUnchanged = "unchanged"
+)
+    What --render did with the render beside the document, the values of
+    PRDResult.Rendered.
 
 const (
 	SectionPRD          = "prd"
@@ -613,6 +621,27 @@ type OpenQuestion struct {
     a different answer would have produced different work. A caller that wants
     a human in the loop reads this array; a caller that does not still gets a
     finished spec.
+
+type PRDEnvelope = Envelope[*PRDResult]
+    PRDEnvelope is what the specp command writes.
+
+func DecodeSpecp(data []byte) (PRDEnvelope, error)
+    DecodeSpecp reads the envelope the specp command wrote.
+
+type PRDResult struct {
+	File       string `json:"file" description:"the document that was read, as the input named it"`
+	ID         string `json:"id,omitempty" description:"the document's number, from its id; absent when it has none"`
+	Name       string `json:"name,omitempty" description:"the document's name, from its name; absent when it has none"`
+	Title      string `json:"title" description:"the document's title"`
+	Status     string `json:"status,omitempty" description:"the document's status, draft or ready; absent when it has none"`
+	Rendered   string `json:"rendered,omitempty" description:"with --render: written when the render beside the document was written, unchanged when it already held the same bytes; absent without --render"`
+	RenderFile string `json:"render_file,omitempty" description:"with --render: the path of the render beside the document, NN-name.md"`
+	DryRun     bool   `json:"dry_run,omitempty" description:"true when --dry-run left the render beside the document as it was; rendered then says what --render would have done"`
+	Markdown   string `json:"markdown,omitempty" description:"the render of the document as a Markdown PRD; absent with --render, which writes it beside the document instead"`
+}
+    PRDResult is specp's result: the document that was read, what was done with
+    its render, and the render itself, last, so a reader meets what it is before
+    what it says.
 
 type Package struct {
 	// SpecDir is the created package, relative to the repository root when

@@ -137,6 +137,7 @@ loop without parsing prose.
 | [`envelope/`](docs/api.md#envelope) | The commands' JSON output as Go types, for a program that calls them |
 | `cmd/spec/`, `specgen/` | The `spec` command and its generation pipeline |
 | `cmd/specr/`, `cmd/speca/` | The `specr` render and the `speca` admin commands |
+| `cmd/specp/`, [`prddoc/`](docs/specp.md) | The `specp` command and the library it reads a PRD document with: a `NN-name.prd.json` validated against `prd.v1.json`, rendered as a Markdown PRD |
 | `cmd/specrun/`, `internal/specrun/` | The `specrun` loop: `/af-impl` on every open package, each in a `claude -p` session, checked from the repository |
 | `skills/` | The `af-prd`, `af-spec` and `af-impl` skills, one source rendered for six agents |
 | [`examples/`](examples/README.md) | Programs that create, validate and work through a package with the library |
@@ -146,12 +147,12 @@ loop without parsing prose.
 
 ```bash
 git clone https://github.com/agent-fox-dev/spec && cd spec
-make build              # spec, specr, speca and specrun into $GOBIN
+make build              # spec, specr, speca, specp and specrun into $GOBIN
 make install-skills     # the three skills into ~/.claude/skills (AGENT=codex|cursor|copilot|pi|opencode for the others)
 ```
 
 `spec` reaches Claude through `ANTHROPIC_API_KEY`, Vertex AI or Amazon
-Bedrock; `specr` and `speca` make no model call at all, and `specrun` runs
+Bedrock; `specr`, `speca` and `specp` make no model call at all, and `specrun` runs
 every session through `claude -p`. Building without a
 checkout, the library, the make targets and the rules a coding session
 follows are in [docs/development.md](docs/development.md).
@@ -159,7 +160,7 @@ follows are in [docs/development.md](docs/development.md).
 ## Read more
 
 - [The format](specification/spec-format-v3.md) — every field, the EARS patterns, the checks, the validation rules, rendering and the migration from version 3
-- [The `spec` command](docs/cli.md), [the `specr` command](docs/specr.md) and [the `speca` command](docs/speca.md) — input, flags, the output envelope, errors and warnings
+- [The `spec` command](docs/cli.md), [the `specr` command](docs/specr.md), [the `speca` command](docs/speca.md) and [the `specp` command](docs/specp.md) — input, flags, the output envelope, errors and warnings
 - [The `specrun` command](docs/specrun.md) — the implementation loop: the landing checks, the state and resume, the stall, the logs and the ledger
 - [Running the skills under a controller](docs/controller.md) — `af-spec`'s unattended mode, `--number`, `--no-activate`, `--defect`, `--findings`; `af-impl --no-merge`, which stops at the pushed branch, and `--rework`, which answers findings on finished work; and each one's result file with its published schema
 - [Open items and their labels](docs/open-items.md) — every `af:` label on an issue, what it means and how an item is resolved, by the loop or by a person

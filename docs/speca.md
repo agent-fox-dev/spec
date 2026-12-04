@@ -27,8 +27,8 @@ program-driven path, the help on stderr, and one exit-code table. The forms are
 flags, not subcommands.
 
 `spec` writes a package from an idea, `specr` renders one, `speca` reports and
-changes its state. Each command's help and each `--schema` description say so,
-in the sentence `cli.SiblingCommands`.
+changes its state, `specp` reads and renders a PRD document. Each command's help
+and each `--schema` description say so, in the sentence `cli.SiblingCommands`.
 
 The report, `--validate`, `--list` and `--next` read the packages and change nothing.
 The task form, the status form, the render form and the migrate form write.

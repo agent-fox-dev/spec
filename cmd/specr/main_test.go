@@ -45,6 +45,9 @@ func TestHelp_NamesTheSiblingsTheFormsAndWhatNextSuggests(t *testing.T) {
 			}
 			help := stderr.String()
 			siblingLine(t, tc.name, help)
+			if !strings.Contains(help, "specp reads and renders a PRD document") {
+				t.Errorf("the help does not name specp:\n%s", help)
+			}
 			if !strings.Contains(help, "specr <spec> --task N") {
 				t.Errorf("the help lost the form %q", "specr <spec> --task N")
 			}

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agent-fox.dev/schemas/prd.v1.json",
   "title": "PRD",
-  "description": "PROPOSAL, not yet read by any tool. A Product Requirements Document as a tree of addressable pieces of Markdown: sections, and items inside them. It is the backing structure of an editor or a chat that writes a PRD with a person; the Markdown PRD is rendered from it.",
+  "description": "Read by specp, which validates a document against it and renders the document as a Markdown PRD. A Product Requirements Document as a tree of addressable pieces of Markdown: sections, and items inside them. It is the backing structure of an editor or a chat that writes a PRD with a person; the Markdown PRD is rendered from it.",
   "type": "object",
   "properties": {
     "$schema": { "type": "string" },

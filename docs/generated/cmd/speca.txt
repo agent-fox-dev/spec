@@ -37,8 +37,8 @@ contract hash, the evidence form runs a task's tests and writes their failing
 runs to progress.json, a close runs them again and writes their passing runs,
 and the verify form runs every recorded test again and writes nothing to the
 package (ADR 26). No form makes a model or network call or reads a credential.
-Its siblings are spec, which writes a package from an idea, and specr, which
-renders one as Markdown.
+Its siblings are spec, which writes a package from an idea, specr, which renders
+one as Markdown, and specp, which reads and renders a PRD document.
 
 FUNCTIONS
 

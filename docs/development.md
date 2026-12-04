@@ -1,27 +1,28 @@
 # Development
 
 How to build, install and work on this repository. What the commands do is
-in [cli.md](cli.md), [specr.md](specr.md) and [speca.md](speca.md); how the
+in [cli.md](cli.md), [specr.md](specr.md), [speca.md](speca.md) and
+[specp.md](specp.md); how the
 pieces fit is in [architecture.md](architecture.md); the environment
 variables and make variables are in [configuration.md](configuration.md).
 
 ## Building the commands
 
-Build the `spec`, `specr` and `speca` commands from a checkout:
+Build the `spec`, `specr`, `speca` and `specp` commands from a checkout:
 
 ```bash
 git clone https://github.com/agent-fox-dev/spec && cd spec
-make build          # installs spec, specr and speca into $GOBIN
+make build          # installs spec, specr, speca, specp and specrun into $GOBIN
 ```
 
-`make build` stamps all three commands with `git describe`, the commit and the
+`make build` stamps every command with `git describe`, the commit and the
 build time (the variables in [version.go](../version.go)), which `--version`
 prints, e.g. `spec v1.5.0 (commit fa6b562, built 2026-11-06T10:52:11Z)`.
 
 Or install a command without a checkout, from the latest release:
 
 ```bash
-go install github.com/agent-fox-dev/spec/cmd/spec@latest     # or cmd/specr, cmd/speca
+go install github.com/agent-fox-dev/spec/cmd/spec@latest     # or cmd/specr, cmd/speca, cmd/specp
 ```
 
 `@v1.5.0` pins the release explicitly, and `@main` installs the current `main`.
@@ -97,7 +98,7 @@ and no API key: the command's tests run against a scripted model.
 | --- | --- |
 | `make help` | List all targets |
 | `make check` | `make fmt`, `vet`, `lint`, `test` and `skills-check` — run it before committing |
-| `make build` | Install the `spec`, `specr` and `speca` commands, stamped with the version |
+| `make build` | Install the `spec`, `specr`, `speca`, `specp` and `specrun` commands, stamped with the version |
 | `make test` | `go test ./... -count=1` |
 | `make test-fast` | The tests with `-short` |
 | `make fmt` | `gofmt -l -w .` |

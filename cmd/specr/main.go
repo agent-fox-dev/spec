@@ -7,7 +7,8 @@
 // exactly one JSON object to stdout, whose result.markdown is the render. It
 // reads the package and changes nothing; the one file it can write is
 // --markdown-file. Its siblings are spec, which writes a package from an idea,
-// and speca, which reports a package's state and changes it.
+// speca, which reports a package's state and changes it, and specp, which
+// reads and renders a PRD document.
 package main
 
 import (

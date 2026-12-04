@@ -5,5 +5,5 @@ specification package.
 
 It takes exactly one input and writes exactly one JSON object to stdout.
 Progress goes to stderr, so the two never interleave. Its siblings are specr,
-which renders a package as Markdown, and speca, which reports a package's state
-and changes it.
+which renders a package as Markdown, speca, which reports a package's state and
+changes it, and specp, which reads and renders a PRD document.

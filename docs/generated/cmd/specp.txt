@@ -1,0 +1,37 @@
+Command specp reads a PRD document, a NN-name.prd.json file of sections and
+items, and renders it as a Markdown PRD.
+
+    specp [flags] <file>
+
+It takes exactly one input, the document, and writes exactly one JSON object
+to stdout. It refuses a file that is not JSON or does not validate against
+prd.v1.json, naming every failing value by its JSON pointer. Its siblings are
+spec, which writes a package from an idea, specr, which renders one as Markdown,
+and speca, which reports a package's state and changes it.
+
+FUNCTIONS
+
+func Main(argv []string, stdout, stderr io.Writer) int
+    Main parses argv, reads the document, and writes one envelope to stdout.
+    It returns the exit code.
+
+    Two paths are for a person and print text instead: --version, and -h/--help
+    or a bare invocation, which print the help to stderr. A bare invocation also
+    writes a usage envelope when stdout is not a terminal, so a program piping
+    stdout still gets one object to parse.
+
+
+TYPES
+
+type Result struct {
+	envelope.PRDResult
+}
+    Result is specp's result. Its fields are the envelope package's PRDResult,
+    which a program reading the output decodes into; the methods are what the
+    shell asks of a result.
+
+func (r *Result) Summary() string
+    Summary is the envelope's one sentence. With --render it leads with the
+    render file's base name and what was done, since the envelope cuts a long
+    summary short.
+

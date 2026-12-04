@@ -4,9 +4,11 @@
 spec [flags] <input>    a product idea → a validated specification package
 ```
 
-Its companions `specr`, which renders an existing package as Markdown, and `speca`,
-which reports a package's state and changes it, share this interface and are
-documented in [specr.md](specr.md) and [speca.md](speca.md). `spec --help` says so.
+Its companions `specr`, which renders an existing package as Markdown, `speca`,
+which reports a package's state and changes it, and `specp`, which reads and
+renders a PRD document, share this interface and are documented in
+[specr.md](specr.md), [speca.md](speca.md) and [specp.md](specp.md). `spec --help`
+says so.
 `specrun`, the loop that implements every open package with `/af-impl`, one
 session each, is documented in [specrun.md](specrun.md).
 
