@@ -85,8 +85,9 @@ PRD documents get a public package and a command of their own.
 - **`--schema` and `--version` are named in the description, not in the
   flags object.** `cli.FlagsDocument` leaves the two meta flags out of every
   command's `flags`, and specr's and speca's schema tests assert they are
-  absent. specp's `--schema` lists `render` and `dry-run` under `flags`, and
-  its description and usage text name `--schema` and `--version`. This
+  absent. specp's `--schema` lists its own flags under `flags` (`render`
+  and `dry-run`, and since the checklist `check`, `dir` and `specs-dir`),
+  and its description and usage text name `--schema` and `--version`. This
   departs from the package's check that the object lists all four flags; the
   command follows the shared rule instead of making an exception of itself.
 

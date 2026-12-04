@@ -167,10 +167,6 @@ func TestCheck_ReportsTheOpenDecisionsInListOrder(t *testing.T) {
 // id lookup.
 func TestCheck_ResolvesIDsInOneIDSpace(t *testing.T) {
 	intent := Section{ID: "intent", Kind: "intent", Text: "Why."}
-	requirements := func(items ...Item) Section {
-		return Section{ID: "requirements", Kind: "requirements", Items: items}
-	}
-	split := func(items ...Item) Section { return Section{ID: "split", Kind: "split", Items: items} }
 
 	for _, tc := range []struct {
 		name   string
@@ -179,38 +175,38 @@ func TestCheck_ResolvesIDsInOneIDSpace(t *testing.T) {
 		about  []string
 	}{
 		{"unique ids, and refs, covers and after that resolve", document(intent,
-			requirements(Item{ID: "read", Text: "Read.", Items: []Item{{ID: "parse", Text: "Parse."}},
+			requirementsOf(Item{ID: "read", Text: "Read.", Items: []Item{{ID: "parse", Text: "Parse."}},
 				Refs: []Ref{{To: "item", Target: "parse"}, {To: "item", Target: "intent"}}}),
-			split(Item{ID: "first", Text: "First.", Covers: []string{"read"}},
+			splitOf(Item{ID: "first", Text: "First.", Covers: []string{"read"}},
 				Item{ID: "second", Text: "Second.", After: []string{"first"}})), true, nil},
 		{"two items with one id in different sections", document(intent,
 			Section{ID: "goals", Kind: "goals", Items: []Item{{ID: "cli", Text: "A goal."}}},
-			requirements(Item{ID: "cli", Text: "The command."})), false, []string{"cli"}},
+			requirementsOf(Item{ID: "cli", Text: "The command."})), false, []string{"cli"}},
 		{"an id three times is named once", document(intent,
-			requirements(Item{ID: "cli", Text: "One."}, Item{ID: "cli", Text: "Two."}, Item{ID: "cli", Text: "Three."})),
+			requirementsOf(Item{ID: "cli", Text: "One."}, Item{ID: "cli", Text: "Two."}, Item{ID: "cli", Text: "Three."})),
 			false, []string{"cli"}},
 		{"a nested item with its parent's id", document(intent,
-			requirements(Item{ID: "read", Text: "Read.", Items: []Item{{ID: "read", Text: "Again."}}})),
+			requirementsOf(Item{ID: "read", Text: "Read.", Items: []Item{{ID: "read", Text: "Again."}}})),
 			false, []string{"read"}},
 		{"an item with a section's id", document(intent,
-			requirements(Item{ID: "intent", Text: "Read."})), false, []string{"intent"}},
+			requirementsOf(Item{ID: "intent", Text: "Read."})), false, []string{"intent"}},
 		{"a ref to an item that is gone", document(intent,
-			requirements(Item{ID: "read", Text: "Read.", Refs: []Ref{{To: "item", Target: "gone"}}})),
+			requirementsOf(Item{ID: "read", Text: "Read.", Refs: []Ref{{To: "item", Target: "gone"}}})),
 			false, []string{"gone"}},
 		{"covers naming an item that is gone", document(intent,
-			requirements(Item{ID: "read", Text: "Read."}),
-			split(Item{ID: "first", Text: "First.", Covers: []string{"read", "gone"}})), false, []string{"gone"}},
+			requirementsOf(Item{ID: "read", Text: "Read."}),
+			splitOf(Item{ID: "first", Text: "First.", Covers: []string{"read", "gone"}})), false, []string{"gone"}},
 		{"after naming a part that is gone", document(intent,
-			split(Item{ID: "first", Text: "First.", After: []string{"gone"}})), false, []string{"gone"}},
+			splitOf(Item{ID: "first", Text: "First.", After: []string{"gone"}})), false, []string{"gone"}},
 		{"a ref to a file whose target is no id", document(intent,
-			requirements(Item{ID: "read", Text: "Read.", Refs: []Ref{{To: "file", Target: "afspec/load.go"}}})),
+			requirementsOf(Item{ID: "read", Text: "Read.", Refs: []Ref{{To: "file", Target: "afspec/load.go"}}})),
 			true, nil},
 		{"each fault once, the duplicates first, each group in document order", document(intent,
-			requirements(
+			requirementsOf(
 				Item{ID: "x", Text: "X.", Refs: []Ref{{To: "item", Target: "late"}}},
 				Item{ID: "y", Text: "Y.", Items: []Item{{ID: "x", Text: "X again.", Refs: []Ref{{To: "item", Target: "early"}}}}},
 				Item{ID: "y", Text: "Y again.", Refs: []Ref{{To: "item", Target: "late"}}}),
-			split(Item{ID: "first", Text: "First.", Covers: []string{"early", "x"}, After: []string{"never"}})),
+			splitOf(Item{ID: "first", Text: "First.", Covers: []string{"early", "x"}, After: []string{"never"}})),
 			false, []string{"x", "y", "late", "early", "never"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

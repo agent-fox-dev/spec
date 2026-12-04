@@ -163,23 +163,15 @@ func TestTheBuiltSpecpChecksADocumentUntilItIsReady(t *testing.T) {
 		}
 		return env.Result
 	}
-	line := func(t *testing.T, r *envelope.PRDResult, id string) envelope.PRDCheckLine {
-		t.Helper()
-		i := slices.IndexFunc(r.Checklist, func(l envelope.PRDCheckLine) bool { return l.ID == id })
-		if i < 0 {
-			t.Fatalf("no line %s: %+v", id, r.Checklist)
-		}
-		return r.Checklist[i]
-	}
 
 	first := check(t)
 	if *first.Ready {
 		t.Errorf("first check: ready with an open decision")
 	}
-	if about := line(t, first, "no_open_decisions").About; !slices.Equal(about, []string{"the-id"}) {
+	if about := lineOf(t, first, "no_open_decisions").About; !slices.Equal(about, []string{"the-id"}) {
 		t.Errorf("first check: no_open_decisions about %q; want [the-id]", about)
 	}
-	if l := line(t, first, "render_current"); l.Passed || !slices.Equal(l.About, []string{md}) {
+	if l := lineOf(t, first, "render_current"); l.Passed || !slices.Equal(l.About, []string{md}) {
 		t.Errorf("first check: render_current passed %v, about %q; want failed about [%s]", l.Passed, l.About, md)
 	}
 
@@ -192,14 +184,14 @@ func TestTheBuiltSpecpChecksADocumentUntilItIsReady(t *testing.T) {
 	if !*second.Ready {
 		t.Errorf("second check: not ready after the decision was settled: %+v", second.Checklist)
 	}
-	if l := line(t, second, "render_current"); !l.Passed {
+	if l := lineOf(t, second, "render_current"); !l.Passed {
 		t.Errorf("second check: render_current about %q after the render", l.About)
 	}
 
 	goal["text"] = "One call, and nothing written."
 	writeDoc(t, prd, "10-name.prd.json", doc)
 	third := check(t)
-	if l := line(t, third, "render_current"); l.Passed || !slices.Equal(l.About, []string{md}) {
+	if l := lineOf(t, third, "render_current"); l.Passed || !slices.Equal(l.About, []string{md}) {
 		t.Errorf("third check: render_current passed %v, about %q after a goal changed; want failed about [%s]", l.Passed, l.About, md)
 	}
 }

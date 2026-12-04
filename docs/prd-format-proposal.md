@@ -189,8 +189,10 @@ as `custom` sections.
 ## Checks: a checklist, not a verdict
 
 The schema checks the shape and almost nothing else; its one condition is
-that an item has a title or a text. On top, a short checklist that an app shows as progress and `spec
---preflight` reports. Two kinds of line:
+that an item has a title or a text. On top, a short checklist that an app
+shows as progress, which `specp <file> --check` reports
+([specp.md](specp.md#the-checklist)) and which `spec` is to apply before it
+takes a document. Two kinds of line:
 
 **Must, before the spec step takes it** (three, all mechanical):
 
@@ -205,9 +207,10 @@ that an item has a title or a text. On top, a short checklist that an app shows 
 - at most 6 requirement areas, or a split;
 - a split covers every requirement area exactly once, at most 6 a part, and
   a part's `after` names only parts before it;
-- every file, PRD, ADR and spec a ref points at exists, and every package is
-  in the manifest at that version;
-- nothing `suggested` is left unconfirmed.
+- every file, PRD, ADR and spec a ref points at exists, and every package
+  ref with a version is in the manifest at that version;
+- nothing `suggested` is left unconfirmed;
+- the render beside the document is current.
 
 Whether a requirement is checkable, whether every failure says what the
 caller sees, whether a word is vague: those need a reader. They stay with

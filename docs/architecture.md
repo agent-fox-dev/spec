@@ -25,7 +25,7 @@ envelope/                   # The commands' JSON output as Go types (stdlib only
 cmd/spec/                   # The spec command: flags, help, the entry point
 cmd/specr/                  # The specr command: a package rendered as Markdown
 cmd/speca/                  # The speca command: a package's state, its verdict, the list, the gate
-cmd/specp/                  # The specp command: a PRD document read and rendered as Markdown
+cmd/specp/                  # The specp command: a PRD document read, rendered as Markdown, checked
 prddoc/                     # A PRD document (NN-name.prd.json): load against prd.v1.json, render, check
   schemas/                  #   The embedded copy of prd.v1.json
 cmd/specrun/                # The specrun command: the implementation loop
@@ -455,7 +455,9 @@ PRD documents a package and a command of their own is
 ```
 cmd/specp ──> prddoc           (Load: the document against the embedded prd.v1.json; Render; Check)
     ├──────> envelope          (its result: PRDResult)
-    └──────> internal/cli      (the Run, SplitArgs, WriteAtomic, the --schema generator)
+    ├──────> afspec            (DefaultSpecDirName and SpecDirEnv, for the --specs-dir help)
+    └──────> internal/cli      (the Run, SplitArgs, WriteAtomic, ResolveRoot, the --schema generator)
+prddoc ──> afspec              (ListSpecDirs: the packages a spec ref may name)
 ```
 
 A PRD document is not a package, so neither `afspec` nor `internal/specpkg` is

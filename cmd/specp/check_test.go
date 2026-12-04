@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
 )
 
@@ -29,18 +28,6 @@ var checklistLines = []struct{ id, level string }{
 	{"packages_in_manifest", "should"},
 	{"nothing_suggested", "should"},
 	{"render_current", "should"},
-}
-
-// repository is a temporary repository with a directory .specs/prd/ for
-// documents; it returns the repository and that directory.
-func repository(t *testing.T) (string, string) {
-	t.Helper()
-	repo := t.TempDir()
-	prd := filepath.Join(repo, ".specs", "prd")
-	if err := os.MkdirAll(prd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return repo, prd
 }
 
 // completeDoc is a document that lacks nothing the checklist asks for.
@@ -143,12 +130,8 @@ func TestCheck_WritesNothingAndFetchesNothing(t *testing.T) {
 	if after := treeOf(t, repo); !maps.Equal(before, after) {
 		t.Errorf("the repository changed:\nbefore %v\nafter  %v", before, after)
 	}
-	i := slices.IndexFunc(env.Result.Checklist, func(l envelope.PRDCheckLine) bool { return l.ID == "refs_exist" })
-	if i < 0 {
-		t.Fatalf("no refs_exist line: %+v", env.Result.Checklist)
-	}
-	if slices.Contains(env.Result.Checklist[i].About, "http://127.0.0.1:1/never") {
-		t.Errorf("refs_exist names the url: %q", env.Result.Checklist[i].About)
+	if about := lineOf(t, env.Result, "refs_exist").About; slices.Contains(about, "http://127.0.0.1:1/never") {
+		t.Errorf("refs_exist names the url: %q", about)
 	}
 }
 
