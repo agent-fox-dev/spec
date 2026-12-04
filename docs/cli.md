@@ -101,7 +101,9 @@ What the document says, the run uses:
   with a `relevant_files_unavailable` warning naming it.
 - **Specs.** Every `spec` ref is looked up by number (`9` names `09_name`) or
   by directory name, in the spec root and its `archive/`. One that names no
-  package is left out with a `prd_spec_ref_unknown` warning. The package's
+  package is left out with a `prd_spec_ref_unknown` warning. One that names an
+  archived package is left out without a warning: that package has landed,
+  and a dependency must name a package of the spec root. The package's
   `tasks.json` must depend on each of the others: a tasks submission that
   lacks one is turned back, naming the missing numbers.
 - **Profile.** A document's `profile` is the package's, whatever the PRD
@@ -145,7 +147,8 @@ document in its order, beside `result.split`, which lists the packages:
 `reason` is present for `changed` only. The split plan keeps the parts, so a
 run that resumes the split reports them as the first run decided them; a plan
 made for a document is matched by its path, and an edited document resumes
-with `split_plan_stale`. Without a `split` section, with one that has no
+with `split_plan_stale`, an edit to data the render leaves out (refs, `x-`
+keys) included. Without a `split` section, with one that has no
 parts, or with a `suggested` part, the work is split from the prose as for any
 input and `result.parts` is absent; a `suggested` part also raises
 `prd_split_suggested`. A split whose parts are all confirmed and that fails the
@@ -571,7 +574,7 @@ spec ./idea.md --phase-model prd=ADVANCED      # STANDARD, with the PRD on ADVAN
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--input-kind` | guess | force the input's classification: `file`, `prd`, `text`, `issue` or `stdin`; a mismatch is a usage error raised before anything is read or fetched |
+| `--input-kind` | guess | force the input's classification: `file`, `prd`, `text`, `issue` or `stdin`; a mismatch is a usage error raised before anything is read or fetched, except that a regular file given as `prd` is read, and one that is not a PRD document is refused at stage `input`, exit 1 |
 | `--dry-run` | off | write nothing to disk or to a forge: no package, no plan, no comment. The phases still run and the package that would have been written is reported, its `spec_package` artifact marked `"dry_run": true` |
 | `--preflight` | off | run every check that would refuse the run, then stop before any model phase (see below) |
 | `--detail` | `summary` | `summary` prints the trimmed `result`, `full` everything computed |

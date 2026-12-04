@@ -2,6 +2,7 @@ package specgen
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -221,6 +222,44 @@ func TestRun_RequiresTheDocumentsSpecsAsDependencies(t *testing.T) {
 	}
 	if d := loaded.Tasks.Dependencies; len(d) != 1 || d[0].Spec != "01" {
 		t.Errorf("dependencies %+v; want exactly one, on 01", d)
+	}
+}
+
+// A spec ref to an archived package names a package, so it is no unknown
+// ref, but that package has landed and is not in the spec root, where a
+// dependency must name one: the package written does not depend on it, and
+// it validates.
+func TestRun_DoesNotRequireAnArchivedSpecAsADependency(t *testing.T) {
+	ws := newWorkspace(t)
+	up := newAuthor(t, "01", "base")
+	res, err := Run(context.Background(), newOptions(ws, up))
+	if err != nil || res.SpecDir == "" {
+		t.Fatalf("the package archived: %v", err)
+	}
+	archive := filepath.Join(ws.Root(), filepath.Dir(res.SpecDir), "archive")
+	if err := os.MkdirAll(archive, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(ws.Root(), res.SpecDir), filepath.Join(archive, filepath.Base(res.SpecDir))); err != nil {
+		t.Fatal(err)
+	}
+	a := newAuthor(t, "02", "test_feature")
+	deps := map[string]any{"id": "dependencies", "kind": "dependencies", "items": []any{
+		map[string]any{"id": "base", "title": "The base", "refs": refsTo("spec", "01")},
+	}}
+	o := documentOptions(t, ws, a, prdDocument("ready", deps))
+	res, err = Run(context.Background(), o)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(a.turnedBack) != 0 {
+		t.Errorf("turned back %q; want no dependency on the archived package asked for", a.turnedBack)
+	}
+	if w, ok := warning(o.Run, cli.WarnPRDSpecRefUnknown); ok {
+		t.Errorf("prd_spec_ref_unknown for an archived package: %s", w.Message)
+	}
+	if !res.Validation.Valid {
+		t.Errorf("the package does not validate: %+v", res.Validation.Errors)
 	}
 }
 
@@ -614,10 +653,12 @@ func TestRun_ShowsAnIncompleteSplitAndWarns(t *testing.T) {
 func TestRun_AStoppedDocumentSplitResumesWithItsParts(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
+		edit   func(doc map[string]any)
 		edited bool
 	}{
-		{"the same document", false},
-		{"an edited document", true},
+		{"the same document", func(map[string]any) {}, false},
+		{"an edited document", func(doc map[string]any) { doc["title"] = "Load, validate and adopt spec packages" }, true},
+		{"an edit the render leaves out", func(doc map[string]any) { doc["x-owner"] = "the widget team" }, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ws := newWorkspace(t)
@@ -628,9 +669,7 @@ func TestRun_AStoppedDocumentSplitResumesWithItsParts(t *testing.T) {
 			first := partsAuthor(t, split, deps)
 			stopAtScope(t, ws, documentOptions(t, ws, first, doc), first, "widget_github")
 
-			if tc.edited {
-				doc["title"] = "Load, validate and adopt spec packages"
-			}
+			tc.edit(doc)
 			b := partsAuthor(t, split, deps)
 			o := documentOptions(t, ws, b, doc)
 			res, err := Run(context.Background(), o)

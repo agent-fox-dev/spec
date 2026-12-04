@@ -143,7 +143,7 @@ func (c *Common) Register(fs *flag.FlagSet) {
 	fs.BoolVar(&c.Version, "version", false, "print the build identity and exit")
 	fs.Var((*contextFlag)(&c.Context), "context", "additional context for the model, repeatable")
 	fs.StringVar(&c.Detail, "detail", "summary", "result view: summary (a trimmed subset) or full (everything computed)")
-	fs.StringVar(&c.InputKind, "input-kind", "", "force how the argument is classified: file, prd, text, issue or stdin; a mismatch is a usage error (default: guess)")
+	fs.StringVar(&c.InputKind, "input-kind", "", "force how the argument is classified: file, prd, text, issue or stdin; a mismatch is a usage error, and a prd file that is not a PRD document is refused at stage input (default: guess)")
 	fs.BoolVar(&c.DryRun, "dry-run", false, "write nothing to disk or to a forge; report what would have been written")
 	fs.StringVar(&c.Output, "output", "", "also write a copy of the stdout envelope to this file, atomically and before stdout")
 	fs.IntVar(&c.RepoMapTokens, "repo-map-tokens", DefaultRepoMapTokens, "token budget of the repository map in every phase's prompt; 0 disables the map")

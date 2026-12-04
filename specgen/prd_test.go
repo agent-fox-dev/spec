@@ -126,60 +126,62 @@ func TestSubmitPRD_RejectsWhatWouldFailLater(t *testing.T) {
 		code     string
 		mentions []string
 		// intent is the PRD document's intent text, "" for a run on no
-		// document; accepted says the submission is taken.
+		// document; accepted says the submission is taken; parts gives the
+		// document the three parts a-b, c-d and e-f.
 		intent   string
 		accepted bool
+		parts    bool
 	}{
 		{"a spec name the format cannot use", func(a map[string]any) { a["spec_name"] = "Widget Counter" },
-			"invalid_spec_name", []string{"[a-z][a-z0-9]*(_[a-z0-9]+)*"}, "", false},
+			"invalid_spec_name", []string{"[a-z][a-z0-9]*(_[a-z0-9]+)*"}, "", false, false},
 		{"a spec name with a trailing underscore", func(a map[string]any) { a["spec_name"] = "issuex_" },
-			"invalid_spec_name", []string{"issuex_"}, "", false},
-		{"an empty title", func(a map[string]any) { a["title"] = "  " }, "empty_title", []string{"title is empty"}, "", false},
+			"invalid_spec_name", []string{"issuex_"}, "", false, false},
+		{"an empty title", func(a map[string]any) { a["title"] = "  " }, "empty_title", []string{"title is empty"}, "", false, false},
 		{"no Intent section", func(a map[string]any) { a["body"] = "# Widget Counter\n\n## Goals\n\n- Count.\n" },
-			"missing_intent", []string{"## Intent"}, "", false},
+			"missing_intent", []string{"## Intent"}, "", false, false},
 		{"an Intent heading activation cannot hash", func(a map[string]any) { a["body"] = "## intent\n\nWhy.\n" },
-			"missing_intent", []string{"## Intent"}, "", false},
+			"missing_intent", []string{"## Intent"}, "", false, false},
 		{"frontmatter the model added anyway", func(a map[string]any) {
 			a["body"] = "---\ntitle: x\n---\n\n## Intent\n\nCount widgets.\n"
-		}, "frontmatter_in_body", []string{"frontmatter"}, "", false},
+		}, "frontmatter_in_body", []string{"frontmatter"}, "", false, false},
 		{"a split of one scope", func(a map[string]any) { a["recommended_split"] = scopes("widget_counter") },
-			"invalid_split", []string{"at least two"}, "", false},
+			"invalid_split", []string{"at least two"}, "", false, false},
 		{"a scope name the format cannot use", func(a map[string]any) {
 			a["recommended_split"] = scopes("widget_counter", "Widget Store")
-		}, "invalid_split", []string{"recommended_split[1].name", "[a-z][a-z0-9]*(_[a-z0-9]+)*"}, "", false},
+		}, "invalid_split", []string{"recommended_split[1].name", "[a-z][a-z0-9]*(_[a-z0-9]+)*"}, "", false, false},
 		{"a scope name used twice", func(a map[string]any) {
 			a["recommended_split"] = scopes("widget_counter", "widget_counter")
-		}, "invalid_split", []string{"twice"}, "", false},
+		}, "invalid_split", []string{"twice"}, "", false, false},
 		{"a first scope that is not the PRD submitted", func(a map[string]any) {
 			a["recommended_split"] = scopes("widget_store", "widget_counter")
-		}, "invalid_split", []string{"must be the same name"}, "", false},
+		}, "invalid_split", []string{"must be the same name"}, "", false, false},
 		{"an empty scope", func(a map[string]any) {
 			a["recommended_split"] = []map[string]any{{"name": "widget_counter", "scope": "Counting."}, {"name": "widget_store", "scope": " "}}
-		}, "invalid_split", []string{"empty scope"}, "", false},
+		}, "invalid_split", []string{"empty scope"}, "", false, false},
 		{"a relevant file that does not exist", func(a map[string]any) { a["relevant_files"] = relevant("a.go", "nonexistent.go") },
-			"invalid_relevant_files", []string{"nonexistent.go"}, "", false},
+			"invalid_relevant_files", []string{"nonexistent.go"}, "", false, false},
 		{"a relevant file that is a directory", func(a map[string]any) { a["relevant_files"] = relevant("d") },
-			"invalid_relevant_files", []string{": d"}, "", false},
+			"invalid_relevant_files", []string{": d"}, "", false, false},
 		{"a relevant file outside the workspace", func(a map[string]any) { a["relevant_files"] = relevant("../outside.go") },
-			"invalid_relevant_files", []string{"../outside.go"}, "", false},
-		{"arguments that are not a PRD", func(a map[string]any) { a["title"] = 7 }, "invalid_arguments", nil, "", false},
+			"invalid_relevant_files", []string{"../outside.go"}, "", false, false},
+		{"arguments that are not a PRD", func(a map[string]any) { a["title"] = 7 }, "invalid_arguments", nil, "", false, false},
 		{"an Intent reworded from the document", withIntent("Count each widget once per request."),
-			"intent_not_verbatim", []string{"Intent", "verbatim", intent}, intent, false},
+			"intent_not_verbatim", []string{"Intent", "verbatim", intent}, intent, false, false},
 		{"an Intent with one more sentence than the document", withIntent(intent + " Report the count."),
-			"intent_not_verbatim", []string{"Intent", "verbatim"}, intent, false},
+			"intent_not_verbatim", []string{"Intent", "verbatim"}, intent, false, false},
 		{"the document Intent between other empty lines", withIntent("\n\n" + intent + "\n\n"),
-			"", nil, "\n" + intent + "\n\n", true},
+			"", nil, "\n" + intent + "\n\n", true, false},
 		{"a part of the document in no scope", withSplit(deliver("widget_counter", "", "a-b"), deliver("widget_store", "", "c-d")),
-			"invalid_parts", []string{"e-f"}, intent, false},
+			"invalid_parts", []string{"e-f"}, intent, false, true},
 		{"a part the document does not have", withSplit(deliver("widget_counter", "", "a-b", "zz"),
 			deliver("widget_store", "", "c-d"), deliver("widget_report", "", "e-f")),
-			"invalid_parts", []string{"zz"}, intent, false},
+			"invalid_parts", []string{"zz"}, intent, false, true},
 		{"a merge without a reason", withSplit(deliver("widget_counter", "", "a-b", "c-d"), deliver("widget_store", "", "e-f")),
-			"invalid_parts", []string{"a-b", "c-d", "reason"}, intent, false},
+			"invalid_parts", []string{"a-b", "c-d", "reason"}, intent, false, true},
 		{"a merge with a reason", withSplit(deliver("widget_counter", "one store serves both", "a-b", "c-d"),
-			deliver("widget_store", "", "e-f")), "", nil, intent, true},
+			deliver("widget_store", "", "e-f")), "", nil, intent, true, true},
 		{"no split for a document with three parts", func(map[string]any) {},
-			"invalid_parts", []string{"recommended_split"}, intent, false},
+			"invalid_parts", []string{"recommended_split"}, intent, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := validPRDArgs()
@@ -188,7 +190,7 @@ func TestSubmitPRD_RejectsWhatWouldFailLater(t *testing.T) {
 			if tc.intent != "" {
 				doc = &documentInput{intent: tc.intent}
 			}
-			if tc.code == "invalid_parts" || strings.HasPrefix(tc.name, "a merge") {
+			if tc.parts {
 				doc.parts = threeParts()
 			}
 			sink, msg, ok := submitPRD(t, ws, doc, args)

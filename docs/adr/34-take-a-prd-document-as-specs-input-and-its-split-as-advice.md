@@ -53,6 +53,18 @@ author's split is one more suggestion the model may silently ignore.
   `parts` and `reason` properties only when the document has confirmed
   parts: every optional property is a union parameter of a strict request,
   and a request may carry sixteen (ADR 04).
+- **A dependency names a package of the spec root.** A `spec` ref is
+  looked up in the spec root and its `archive/`, as the checklist's
+  `refs_exist` line does, so a ref to an archived package is no unknown ref
+  and raises no `prd_spec_ref_unknown`. It is not required among the
+  package's dependencies, though: an archived package has landed, and the
+  cross-spec rule `cross_spec_unknown_dependency` knows the spec root only,
+  so the dependency would make the package invalid, which is what leaving
+  out an unknown ref avoids.
+- **A plan knows the document, not its render.** The split plan of a
+  document is keyed by the document's JSON, so an edit the render leaves
+  out (a ref, an `x-` key) is reported with `split_plan_stale` like any
+  other.
 - **Dependencies point backwards.** A kept part's `after` adds dependencies
   only on earlier packages of the split (ADRs 24 and 29); a part its `after`
   names that a moved part delivers later adds none.

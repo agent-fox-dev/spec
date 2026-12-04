@@ -153,7 +153,8 @@ builder's package initialisation was most of what a start cost them.
    resolves the model (a tier or a catalog id, and its effort) and the
    Anthropic client, builds the run's one code-search index, and builds an
    `agentrun.Runner`. Every refusal up to here happens before a token is spent,
-   and `--preflight` stops right after it.
+   and `--preflight` stops right after it, but for the checks `specgen.Preflight`
+   makes, which it shares with the run (step 2).
 2. **`specgen.Run`** refuses a PRD document whose must lines do not pass
    (`prddoc.Check`, in `specgen.Preflight`, which `--preflight` shares), reads
    what the document says beyond its render once (`specgen/prd_document.go`:

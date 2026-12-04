@@ -85,7 +85,15 @@ func newSplitPlan(in cli.Input, scopes []SplitScope) *SplitPlan {
 }
 
 func planInputOf(in cli.Input) PlanInput {
-	sum := sha256.Sum256([]byte(in.Body))
+	content := []byte(in.Body)
+	// A PRD document carries data its render leaves out (refs, x- keys), and
+	// an edit to that data is an edit to the input too.
+	if in.Document != nil {
+		if b, err := json.Marshal(in.Document); err == nil {
+			content = b
+		}
+	}
+	sum := sha256.Sum256(content)
 	return PlanInput{Kind: in.Kind.String(), Origin: in.Origin, SHA256: hex.EncodeToString(sum[:])}
 }
 

@@ -2,7 +2,9 @@ package specgen
 
 import (
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -204,7 +206,8 @@ func renderParts(parts []documentPart) string {
 // no document. A file ref that names no regular file of the repository and a
 // spec ref that names no package of the spec root or its archive are left
 // out, each named in a warning: a relevant file must be one a phase can read,
-// and a dependency on no package makes the package invalid.
+// and a dependency on no package makes the package invalid. A spec ref to an
+// archived package is left out of the dependencies without a warning.
 func readDocument(o Options, specsDir string) *documentInput {
 	doc := o.Input.Document
 	if doc == nil {
@@ -236,7 +239,7 @@ func readDocument(o Options, specsDir string) *documentInput {
 			switch {
 			case !ok && !slices.Contains(unknown, r.Target):
 				unknown = append(unknown, r.Target)
-			case ok && !slices.Contains(d.packages, dir):
+			case ok && inSpecRoot(specsDir, dir) && !slices.Contains(d.packages, dir):
 				d.packages = append(d.packages, dir)
 			}
 		}
@@ -251,6 +254,15 @@ func readDocument(o Options, specsDir string) *documentInput {
 			"archive, so the package does not depend on them: %s", o.Input.Origin, specsDir, strings.Join(unknown, ", "))
 	}
 	return d
+}
+
+// inSpecRoot reports whether the package directory dir is in the spec root
+// itself rather than in its archive. A spec ref to an archived package names
+// a package, so it is no unknown ref, but that package has landed and a
+// dependency must name a package of the spec root (ADR 34).
+func inSpecRoot(specsDir, dir string) bool {
+	info, err := os.Stat(filepath.Join(specsDir, dir))
+	return err == nil && info.IsDir()
 }
 
 // readSplit takes the document's parts as the split the PRD phase starts
@@ -275,7 +287,7 @@ func (d *documentInput) readSplit(o Options, specsDir string) {
 			}
 		}
 		o.Run.Warn(cli.WarnPRDSplitSuggested, "low", "the split of the PRD document %s has parts nobody confirmed (%s), so "+
-			"the PRD phase is not shown it and splits the work from the prose", o.Input.Origin, strings.Join(ids, ", "))
+			"the work is split from the prose, not from its parts", o.Input.Origin, strings.Join(ids, ", "))
 		return
 	}
 	if len(parts) == 0 {
@@ -290,7 +302,7 @@ func (d *documentInput) readSplit(o Options, specsDir string) {
 	for _, l := range list.Lines {
 		if l.ID == "split_covers" && !l.Passed {
 			o.Run.Warn(cli.WarnPRDSplitIncomplete, "low", "the split of the PRD document %s does not pass the split_covers "+
-				"line of its checklist (%s); the PRD phase is shown its parts all the same", o.Input.Origin, strings.Join(l.About, ", "))
+				"line of its checklist (%s); its parts are where the split starts all the same", o.Input.Origin, strings.Join(l.About, ", "))
 		}
 	}
 }
