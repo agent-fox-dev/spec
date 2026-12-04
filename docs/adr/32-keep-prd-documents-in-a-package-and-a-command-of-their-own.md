@@ -53,18 +53,35 @@ PRD documents get a public package and a command of their own.
   newlines**, the intent's text included: nothing else is trimmed, wrapped
   or escaped. A trailing newline is not part of the paragraph, and the
   render places the one empty line between blocks itself, so a text that
-  ends in a newline would otherwise put two empty lines in a row. `file` is
-  the document's base name, which the opening comment names; the render
-  reads no file and no clock.
+  ends in a newline would otherwise put two empty lines in a row. Trailing
+  `\r` and `\n` are both dropped, so a CRLF text ends as cleanly. Every text
+  but the intent also loses its leading empty lines, and a text of empty
+  lines alone, or `""`, is no text: an entry with nothing after its marker is
+  the marker alone (`-`, `3.`), with no space after it. A leading newline of
+  the intent text is kept, because the intent is written byte for byte, and
+  only that can give two empty lines in a row. `file` is the document's base
+  name, which the opening comment names; the render reads no file and no
+  clock.
+- **A title is one line.** In every title as rendered (the document's, a
+  section's, an item's), each run of white space that holds a line break is
+  one space (nothing at either end), since a break would end the heading or
+  the bold lead. Titles are not otherwise escaped: they are Markdown.
 - **A text that opens with a block of its own starts below its lead.** An
   item's form puts its text after a lead on the same line (`**{title}.**`,
   `**{term}**:`, a decision's question and marker, a part's package name
-  and colon). Where the text's first line opens a block that is not a
-  paragraph (a list item, a fenced block, a table row, a quote), the lead
-  stands alone and one empty line separates it from the text: on the lead's
-  line the block would not begin, and a list's first entry would be lost
-  into the paragraph. Every other text follows its lead after one space, as
-  the forms give it.
+  and colon, and the labels `Constraint:` and `End-to-end flow:` where they
+  lead an untitled requirement's text). Where the text's first line opens a
+  block that is not a paragraph (a list item, a fenced block, a table row, a
+  quote, a numbered item), the lead stands alone and one empty line
+  separates it from the text: on the lead's line the block would not begin,
+  and a list's first entry would be lost into the paragraph. Every other
+  text follows its lead after one space, as the forms give it.
+- **A trailer after a text that ends in a block is a paragraph of its own.**
+  A decision's `Why: {reason}` and a part's `After: {names}.` follow the
+  text on its last line. Where that line belongs to a block (a fenced
+  block, a list item or a line continuing it, a table row, a quote), the
+  trailer would join the block, so it follows after one empty line instead,
+  indented as the entry's other continuation lines are.
 - **`--schema` and `--version` are named in the description, not in the
   flags object.** `cli.FlagsDocument` leaves the two meta flags out of every
   command's `flags`, and specr's and speca's schema tests assert they are

@@ -106,6 +106,7 @@ func TestRender_WritesTheIntentTextByteForByte(t *testing.T) {
 		"two paragraphs": "A PRD is written in turns,\nand a file gives them nothing to hold on to.\n\nKeep it as a document.",
 		"a fenced block, a table and trailing spaces": "Before.\n\n```go\nfunc f() {\n\n\treturn\n}\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nA line with trailing spaces  \nand the line after it.",
 		"markup characters":                           "Stars *a*, underscores _b_, a <tag> & an ampersand.",
+		"a leading newline and CRLF line ends":        "\nKeep the PRD as a document.\r\n\r\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc := document(
@@ -115,8 +116,8 @@ func TestRender_WritesTheIntentTextByteForByte(t *testing.T) {
 			md := Render(doc, "10-name.prd.json")
 			_, rest, ok := strings.Cut(md, "## Intent\n\n")
 			got, _, ok2 := strings.Cut(rest, "\n\n## ")
-			if !ok || !ok2 || got != text {
-				t.Fatalf("the intent is\n%q\nwant\n%q\nin\n%s", got, text, md)
+			if want := strings.TrimRight(text, "\r\n"); !ok || !ok2 || got != want {
+				t.Fatalf("the intent is\n%q\nwant\n%q\nin\n%s", got, want, md)
 			}
 			h1, err1 := afspec.ComputeIntentHash(md)
 			h2, err2 := afspec.ComputeIntentHash(Render(doc, "10-name.prd.json"))
@@ -128,7 +129,8 @@ func TestRender_WritesTheIntentTextByteForByte(t *testing.T) {
 }
 
 // vary shuffles the sections and items of doc and drops some of them and some
-// of their optional members, keeping the document valid.
+// of their optional members, and gives some texts but the intent's leading
+// and CRLF trailing empty lines, keeping the document valid.
 func vary(r *rand.Rand, doc *Document) {
 	r.Shuffle(len(doc.Sections), func(i, j int) { doc.Sections[i], doc.Sections[j] = doc.Sections[j], doc.Sections[i] })
 	var kept []Section
@@ -138,6 +140,9 @@ func vary(r *rand.Rand, doc *Document) {
 		}
 		if r.IntN(4) == 0 {
 			s.Text = ""
+		}
+		if s.Kind != "intent" && s.Text != "" && r.IntN(4) == 0 {
+			s.Text = "\n" + s.Text + "\r\n\r\n"
 		}
 		if s.Kind == "custom" && r.IntN(3) == 0 {
 			s.Title = ""
@@ -164,6 +169,9 @@ func varyItems(r *rand.Rand, items []Item) []Item {
 			} else {
 				it.Text = ""
 			}
+		}
+		if it.Text != "" && r.IntN(4) == 0 {
+			it.Text = "\n" + it.Text + "\r\n\r\n"
 		}
 		if r.IntN(3) == 0 {
 			it.Refs = nil
@@ -223,27 +231,40 @@ func TestRender_GivesTheSameBytesForTheSameDocument(t *testing.T) {
 // A custom section is headed by its title, or by its id where it has none.
 func TestRender_HeadsACustomSectionByItsTitleOrItsID(t *testing.T) {
 	for name, tc := range map[string]struct {
+		title    string // the document's title; "" for "A document"
 		sections []Section
 		want     []string
 	}{
 		"titled": {
+			"",
 			[]Section{{ID: "documentation", Kind: "custom", Title: "Documentation", Text: "Which docs change."}},
 			[]string{"# A document", "## Documentation"},
 		},
 		"untitled": {
+			"",
 			[]Section{{ID: "what-is-given-up", Kind: "custom", Text: "What is given up."}},
 			[]string{"# A document", "## what-is-given-up"},
 		},
 		"two of them": {
+			"",
 			[]Section{
 				{ID: "rollout", Kind: "custom", Title: "Rollout"},
 				{ID: "what-is-given-up", Kind: "custom", Items: []Item{{ID: "speed", Text: "Speed."}}},
 			},
 			[]string{"# A document", "## Rollout", "## what-is-given-up"},
 		},
+		"a document title and a section title with line breaks": {
+			"Push a branch\r\n  to the forge",
+			[]Section{{ID: "rollout", Kind: "custom", Title: "Roll\n\nout", Text: "Later."}},
+			[]string{"# Push a branch to the forge", "## Roll out"},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			md := Render(document(tc.sections...), "10-name.prd.json")
+			doc := document(tc.sections...)
+			if tc.title != "" {
+				doc.Title = tc.title
+			}
+			md := Render(doc, "10-name.prd.json")
 			if got := headingLines(md); !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("headings %q, want %q in\n%s", got, tc.want, md)
 			}
@@ -322,6 +343,151 @@ func assertBody(t *testing.T, md, heading string, want []string) {
 	}
 }
 
+// listEntryCases are the items of a list section and the lines each renders
+// to: want under every list kind, glossary under the glossary.
+var listEntryCases = []struct {
+	name     string
+	items    []Item
+	want     []string
+	glossary []string
+}{
+	{
+		name:     "title and text",
+		items:    []Item{{ID: "a", Title: "Fast-forward", Text: "The push is fast-forward only."}},
+		want:     []string{"- **Fast-forward.** The push is fast-forward only."},
+		glossary: []string{"- **Fast-forward**: The push is fast-forward only."},
+	},
+	{
+		name:     "title only",
+		items:    []Item{{ID: "a", Title: "Automatic mirroring"}},
+		want:     []string{"- **Automatic mirroring**"},
+		glossary: []string{"- **Automatic mirroring**"},
+	},
+	{
+		name:     "text only",
+		items:    []Item{{ID: "a", Text: "A person can do it from `afc`."}},
+		want:     []string{"- A person can do it from `afc`."},
+		glossary: []string{"- A person can do it from `afc`."},
+	},
+	{
+		name:     "a title ending in a question mark",
+		items:    []Item{{ID: "a", Title: "Why not?", Text: "It would make hub a proxy."}},
+		want:     []string{"- **Why not?** It would make hub a proxy."},
+		glossary: []string{"- **Why not?**: It would make hub a proxy."},
+	},
+	{
+		name: "titles ending in a full stop, an exclamation mark and a colon",
+		items: []Item{
+			{ID: "a", Title: "Pull requests.", Text: "Hub PRD 02."},
+			{ID: "b", Title: "Never force!", Text: "Unless asked."},
+			{ID: "c", Title: "Note:", Text: "The forge decides."},
+		},
+		want: []string{
+			"- **Pull requests.** Hub PRD 02.",
+			"- **Never force!** Unless asked.",
+			"- **Note:** The forge decides.",
+		},
+		glossary: []string{
+			"- **Pull requests.**: Hub PRD 02.",
+			"- **Never force!**: Unless asked.",
+			"- **Note:**: The forge decides.",
+		},
+	},
+	{
+		name:  "a text of two paragraphs",
+		items: []Item{{ID: "a", Title: "Mirroring", Text: "It would make hub a proxy,\nand change what a push means.\n\nA later PRD may add it.\n"}},
+		want: []string{
+			"- **Mirroring.** It would make hub a proxy,",
+			"  and change what a push means.",
+			"",
+			"  A later PRD may add it.",
+		},
+		glossary: []string{
+			"- **Mirroring**: It would make hub a proxy,",
+			"  and change what a push means.",
+			"",
+			"  A later PRD may add it.",
+		},
+	},
+	{
+		name:  "a text with a fenced block",
+		items: []Item{{ID: "a", Title: "The CLI", Text: "One command:\n\n```sh\nafc workspace push <slug> <branch>\n```"}},
+		want: []string{
+			"- **The CLI.** One command:",
+			"",
+			"  ```sh",
+			"  afc workspace push <slug> <branch>",
+			"  ```",
+		},
+		glossary: []string{
+			"- **The CLI**: One command:",
+			"",
+			"  ```sh",
+			"  afc workspace push <slug> <branch>",
+			"  ```",
+		},
+	},
+	{
+		name:  "a text that opens with a list",
+		items: []Item{{ID: "a", Title: "Refused", Text: "- an integration branch;\n- a patch branch."}},
+		want: []string{
+			"- **Refused.**",
+			"",
+			"  - an integration branch;",
+			"  - a patch branch.",
+		},
+		glossary: []string{
+			"- **Refused**:",
+			"",
+			"  - an integration branch;",
+			"  - a patch branch.",
+		},
+	},
+	{
+		name:     "an empty text",
+		items:    []Item{{ID: "a", Text: ""}, {ID: "b", Text: "\n\n", Items: []Item{{ID: "c", Text: ""}}}},
+		want:     []string{"-", "-", "  -"},
+		glossary: []string{"-", "-", "  -"},
+	},
+	{
+		name: "texts with leading empty lines and CRLF line ends",
+		items: []Item{
+			{ID: "a", Title: "Mirroring", Text: "\n\nIt would make hub a proxy.\r\n\r\n"},
+			{ID: "b", Text: "\r\n  \nA later PRD may add it.\r\n"},
+		},
+		want:     []string{"- **Mirroring.** It would make hub a proxy.", "- A later PRD may add it."},
+		glossary: []string{"- **Mirroring**: It would make hub a proxy.", "- A later PRD may add it."},
+	},
+	{
+		name:     "a title with line breaks",
+		items:    []Item{{ID: "a", Title: "Fast-\n  forward\r\nonly", Text: "The push."}},
+		want:     []string{"- **Fast- forward only.** The push."},
+		glossary: []string{"- **Fast- forward only**: The push."},
+	},
+	{
+		name: "an item with two nested items",
+		items: []Item{
+			{ID: "a", Title: "Credentials", Text: "Resolved as the archive resolves them.", Items: []Item{
+				{ID: "b", Text: "`GIT_PAT` first."},
+				{ID: "c", Title: "Else", Text: "a username and a password."},
+			}},
+			{ID: "d", Text: "The next entry."},
+		},
+		want: []string{
+			"- **Credentials.** Resolved as the archive resolves them.",
+			"  - `GIT_PAT` first.",
+			"  - **Else.** a username and a password.",
+			"- The next entry.",
+		},
+		glossary: []string{
+			"- **Credentials**: Resolved as the archive resolves them.",
+			"  - `GIT_PAT` first.",
+			"  - **Else**: a username and a password.",
+			"- The next entry.",
+		},
+	},
+}
+
 // An item of a list section is a list entry: its bold title closed by a full
 // stop, unless the title ends in a punctuation mark of its own, then its text,
 // the lines after the first and its nested items indented two spaces under
@@ -335,127 +501,7 @@ func TestRender_WritesEachItemOfAListSectionAsAListEntry(t *testing.T) {
 		{"custom", "Notes", "Notes"},
 		{"glossary", "", "Glossary"},
 	}
-	for _, tc := range []struct {
-		name     string
-		items    []Item
-		want     []string
-		glossary []string
-	}{
-		{
-			name:     "title and text",
-			items:    []Item{{ID: "a", Title: "Fast-forward", Text: "The push is fast-forward only."}},
-			want:     []string{"- **Fast-forward.** The push is fast-forward only."},
-			glossary: []string{"- **Fast-forward**: The push is fast-forward only."},
-		},
-		{
-			name:     "title only",
-			items:    []Item{{ID: "a", Title: "Automatic mirroring"}},
-			want:     []string{"- **Automatic mirroring**"},
-			glossary: []string{"- **Automatic mirroring**"},
-		},
-		{
-			name:     "text only",
-			items:    []Item{{ID: "a", Text: "A person can do it from `afc`."}},
-			want:     []string{"- A person can do it from `afc`."},
-			glossary: []string{"- A person can do it from `afc`."},
-		},
-		{
-			name:     "a title ending in a question mark",
-			items:    []Item{{ID: "a", Title: "Why not?", Text: "It would make hub a proxy."}},
-			want:     []string{"- **Why not?** It would make hub a proxy."},
-			glossary: []string{"- **Why not?**: It would make hub a proxy."},
-		},
-		{
-			name: "titles ending in a full stop, an exclamation mark and a colon",
-			items: []Item{
-				{ID: "a", Title: "Pull requests.", Text: "Hub PRD 02."},
-				{ID: "b", Title: "Never force!", Text: "Unless asked."},
-				{ID: "c", Title: "Note:", Text: "The forge decides."},
-			},
-			want: []string{
-				"- **Pull requests.** Hub PRD 02.",
-				"- **Never force!** Unless asked.",
-				"- **Note:** The forge decides.",
-			},
-			glossary: []string{
-				"- **Pull requests.**: Hub PRD 02.",
-				"- **Never force!**: Unless asked.",
-				"- **Note:**: The forge decides.",
-			},
-		},
-		{
-			name:  "a text of two paragraphs",
-			items: []Item{{ID: "a", Title: "Mirroring", Text: "It would make hub a proxy,\nand change what a push means.\n\nA later PRD may add it.\n"}},
-			want: []string{
-				"- **Mirroring.** It would make hub a proxy,",
-				"  and change what a push means.",
-				"",
-				"  A later PRD may add it.",
-			},
-			glossary: []string{
-				"- **Mirroring**: It would make hub a proxy,",
-				"  and change what a push means.",
-				"",
-				"  A later PRD may add it.",
-			},
-		},
-		{
-			name:  "a text with a fenced block",
-			items: []Item{{ID: "a", Title: "The CLI", Text: "One command:\n\n```sh\nafc workspace push <slug> <branch>\n```"}},
-			want: []string{
-				"- **The CLI.** One command:",
-				"",
-				"  ```sh",
-				"  afc workspace push <slug> <branch>",
-				"  ```",
-			},
-			glossary: []string{
-				"- **The CLI**: One command:",
-				"",
-				"  ```sh",
-				"  afc workspace push <slug> <branch>",
-				"  ```",
-			},
-		},
-		{
-			name:  "a text that opens with a list",
-			items: []Item{{ID: "a", Title: "Refused", Text: "- an integration branch;\n- a patch branch."}},
-			want: []string{
-				"- **Refused.**",
-				"",
-				"  - an integration branch;",
-				"  - a patch branch.",
-			},
-			glossary: []string{
-				"- **Refused**:",
-				"",
-				"  - an integration branch;",
-				"  - a patch branch.",
-			},
-		},
-		{
-			name: "an item with two nested items",
-			items: []Item{
-				{ID: "a", Title: "Credentials", Text: "Resolved as the archive resolves them.", Items: []Item{
-					{ID: "b", Text: "`GIT_PAT` first."},
-					{ID: "c", Title: "Else", Text: "a username and a password."},
-				}},
-				{ID: "d", Text: "The next entry."},
-			},
-			want: []string{
-				"- **Credentials.** Resolved as the archive resolves them.",
-				"  - `GIT_PAT` first.",
-				"  - **Else.** a username and a password.",
-				"- The next entry.",
-			},
-			glossary: []string{
-				"- **Credentials**: Resolved as the archive resolves them.",
-				"  - `GIT_PAT` first.",
-				"  - **Else**: a username and a password.",
-				"- The next entry.",
-			},
-		},
-	} {
+	for _, tc := range listEntryCases {
 		for _, k := range kinds {
 			t.Run(k.kind+"/"+tc.name, func(t *testing.T) {
 				md := Render(document(Section{ID: "s", Kind: k.kind, Title: k.title, Items: tc.items}), "10-name.prd.json")
@@ -532,6 +578,12 @@ func TestRender_WritesARequirementAreaAsAHeadingAndItsPiecesAsParagraphs(t *test
 				"- a patch branch: 400.",
 			},
 		},
+		"an area and a nested item whose titles hold line breaks": {
+			[]Item{{ID: "a", Title: "The\nbranch", Items: []Item{
+				{ID: "b", Title: "The\r\n\r\nname", Text: "A ref."},
+			}}},
+			[]string{"### The branch", "", "**The name.** A ref."},
+		},
 		"a top-level item with a text and no title": {
 			[]Item{{ID: "a", Text: "Hub keeps the lock for the push."}},
 			[]string{"Hub keeps the lock for the push."},
@@ -555,35 +607,47 @@ func TestRender_WritesARequirementAreaAsAHeadingAndItsPiecesAsParagraphs(t *test
 // A requirement tagged flow or constraint carries its label, and an untagged
 // one carries none.
 func TestRender_LabelsTaggedRequirementItems(t *testing.T) {
-	labels := []string{"### Flow: ", "End-to-end flow: ", "Constraint: "}
+	labels := []string{"### Flow: ", "End-to-end flow:", "Constraint:"}
 	for name, tc := range map[string]struct {
 		items []Item
-		line  string // a line of the body
+		line  string // lines of the body, in a row
 		label string // the one label the body holds, once; "" for none
 	}{
+		"an untitled constraint whose text opens with a list": {
+			[]Item{{ID: "a", Tag: "constraint", Text: "- one\n- two"}},
+			"Constraint:\n\n- one\n- two", "Constraint:",
+		},
+		"an untitled flow whose text opens with a fenced block": {
+			[]Item{{ID: "a", Tag: "flow", Text: "```\nafc workspace push\n```"}},
+			"End-to-end flow:\n\n```\nafc workspace push\n```", "End-to-end flow:",
+		},
+		"a nested titled constraint whose text opens with a list": {
+			[]Item{{ID: "a", Title: "The operation", Items: []Item{{ID: "b", Title: "Refused", Tag: "constraint", Text: "- one\n- two"}}}},
+			"Constraint: **Refused.**\n\n- one\n- two", "Constraint:",
+		},
 		"a top-level titled flow": {
 			[]Item{{ID: "a", Title: "A person pushes with afc", Tag: "flow", Text: "It prints the response."}},
 			"### Flow: A person pushes with afc", "### Flow: ",
 		},
 		"a top-level untitled flow": {
 			[]Item{{ID: "a", Tag: "flow", Text: "A caller lands a branch on the forge."}},
-			"End-to-end flow: A caller lands a branch on the forge.", "End-to-end flow: ",
+			"End-to-end flow: A caller lands a branch on the forge.", "End-to-end flow:",
 		},
 		"a nested titled flow": {
 			[]Item{{ID: "a", Title: "The operation", Items: []Item{{ID: "b", Title: "Landing", Tag: "flow", Text: "Push, then open a pull request."}}}},
-			"End-to-end flow: **Landing.** Push, then open a pull request.", "End-to-end flow: ",
+			"End-to-end flow: **Landing.** Push, then open a pull request.", "End-to-end flow:",
 		},
 		"a nested titled constraint": {
 			[]Item{{ID: "a", Title: "The operation", Items: []Item{{ID: "b", Title: "The push itself", Tag: "constraint", Text: "The archive's go-git push."}}}},
-			"Constraint: **The push itself.** The archive's go-git push.", "Constraint: ",
+			"Constraint: **The push itself.** The archive's go-git push.", "Constraint:",
 		},
 		"a top-level untitled constraint": {
 			[]Item{{ID: "a", Tag: "constraint", Text: "Linux and macOS"}},
-			"Constraint: Linux and macOS", "Constraint: ",
+			"Constraint: Linux and macOS", "Constraint:",
 		},
 		"a top-level titled constraint": {
 			[]Item{{ID: "a", Title: "The platforms", Tag: "constraint", Text: "Linux and macOS."}},
-			"### Constraint: The platforms", "Constraint: ",
+			"### Constraint: The platforms", "Constraint:",
 		},
 		"untagged items": {
 			[]Item{{ID: "a", Title: "The CLI", Text: "One command.", Items: []Item{{ID: "b", Title: "Exit codes", Text: "Those of apikit."}}}},
@@ -593,8 +657,8 @@ func TestRender_LabelsTaggedRequirementItems(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			md := Render(document(Section{ID: "requirements", Kind: "requirements", Items: tc.items}), "10-name.prd.json")
 			body := sectionBody(t, md, "Requirements")
-			if !slices.Contains(strings.Split(body, "\n"), tc.line) {
-				t.Errorf("no line %q in\n%s", tc.line, body)
+			if !strings.Contains("\n"+body+"\n", "\n"+tc.line+"\n") {
+				t.Errorf("no lines %q in\n%s", tc.line, body)
 			}
 			for _, label := range labels {
 				want := 0
@@ -653,6 +717,38 @@ func TestRender_NumbersTheDecisionsInListOrder(t *testing.T) {
 			},
 			[]string{"1. **First?** One.", "2. **Second?** (open) Two.", "3. **Third?** Three. Why: Last."},
 		},
+		"a fenced text with a reason": {
+			[]Item{{ID: "a", Title: "Q", Text: "```\ncode\n```", Reason: "r"}},
+			[]string{"1. **Q**", "", "   ```", "   code", "   ```", "", "   Why: r"},
+		},
+		"a text ending in a list with a reason": {
+			[]Item{{ID: "a", Title: "Q", Text: "a\n- l1\n- l2", Reason: "r2"}},
+			[]string{"1. **Q** a", "   - l1", "   - l2", "", "   Why: r2"},
+		},
+		"a text ending in a list item's continuation, a table and a quote": {
+			[]Item{
+				{ID: "a", Title: "Q", Text: "a\n\n1. one\n   more", Reason: "r"},
+				{ID: "b", Text: "| a |\n|---|\n| 1 |", Reason: "r"},
+				{ID: "c", Text: "> quoted", Reason: "r"},
+			},
+			[]string{
+				"1. **Q** a", "", "   1. one", "      more", "", "   Why: r",
+				"2. | a |", "   |---|", "   | 1 |", "", "   Why: r",
+				"3. > quoted", "", "   Why: r",
+			},
+		},
+		"a text ending in a paragraph after a list, with a reason": {
+			[]Item{{ID: "a", Title: "Q", Text: "- l1\n\nAfter.", Reason: "r"}},
+			[]string{"1. **Q**", "", "   - l1", "", "   After. Why: r"},
+		},
+		"an untitled decision with an empty text": {
+			[]Item{{ID: "a", Title: "First?", Text: "One."}, {ID: "b", Text: "\n"}, {ID: "c", Text: ""}},
+			[]string{"1. **First?** One.", "2.", "3."},
+		},
+		"a question with a line break": {
+			[]Item{{ID: "a", Title: "Fast-forward\nonly?", Text: "Yes.", State: "open"}},
+			[]string{"1. **Fast-forward only?** (open) Yes."},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			md := Render(document(Section{ID: "decisions", Kind: "decisions", Items: tc.items}), "10-name.prd.json")
@@ -686,6 +782,14 @@ func TestRender_NumbersThePartsOfASplitUnderTheirPackageNames(t *testing.T) {
 		"a part after two parts": {
 			[]Item{{ID: "e-f", Text: "Both of them.", After: []string{"a-b", "c-d"}}},
 			[]string{"1. **e_f**: Both of them. After: a_b, c_d."},
+		},
+		"a part whose text is a list, after a part": {
+			[]Item{{ID: "p", Text: "- x\n- y", After: []string{"q"}}},
+			[]string{"1. **p**:", "", "   - x", "   - y", "", "   After: q."},
+		},
+		"a part whose text ends in a fenced block, after a part": {
+			[]Item{{ID: "p", Text: "Run:\n\n~~~\nmake\n~~~\n", After: []string{"q-r"}}},
+			[]string{"1. **p**: Run:", "", "   ~~~", "   make", "   ~~~", "", "   After: q_r."},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

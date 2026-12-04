@@ -3,6 +3,7 @@ package prddoc
 import (
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // headings are the section headings of the kinds the format gives one; a
@@ -30,11 +31,15 @@ var headings = map[string]string{
 func Render(doc *Document, file string) string {
 	blocks := []string{
 		"<!-- Generated from " + file + ". Do not edit: change that file, or run specp " + file + " --render. -->",
-		"# " + doc.Title,
+		"# " + oneLine(doc.Title),
 	}
 	for _, s := range doc.Sections {
 		blocks = append(blocks, "## "+heading(s))
-		if text := prose(s.Text); text != "" {
+		text := prose(s.Text)
+		if s.Kind == "intent" {
+			text = trimNewlines(s.Text)
+		}
+		if text != "" {
 			blocks = append(blocks, text)
 		}
 		if items := sectionItems(s); items != "" {
@@ -51,18 +56,68 @@ func heading(s Section) string {
 	if h, ok := headings[s.Kind]; ok {
 		return h
 	}
-	if s.Title != "" {
-		return s.Title
+	if title := oneLine(s.Title); title != "" {
+		return title
 	}
 	return s.ID
 }
 
-// prose is a text as the author wrote it, less its trailing newlines: they
-// are not part of the paragraph, and the render places the empty lines
+// trimNewlines is a text less its trailing line ends, "\r" and "\n" alike:
+// they are not part of the paragraph, and the render places the empty lines
 // between blocks itself (ADR 32). Nothing else is trimmed, wrapped or
 // escaped, so the intent is its section's text byte for byte.
+func trimNewlines(text string) string {
+	return strings.TrimRight(text, "\r\n")
+}
+
+// prose is a text other than the intent as the author wrote it, less its
+// trailing line ends and its leading empty lines, which would otherwise put
+// two empty lines in a row or an empty line after a lead; a text of empty
+// lines alone is no text (ADR 32).
 func prose(text string) string {
-	return strings.TrimRight(text, "\n")
+	text = trimNewlines(text)
+	for {
+		line, rest, ok := strings.Cut(text, "\n")
+		if !ok || strings.TrimSpace(line) != "" {
+			break
+		}
+		text = rest
+	}
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	return text
+}
+
+// oneLine is a title as one line: each run of white space that holds a line
+// break is one space, or nothing at either end, since a break would end the
+// heading or the bold lead the title is written in. Nothing else is changed:
+// a title is Markdown, and its marks are the author's.
+func oneLine(title string) string {
+	if !strings.ContainsAny(title, "\r\n") {
+		return title
+	}
+	var b strings.Builder
+	for len(title) > 0 {
+		end := strings.IndexFunc(title, func(r rune) bool { return !unicode.IsSpace(r) })
+		if end < 0 {
+			end = len(title)
+		}
+		switch run := title[:end]; {
+		case !strings.ContainsAny(run, "\r\n"):
+			b.WriteString(run)
+		case b.Len() > 0 && end < len(title):
+			b.WriteByte(' ')
+		}
+		title = title[end:]
+		word := strings.IndexFunc(title, unicode.IsSpace)
+		if word < 0 {
+			word = len(title)
+		}
+		b.WriteString(title[:word])
+		title = title[word:]
+	}
+	return b.String()
 }
 
 // sectionItems renders the items of a section in the form its kind gives
@@ -88,27 +143,27 @@ func sectionItems(s Section) string {
 // title ends in a mark of its own, then its text; either alone where the
 // item has only one.
 func titled(it Item) string {
-	text := prose(it.Text)
+	title, text := oneLine(it.Title), prose(it.Text)
 	switch {
-	case it.Title == "":
+	case title == "":
 		return text
-	case strings.ContainsAny(it.Title[len(it.Title)-1:], ".?!:") || text == "":
-		return lead("**"+it.Title+"**", text)
+	case strings.ContainsAny(title[len(title)-1:], ".?!:") || text == "":
+		return lead("**"+title+"**", text)
 	default:
-		return lead("**"+it.Title+".**", text)
+		return lead("**"+title+".**", text)
 	}
 }
 
 // term is a glossary entry: the bold term, a colon, its meaning.
 func term(it Item) string {
-	text := prose(it.Text)
+	title, text := oneLine(it.Title), prose(it.Text)
 	switch {
-	case it.Title == "":
+	case title == "":
 		return text
 	case text == "":
-		return "**" + it.Title + "**"
+		return "**" + title + "**"
 	default:
-		return lead("**"+it.Title+"**:", text)
+		return lead("**"+title+"**:", text)
 	}
 }
 
@@ -127,6 +182,51 @@ func lead(head, text string) string {
 	default:
 		return head + " " + text
 	}
+}
+
+// trail puts trailer after entry, whose text is text: on the entry's last
+// line, or, where that line belongs to a block such as a list or a fenced
+// block, as a paragraph of its own after one empty line, since on the
+// block's line it would join the block (ADR 32).
+func trail(entry, text, trailer string) string {
+	switch {
+	case entry == "":
+		return trailer
+	case endsInBlock(text):
+		return entry + "\n\n" + trailer
+	default:
+		return entry + " " + trailer
+	}
+}
+
+// endsInBlock reports whether the last line of text belongs to a block that
+// is not a paragraph: an open or closed fenced block, a list item or a line
+// continuing it, a table row, a quote, or an indented block. Only a
+// paragraph begun after an empty line, outside a fenced block, ends it.
+func endsInBlock(text string) bool {
+	inBlock, afterEmpty, fence := false, true, ""
+	for line := range strings.SplitSeq(text, "\n") {
+		bare := strings.TrimLeft(line, " \t")
+		switch {
+		case fence != "":
+			if strings.HasPrefix(bare, fence) {
+				fence = ""
+			}
+		case strings.TrimSpace(line) == "":
+			afterEmpty = true
+			continue
+		case strings.HasPrefix(bare, "```") || strings.HasPrefix(bare, "~~~"):
+			fence, inBlock = bare[:3], true
+		case opensWithBlock(bare):
+			inBlock = true
+		case afterEmpty:
+			// An indented line after an empty one continues a list item, or
+			// is a block of its own; any other begins a paragraph.
+			inBlock = line != bare && (inBlock || strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t"))
+		}
+		afterEmpty = false
+	}
+	return inBlock
 }
 
 // blockOpeners are the beginnings of a line that opens a Markdown block other
@@ -150,7 +250,7 @@ func opensWithBlock(text string) bool {
 func listEntries(items []Item, indent string, form func(Item) string) string {
 	entries := make([]string, 0, len(items))
 	for _, it := range items {
-		entry := indented("- "+form(it), indent, indent+"  ")
+		entry := indented(mark("- ", form(it)), indent, indent+"  ")
 		if len(it.Items) > 0 {
 			entry += "\n" + listEntries(it.Items, indent+"  ", form)
 		}
@@ -167,13 +267,22 @@ func numbered(items []Item, form func(Item) string) string {
 	for i, it := range items {
 		marker := strconv.Itoa(i+1) + ". "
 		under := strings.Repeat(" ", len(marker))
-		entry := indented(marker+form(it), "", under)
+		entry := indented(mark(marker, form(it)), "", under)
 		if len(it.Items) > 0 {
 			entry += "\n" + listEntries(it.Items, under, titled)
 		}
 		entries = append(entries, entry)
 	}
 	return strings.Join(entries, "\n")
+}
+
+// mark puts a list marker before body; an entry with no body is its marker
+// alone, with no space after it.
+func mark(marker, body string) string {
+	if body == "" {
+		return strings.TrimSuffix(marker, " ")
+	}
+	return marker + body
 }
 
 // markers are the words a decision's state puts after its question; a
@@ -187,12 +296,13 @@ var markers = map[string]string{
 // where there is a reason, why.
 func decision(it Item) string {
 	var question string
-	if it.Title != "" {
-		question = "**" + it.Title + "**"
+	if title := oneLine(it.Title); title != "" {
+		question = "**" + title + "**"
 	}
-	entry := lead(strings.Join(nonEmpty(question, markers[it.State]), " "), prose(it.Text))
+	text := prose(it.Text)
+	entry := lead(strings.Join(nonEmpty(question, markers[it.State]), " "), text)
 	if reason := prose(it.Reason); reason != "" {
-		entry = strings.Join(nonEmpty(entry, "Why: "+reason), " ")
+		entry = trail(entry, text, "Why: "+reason)
 	}
 	return entry
 }
@@ -201,7 +311,8 @@ func decision(it Item) string {
 // text, and the parts it builds on.
 func part(it Item) string {
 	entry := "**" + packageName(it.ID) + "**"
-	if text := prose(it.Text); text != "" {
+	text := prose(it.Text)
+	if text != "" {
 		entry = lead(entry+":", text)
 	}
 	if len(it.After) > 0 {
@@ -209,7 +320,7 @@ func part(it Item) string {
 		for i, id := range it.After {
 			names[i] = packageName(id)
 		}
-		entry += " After: " + strings.Join(names, ", ") + "."
+		entry = trail(entry, text, "After: "+strings.Join(names, ", ")+".")
 	}
 	return entry
 }
@@ -225,7 +336,7 @@ func packageName(id string) string {
 // that a reader, or a later import, can tell apart.
 var (
 	areaLabels = map[string]string{"flow": "Flow: ", "constraint": "Constraint: "}
-	labels     = map[string]string{"flow": "End-to-end flow: ", "constraint": "Constraint: "}
+	labels     = map[string]string{"flow": "End-to-end flow:", "constraint": "Constraint:"}
 )
 
 // requirementItems writes a titled requirement as an area, its title as a
@@ -234,8 +345,8 @@ var (
 func requirementItems(items []Item) string {
 	var blocks []string
 	for _, it := range items {
-		if it.Title != "" {
-			blocks = append(blocks, "### "+areaLabels[it.Tag]+it.Title, prose(it.Text))
+		if title := oneLine(it.Title); title != "" {
+			blocks = append(blocks, "### "+areaLabels[it.Tag]+title, prose(it.Text))
 		} else {
 			blocks = append(blocks, labelled(it))
 		}
@@ -255,13 +366,19 @@ func requirementPieces(items []Item) []string {
 	return blocks
 }
 
-// labelled is a requirement as a paragraph, led by the label of its tag.
+// labelled is a requirement as a paragraph, led by the label of its tag:
+// before its bold title on the title's line, or, where there is no title,
+// as the lead of its text, so that a text opening with a block begins it.
 func labelled(it Item) string {
 	body := titled(it)
-	if body == "" {
-		return ""
+	label := labels[it.Tag]
+	if body == "" || label == "" {
+		return body
 	}
-	return labels[it.Tag] + body
+	if oneLine(it.Title) != "" {
+		return label + " " + body
+	}
+	return lead(label, body)
 }
 
 // statuses are the status lines of the states of an external package; an
@@ -277,8 +394,8 @@ var statuses = map[string]string{
 func externalPackages(items []Item) string {
 	var blocks []string
 	for _, it := range items {
-		if it.Title != "" {
-			blocks = append(blocks, "### "+it.Title)
+		if title := oneLine(it.Title); title != "" {
+			blocks = append(blocks, "### "+title)
 		}
 		blocks = append(blocks, prose(it.Text), statuses[it.State])
 		if len(it.Items) > 0 {

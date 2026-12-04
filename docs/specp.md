@@ -39,9 +39,10 @@ The one argument is the path of a document, a file whose name ends in
 the render's name is derived from it. Before anything is read, `specp`
 refuses, with exit code 2, in this order:
 
-- a flag that does not parse, and `--dry-run` without `--render` (without
-  `--render` nothing is written to begin with);
-- no file, or two;
+- a flag that does not parse, or two files;
+- `--dry-run` without `--render` (without `--render` nothing is written to
+  begin with);
+- no file;
 - a name that does not end in `.prd.json`;
 - a path that does not exist, a directory, or anything that is not a regular
   file.
@@ -176,9 +177,15 @@ for the same document every time; it reads no clock.
   `custom` section is headed by its `title`, or its `id` where it has none. A
   section's `text` comes before its items; a section with neither is its
   heading alone.
-- Every text is written as it is, less its trailing newlines: `## Intent`
-  holds the `intent` section's text byte for byte, so the intent hash of a
-  package made from the render is stable across renders.
+- Every text is written as it is, less its trailing newlines (`\r` and `\n`
+  alike): `## Intent` holds the `intent` section's text byte for byte, so the
+  intent hash of a package made from the render is stable across renders.
+  Every other text also loses its leading empty lines, and an empty text is
+  no text: an item with nothing to show is its list marker alone (`-`,
+  `3.`).
+- In every title (the document's, a section's, an item's), each run of white
+  space that holds a line break is one space, so a heading or a bold lead
+  stays on one line. Titles are not otherwise escaped.
 - Blocks are separated by exactly one empty line, and the render ends with
   one newline.
 - Ids, `suggested`, `refs` and `x-` keys are not rendered.
@@ -190,7 +197,7 @@ Each kind of item has its form:
 | goals, non-goals, background, dependencies, custom | a list entry: `- **{title}.** {text}`, `- **{title}**` for a title alone, `- {text}` for a text alone. No full stop is added after a title that ends in `.`, `?`, `!` or `:`. Continuation lines are indented two spaces, and nested items are entries indented two spaces under it |
 | glossary | `- **{title}**: {text}` |
 | requirements | a titled item is a `### {title}` area, then its text, then each nested item as a paragraph, `**{title}.** {text}` or `{text}`; an untitled item is its text as a paragraph |
-| requirements, tagged | a titled top-level `flow` is `### Flow: {title}`, a nested or untitled one begins `End-to-end flow: `; a `constraint` begins `Constraint: ` before its bold title (a titled top-level one is `### Constraint: {title}`) |
+| requirements, tagged | a titled top-level `flow` is `### Flow: {title}`, a nested or untitled one begins `End-to-end flow:`; a `constraint` begins `Constraint:` before its bold title (a titled top-level one is `### Constraint: {title}`). Without a title, the label is the lead of the text |
 | decisions | numbered in list order: `{n}. **{title}** {text} Why: {reason}`, with ` (provisional)` or ` (open)` after the bold title where the `state` says so, without `Why:` when there is no reason, and `{n}. {text}` with the marker before it when there is no title |
 | split | numbered in list order: `{n}. **{package name}**: {text}`, the package name being the item's `id` with `-` as `_`, followed by ` After: {names}.` where `after` names parts |
 | external_api | `### {title}`, its text, then `Status: **verified**`, `Status: **unverified**` or `Status: **NOT FOUND**`; no status line when the item has no `state` |
@@ -198,8 +205,12 @@ Each kind of item has its form:
 Lists are tight: the entries of one list are on consecutive lines. Where an
 item's text opens with a block of its own (a list, a fenced block, a table, a
 quote), its lead (`**{title}.**`, a term and its colon, a decision's question,
-a part's name) stands alone and the text follows after one empty line, so the
-block begins.
+a part's name, `Constraint:` or `End-to-end flow:` before an untitled
+requirement's text) stands alone and the text follows after one empty line,
+so the block begins. Likewise, where a decision's or a part's text ends in
+such a block, its `Why: {reason}` or `After: {names}.` follows after one
+empty line as a paragraph of its own, indented under the entry, instead of
+on the block's last line.
 
 `specification/examples/05-push-a-workspace-branch-to-the-forge.md` is
 `specp`'s render of the document beside it, and a test keeps the two equal.
