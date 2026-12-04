@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "36",
+  "spec_name": "skills_write_prd_document",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Ship the document reference with both skills",
+      "rationale": "An agent that loads af-prd or af-spec gets only the files rendered into that skill; what both need to know about a document has to arrive with each, for every agent, within the limit a skill body is held to.",
+      "system": "skills render",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "ubiquitous",
+          "action": "for any agent the skills are rendered for, render `af-prd` and `af-spec` each with the file `references/prd-document.md`, copied from the shared pool because the skill's body or one of its reference files links it",
+          "contract": "`<out>/<agent>/af-prd/references/prd-document.md` and `<out>/<agent>/af-spec/references/prd-document.md` exist for every agent, with the same content as each other; the render exits 0 and reports no problem and no unlinked reference file",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/skillgen/render_test.go, in TestMain_RendersTheRepositorysOwnSkillsTreeForEveryAgent, which renders ../../skills into a temporary directory: for each agent and each of af-prd and af-spec: assert the file <out>/<agent>/<skill>/references/prd-document.md exists; assert the two copies of one agent are byte-identical; the existing assertions that the exit code is 0 and stderr is empty stay"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "ubiquitous",
+          "action": "for any agent the skills are rendered for, keep the rendered bodies of `af-prd` and `af-spec` within 24,576 bytes",
+          "contract": "the render reports no body over the limit for either skill, and `make skills-check` exits 0 on the repository's tree",
+          "check": {
+            "same_as": "REQ-1.1"
+          }
+        }
+      ]
+    }
+  ]
+}

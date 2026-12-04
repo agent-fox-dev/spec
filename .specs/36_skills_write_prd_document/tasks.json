@@ -1,0 +1,73 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "36",
+  "spec_name": "skills_write_prd_document",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./internal/skillgen/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "32",
+      "reason": "specp <file> and specp <file> --render, which af-prd runs to show and to save the render"
+    },
+    {
+      "spec": "33",
+      "reason": "specp <file> --check, whose must lines and ready decide whether af-prd saves and af-spec goes on"
+    },
+    {
+      "spec": "34",
+      "reason": "specp --import, which af-prd offers for a Markdown PRD a person wants as a document"
+    },
+    {
+      "spec": "35",
+      "reason": "spec <file>.prd.json and its preflight, which af-prd runs on what it saved"
+    },
+    {
+      "spec": "29",
+      "reason": "the unattended mode of af-spec and its refused_input outcome, which a document that is not ready ends in"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Teach af-prd to write a PRD document and af-spec to take one",
+      "criteria": [
+        "REQ-1"
+      ],
+      "steps": [
+        "Extend the render test of the repository's own skills tree with the two copies of references/prd-document.md per agent, and confirm it fails",
+        "Add skills/_shared/references/prd-document.md and link it from both skills. It says what a document is (sections by kind, items with a stable slug id that is never renumbered or reused, text as free Markdown, one level of nested items where a paragraph needs its own address, typed refs, tag, suggested, the decision states, the parts of a split with covers and after), that the render is never edited, where the two files live, and the calls: `specp <file>` for the render, `--render` to write it, `--check` for the checklist with its must and should lines and ready, `--import` for a Markdown PRD; and that without specp installed the skill works on Markdown as before and says so",
+        "af-prd, the draft: write the PRD as a document in a file outside the repository, in the sections of prd-shape.md, every item it wrote carrying suggested, every gap a decision with state open whose title is the question and whose text is the answer it would choose, by assistant; point at the code it surveyed with file refs, at packages and ADRs with spec and adr refs, and at libraries with package refs carrying the version it read; show the person the render `specp <file>` returns, never the JSON. No `[GAP]` marker is written any more",
+        "af-prd, the gaps: asked in batches as today, from the open decisions; an answer settles the decision with by person and a reason; \"you decide\" settles each with by assistant and a reason; stopping with gaps left makes each provisional with why it is uncertain. An item loses suggested when the person confirms the draft that holds it. The skill never sets status ready",
+        "af-prd, the check: beside its own reading of the PRD, run `specp <file> --check` and fix what a line names; where the work is more than one package, propose a split section with one suggested part per scope, in implementation order, with covers and after, and let the person reorder, merge or confirm it",
+        "af-prd, the save: only when every must line passes, write `.specs/prd/NN-name.prd.json`, NN the next free number of that directory with two digits, unless the repository's instructions name another place; run `specp <file> --render` and `specp <file> --check`; run `spec <file> --preflight` where spec is installed; commit the document and its render together. The report gives the path, the checklist line by line, what is still suggested, the provisional decisions, and the next steps with the .prd.json path",
+        "af-prd, a Markdown PRD given to revise: revised as Markdown as today unless the person asks for a document, then `specp --import` and on from the document; update the description in the frontmatter and the Never list (no save with an open decision; no edit of a render)",
+        "af-spec, the input: a path ending .prd.json is a document. Run `specp <file> --check`; when ready is false, stop and name the failing lines with what each is about, a stop reason added to the list of the run; otherwise take `result.markdown` of `specp <file>` as the PRD, keep the intent text verbatim, write the document's path as source, read the files its file refs name in the orientation, take its spec refs as dependencies and its profile as the package's, and take a confirmed split as the proposal of the sizing step, which the person still answers. Put this in the shared reference and in one short paragraph of the body: the body is within a few hundred bytes of the limit, so shorten elsewhere rather than exceed it",
+        "af-spec unattended (skills/af-spec/references/unattended.md): a document that is not ready ends in refused_input with the failing lines as the reason; a ready one with a confirmed split writes the first part and reports the others as remaining scopes",
+        "Add one line to skills/_shared/references/prd-shape.md: a PRD may be the render of a document, which then also holds `## Sequencing` for a split and the document's custom sections",
+        "Update docs/templates/AGENTS.md and the repository's own CLAUDE.md where they say where PRDs live: documents and their renders in `.specs/prd/`, Markdown PRDs written before them in `docs/prd/`; update the workflow section of README.md to name the document and specp between the idea and spec",
+        "Run `make skills-check` and `make check`; where a body is over the limit, move detail into the reference rather than cutting a rule"
+      ],
+      "touches": [
+        "skills/_shared/references/prd-document.md",
+        "skills/_shared/references/prd-shape.md",
+        "skills/af-prd/SKILL.md",
+        "skills/af-spec/SKILL.md",
+        "skills/af-spec/references/unattended.md",
+        "internal/skillgen/render_test.go",
+        "docs/templates/AGENTS.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "README.md"
+      ],
+      "done_when": [
+        "`make skills-check` exits 0",
+        "`make check` passes",
+        "af-prd/SKILL.md holds no instruction to write a `[GAP]` marker"
+      ]
+    }
+  ]
+}

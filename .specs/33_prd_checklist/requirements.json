@@ -1,0 +1,365 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "33",
+  "spec_name": "prd_checklist",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Report the checklist of a document in one call",
+      "rationale": "An author, an app and the spec step need the same answer to whether a PRD can be handed on, from a call that never changes anything.",
+      "system": "specp",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "`specp <file> --check` is run on a document that validates against the schema",
+          "action": "report `result.checklist` with exactly fourteen entries in the order `intent`, `no_open_decisions`, `ids_resolve`, `goals`, `non_goals`, `background`, `requirement_area`, `flow`, `size`, `split_covers`, `refs_exist`, `packages_in_manifest`, `nothing_suggested`, `render_current`, the first three with `level` \"must\" and the others \"should\", each with a boolean `passed`",
+          "contract": "exit code 0; `ok` true; `result.checklist` holds the fourteen entries in that order; an entry that did not pass has a non-empty `about` list of strings and one that passed has none; `result.file` and `result.title` are present",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a temporary repository built by the test: a directory with the document under .specs/prd/, and whatever files, packages and go.mod the case names"
+            ],
+            "pseudocode": "in cmd/specp/check_test.go (new), a table {a complete document with its render beside it: every entry passed; the example document specification/examples/05-push-a-workspace-branch-to-the-forge.prd.json copied in without the files it points at: some entries not passed; a document with only a title and an empty sections list: most not passed}: code, env = run Main(file, \"--check\", \"--dir\", repo); assert code == 0; assert env.ok; assert the ids and levels of env.result.checklist are the fourteen in order; assert every entry with passed false has len(about) > 0 and every entry with passed true has no about"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "ubiquitous",
+          "action": "for any checklist, report `result.ready` as true exactly when the three `must` entries passed, whatever the `should` entries say",
+          "contract": "`result.ready` equals the conjunction of `passed` of `intent`, `no_open_decisions` and `ids_resolve`",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go (new), a table of documents {all lines pass: ready; only should lines fail (no goals, something suggested, no render): ready; each of the three must lines failing alone: not ready; all three failing: not ready}: cl = Check(doc, options); assert cl.Ready == expected"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "ubiquitous",
+          "action": "for any `--check` call, create, change and remove no file and open no network connection",
+          "contract": "the repository directory is byte-identical before and after the call, the document and a stale render included",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a temporary repository built by the test: a directory with the document under .specs/prd/, and whatever files, packages and go.mod the case names"
+            ],
+            "pseudocode": "in cmd/specp/check_test.go: build a repository whose document has a url ref to http://127.0.0.1:1/never and a stale .md beside it; snapshot every file with its bytes and modification time; run Main(file, \"--check\", \"--dir\", repo); assert the snapshot is unchanged; assert the call returned within the test's normal time with refs_exist not naming the url"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "unwanted",
+          "condition": "`--check` is given a file that is not JSON or does not validate against the schema",
+          "action": "refuse the document and report no checklist",
+          "contract": "exit code 1; `error.stage` \"load\" and `error.category` \"input\"; the envelope has no `result.checklist`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/check_test.go, a table {a file holding `{`; a document whose section has kind \"risks\"}: code, env = run Main(file, \"--check\"); assert code == 1; assert env.error.stage == \"load\"; assert env.result is absent or has no checklist"
+          }
+        },
+        {
+          "id": "REQ-1.5",
+          "pattern": "unwanted",
+          "condition": "`--check` is combined with `--render` or `--dry-run`, or `--dir` names something that is not a directory",
+          "action": "refuse the invocation before anything is read",
+          "contract": "exit code 2; `error.category` \"usage\"; the message names the flags that cannot be combined, or the `--dir` value",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/specp/check_test.go, a table {\"--check --render\"; \"--check --dry-run\"; \"--check --dir <a file>\"; \"--check --dir <a path that does not exist>\"}: code, env = run Main(valid document, args); assert code == 2; assert env.error.category == \"usage\"; assert the message names the flag or the path"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "Say whether the document can be handed to the spec step",
+      "rationale": "Three mechanical conditions decide whether spec takes a document: it has an intent, nothing in it is still a question, and its ids hold together.",
+      "system": "PRD checklist",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `intent` exactly when it has a section of kind `intent` whose `text` holds a character that is not white space, and otherwise fail it with `about` holding \"intent\"",
+          "contract": "the entry `intent` has `passed` as stated",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {an intent section with a paragraph: passed; no intent section: failed; an intent section without text: failed; text \"\": failed; text \" \\n\\t\": failed; an intent section with items and no text: failed}: assert the entry and its about"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `no_open_decisions` exactly when no item of the `decisions` section has `state` \"open\", and otherwise fail it with `about` holding the id of each open decision in list order",
+          "contract": "the entry `no_open_decisions` has `passed` and `about` as stated",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {no decisions section: passed; decisions all settled or provisional or without state: passed; one open among three: failed, about == [its id]; two open: failed, about == both ids in list order; the example document: failed, about == [\"deadline\", \"event-outcomes\"]}: assert the entry"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `ids_resolve` exactly when every section id and item id, nested items included, occurs once in the document and every `refs` entry with `to` \"item\", every `covers` entry and every `after` entry names an id that occurs in it",
+          "contract": "the entry `ids_resolve` has `passed` as stated",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {unique ids and resolving refs, covers and after: passed; two items with id \"cli\" in different sections: failed, about holds \"cli\" once; a nested item sharing its parent's id: failed; an item sharing a section's id: failed; a ref to item \"gone\": failed, about holds \"gone\"; covers naming \"gone\": failed; after naming \"gone\": failed; a ref with to \"file\" whose target equals no id: passed}: assert the entry and its about"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "unwanted",
+          "condition": "an id occurs more than once, or a ref to an item, a `covers` entry or an `after` entry names an id that does not occur",
+          "action": "fail `ids_resolve` and name each fault once",
+          "contract": "`about` holds each duplicated id once and each unresolved target once, duplicates first, each group in document order",
+          "check": {
+            "same_as": "REQ-2.3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "Show what a draft still lacks",
+      "rationale": "The should lines are the progress an app shows: which sections are filled, whether there is a flow, whether the work fits a package, and what nobody has confirmed.",
+      "system": "PRD checklist",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `goals`, `non_goals` and `background` each exactly when the section of that kind exists and has a `text` with a character that is not white space or at least one item, and otherwise fail the line with `about` holding the line's id",
+          "contract": "the three entries have `passed` as stated",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table over the three kinds {section missing: failed; section with one item: passed; section with text only: passed; section with white-space text and no items: failed; section with an empty items list: failed}: assert the entry"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `requirement_area` exactly when the `requirements` section has at least one item",
+          "contract": "the entry `requirement_area` has `passed` as stated, with `about` holding \"requirements\" when it failed",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {no requirements section: failed; a requirements section with text only: failed; with one item: passed}: assert the entry"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "ubiquitous",
+          "action": "for any document whose `profile` is not \"lite\", pass `flow` exactly when at least one item of the `requirements` section, at either level, has `tag` \"flow\"",
+          "contract": "the entry `flow` has `passed` as stated, with `about` holding \"requirements\" when it failed",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {a top-level item tagged flow: passed; only a nested item tagged flow: passed; only constraint tags: failed; no profile and no flow: failed; profile \"full\" and no flow: failed; profile \"lite\" and no flow: passed with a note that says the profile is lite}: assert the entry and its note"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "optional",
+          "condition": "the document's `profile` is \"lite\"",
+          "action": "pass `flow` with a `note` that names the profile",
+          "contract": "the entry `flow` has `passed` true and a non-empty `note`, whether or not an item is tagged `flow`",
+          "check": {
+            "same_as": "REQ-3.3"
+          }
+        },
+        {
+          "id": "REQ-3.5",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `size` exactly when the `requirements` section has at most 6 top-level items or the document has a `split` section with at least one item",
+          "contract": "the entry `size` has `passed` as stated, with `about` holding \"requirements\" when it failed",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {0 areas: passed; 6 areas: passed; 7 areas and no split: failed; 7 areas and a split with one part: passed; 7 areas and a split section with no items: failed; 6 areas each with 9 nested items: passed}: assert the entry"
+          }
+        },
+        {
+          "id": "REQ-3.6",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `nothing_suggested` exactly when no item, at either level and in any section, carries `suggested`, and otherwise fail it with `about` holding the id of each such item in document order",
+          "contract": "the entry `nothing_suggested` has `passed` and `about` as stated",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {nothing suggested: passed; a suggested goal: failed, about == [its id]; a suggested nested requirement item and a suggested part: failed, about == both ids in document order; the example document: failed, about == [\"deadline\"]}: assert the entry"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "Check that a split holds together",
+      "rationale": "A split that leaves an area out, covers one twice or builds on a later part would be handed to spec as advice it cannot follow.",
+      "system": "PRD checklist",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "ubiquitous",
+          "action": "for any document with a `split` section, pass `split_covers` exactly when every top-level item of the `requirements` section is named in the `covers` of exactly one part, every `covers` entry names a top-level requirement item, no part has more than 6 `covers` entries, and every `after` entry of a part names a part listed before it",
+          "contract": "the entry `split_covers` has `passed` as stated",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {the proposal's four-part split over its five areas: passed; one area in no part: failed, about holds the area id; one area in two parts: failed, about holds the area id; a part covering 7 areas: failed, about holds the part id; a part whose after names a later part: failed, about holds the part id; a part whose after names itself: failed; covers naming a goal: failed, about holds the goal id; covers naming a nested requirement item: failed; all parts suggested but otherwise sound: passed}: assert the entry and its about"
+          }
+        },
+        {
+          "id": "REQ-4.2",
+          "pattern": "unwanted",
+          "condition": "a top-level requirement item is covered by no part or by more than one, a `covers` entry names something that is not a top-level requirement item, a part covers more than 6, or an `after` entry names the part itself or a part listed after it",
+          "action": "fail `split_covers` and name what is wrong",
+          "contract": "`about` holds, once each and in document order, the ids of the requirement items not covered exactly once, of the `covers` targets that are not top-level requirement items, and of the parts that cover more than 6 or whose `after` does not point back",
+          "check": {
+            "same_as": "REQ-4.1"
+          }
+        },
+        {
+          "id": "REQ-4.3",
+          "pattern": "event_driven",
+          "condition": "the document has no `split` section, or one with no items",
+          "action": "pass `split_covers` with a `note` that says there is no split",
+          "contract": "the entry `split_covers` has `passed` true and a non-empty `note`",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in prddoc/check_test.go, a table {no split section; a split section with an empty items list; a split section with text only}: assert the entry passed and its note is not empty"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-5",
+      "title": "Check what the document points at, and its render",
+      "rationale": "A ref is only worth following while its target exists, and a render is only worth reading while it is the render.",
+      "system": "PRD checklist",
+      "criteria": [
+        {
+          "id": "REQ-5.1",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `refs_exist` exactly when every ref with `to` \"file\", \"prd\" or \"adr\", on any item or nested item, names an existing file or directory under the repository root, and every ref with `to` \"spec\" names a package of the spec root or of its `archive/` by its number or its directory name",
+          "contract": "the entry `refs_exist` has `passed` as stated; a ref with `to` \"url\", \"package\" or \"item\" never affects it",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a temporary repository built by the test: a directory with the document under .specs/prd/, and whatever files, packages and go.mod the case names"
+            ],
+            "pseudocode": "in prddoc/check_test.go, a table {file, prd and adr refs to files that exist: passed; a file ref to a directory that exists: passed; a spec ref \"32\" with .specs/32_x present: passed; a spec ref \"09\" with .specs/archive/09_x present: passed; a spec ref \"32_x\": passed; a document with only url, package and item refs: passed; no refs at all: passed; a file ref to a missing path: failed; a spec ref \"77\": failed}: assert the entry"
+          }
+        },
+        {
+          "id": "REQ-5.2",
+          "pattern": "unwanted",
+          "condition": "a `file`, `prd` or `adr` ref names a path that does not exist under the repository root, is absolute, or leaves the root through `..`, or a `spec` ref names no package",
+          "action": "fail `refs_exist` and name each missing target once",
+          "contract": "`about` holds each such target once, as the document writes it, in document order",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a temporary repository built by the test: a directory with the document under .specs/prd/, and whatever files, packages and go.mod the case names"
+            ],
+            "pseudocode": "in prddoc/check_test.go, a table {two items pointing at the same missing file: about holds it once; \"/etc/hosts\": failed, about == [\"/etc/hosts\"]; \"../outside.md\" where that file exists beside the repository: failed; a missing prd, a missing adr and spec \"77\" in one document: about holds the three in document order; the example document in an empty repository: about holds its four file targets and its three prd targets}: assert the entry"
+          }
+        },
+        {
+          "id": "REQ-5.3",
+          "pattern": "ubiquitous",
+          "action": "for any document in a repository with a `go.mod`, pass `packages_in_manifest` exactly when every ref with `to` \"package\" and a `version` names a module on a `require` line of `go.mod`, direct or indirect, with that version string, and otherwise fail it with `about` holding `{target}@{version}` for each ref that does not",
+          "contract": "the entry `packages_in_manifest` has `passed` and `about` as stated; a package ref without `version` never affects it",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a temporary repository built by the test: a directory with the document under .specs/prd/, and whatever files, packages and go.mod the case names"
+            ],
+            "pseudocode": "in prddoc/check_test.go, with a go.mod holding a single-line require, a require block, and an `// indirect` line, a table {a ref to a module in the block at its version: passed; a ref to the indirect module at its version: passed; a ref at another version: failed, about == [\"mod@v9.9.9\"]; a ref to a module not required: failed; a ref without version to a module not required: passed; a module named only on a replace line: failed}: assert the entry"
+          }
+        },
+        {
+          "id": "REQ-5.4",
+          "pattern": "event_driven",
+          "condition": "the repository root holds no `go.mod`, or the document has no package ref with a `version`",
+          "action": "pass `packages_in_manifest` with a `note` that says packages were not checked",
+          "contract": "the entry `packages_in_manifest` has `passed` true and a non-empty `note`",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a temporary repository built by the test: a directory with the document under .specs/prd/, and whatever files, packages and go.mod the case names"
+            ],
+            "pseudocode": "in prddoc/check_test.go, a table {no go.mod and a versioned package ref; a go.mod and no package refs; no go.mod and no refs}: assert the entry passed with a note"
+          }
+        },
+        {
+          "id": "REQ-5.5",
+          "pattern": "unwanted",
+          "condition": "the repository root holds a `go.mod` that cannot be read while the document has a package ref with a `version`",
+          "action": "fail `packages_in_manifest`",
+          "contract": "the entry has `passed` false and `about` equal to [\"go.mod\"]; the call still exits 0 and reports the other thirteen entries",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a temporary repository built by the test: a directory with the document under .specs/prd/, and whatever files, packages and go.mod the case names"
+            ],
+            "pseudocode": "in prddoc/check_test.go: go.mod is a directory in the temporary repository, and the document has one versioned package ref: cl = Check(doc, options); assert the entry failed with about == [\"go.mod\"]; assert len(cl.Lines) == 14"
+          }
+        },
+        {
+          "id": "REQ-5.6",
+          "pattern": "ubiquitous",
+          "action": "for any document, pass `render_current` exactly when the file beside the document, named by replacing `.prd.json` with `.md`, exists and its bytes equal the render, and otherwise fail it with `about` holding that file's path",
+          "contract": "the entry `render_current` has `passed` and `about` as stated",
+          "check": {
+            "same_as": "PATH-1"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "An author checks a document, settles what is open and checks again",
+      "steps": [
+        {
+          "actor": "author",
+          "action": "runs `specp .specs/prd/10-name.prd.json --check` on a document with one open decision and no render beside it"
+        },
+        {
+          "actor": "specp",
+          "action": "validates the document against the schema and evaluates the fourteen lines against the repository"
+        },
+        {
+          "actor": "specp",
+          "action": "answers with `ready` false, `no_open_decisions` naming the decision and `render_current` naming the missing `.md`"
+        },
+        {
+          "actor": "author",
+          "action": "sets the decision's `state` to settled and runs `specp .specs/prd/10-name.prd.json --render`"
+        },
+        {
+          "actor": "author",
+          "action": "runs the check again"
+        },
+        {
+          "actor": "specp",
+          "action": "answers with `ready` true and `render_current` passed"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "the specp binary built from cmd/specp",
+          "the embedded prd.v1.json schema",
+          "the render of package 32",
+          "the file system"
+        ],
+        "setup": [
+          "a temporary repository with a document under `.specs/prd/` that has an intent, unique ids and one decision with state open"
+        ],
+        "end_state": [
+          "the first check reports ready false, with about of no_open_decisions equal to the one decision id and about of render_current equal to the .md path",
+          "after the edit and the render the check reports ready true and render_current passed",
+          "after an edit of the document that changes a goal's text, without a new render, render_current fails again",
+          "every check exits 0 and leaves the repository as it found it"
+        ],
+        "pseudocode": "in cmd/specp/e2e_test.go, beside the render test of package 32 and with the same built binary: write a document with one open decision to tmp/.specs/prd/10-name.prd.json; c1 = exec specp … --check --dir tmp; assert not c1.result.ready and about(no_open_decisions) == [\"the-id\"] and about(render_current) ends with \"10-name.md\"; rewrite the decision as settled; exec specp … --render; c2 = exec the check; assert c2.result.ready and passed(render_current); change a goal's text in the JSON; c3 = exec the check; assert not passed(render_current)"
+      }
+    }
+  ]
+}

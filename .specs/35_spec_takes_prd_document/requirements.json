@@ -1,0 +1,346 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "35",
+  "spec_name": "spec_takes_prd_document",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Recognise a document and refuse one that is not ready",
+      "rationale": "An open question handed to an unattended run is a question a model answers; refusing the document before the first model call costs nothing.",
+      "system": "spec",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "the input is a readable regular file whose name ends in `.prd.json`, or `--input-kind prd` is given with a readable regular file",
+          "action": "read it as a PRD document",
+          "contract": "`input.kind` is \"prd\"; `input.origin` is the cleaned path of the document; `input.bytes` is the size of its render",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in internal/cli/input_test.go, in the table of TestResolve_ClassifiesTheArgument and of TestResolveForced_ReadsTheForcedKind: {\"10-name.prd.json\" holding a ready document: kind prd, origin the path; the same file with --input-kind prd: prd; the same file with --input-kind file: kind file, body the JSON text; a file \"notes.json\" with a document in it and no flag: kind file}: assert Kind and Origin; assert Body == prddoc.Render of the document for kind prd"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "unwanted",
+          "condition": "a file read as a document is not JSON or does not validate against `prd.v1.json`",
+          "action": "refuse the run before any model call",
+          "contract": "exit code 1; `error.stage` \"input\" and `error.category` \"input\"; `error.message` names the file and the schema errors by JSON pointer; no model call is made, no package directory and no split plan is created",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/spec/main_test.go, beside TestPreflight_FailsAsTheRunDoesBeforeTheFirstModelCall, a table over a plain run and a --preflight run and the files {`{`; a document whose section has kind \"risks\"; a Markdown file forced with --input-kind prd}: code, env = run spec with a model stub that fails the test when called; assert code == 1; assert env.error.stage == \"input\" and env.error.category == \"input\"; assert the message names the file; assert the spec root is unchanged"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "unwanted",
+          "condition": "a document validates and one of its `must` lines `intent`, `no_open_decisions` or `ids_resolve` does not pass",
+          "action": "refuse the run before any model call",
+          "contract": "exit code 1; `error.stage` \"input\" and `error.category` \"input\"; `error.message` holds each failing line's id followed by what it is about, and the call `specp <file> --check`; no model call is made and nothing is written",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/spec/main_test.go, a table of documents with what the message must hold {no intent section: \"intent\"; two open decisions \"deadline\" and \"event-outcomes\": \"no_open_decisions: deadline, event-outcomes\"; a ref to a missing item \"gone\": \"ids_resolve: gone\"; an open decision and a duplicate id: both lines}: code, env = run spec with the model stub that fails when called; assert code == 1; assert the stage, the category and the message; assert the message holds \"specp\" and \"--check\"; assert the spec root is unchanged"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "event_driven",
+          "condition": "`spec <file>.prd.json --preflight` is run",
+          "action": "make the same two refusals, and for a document that passes report a passed preflight check for it",
+          "contract": "a document that fails is refused exactly as the run refuses it; one that passes has an entry `prd_document` with `ok` true in `result.preflight`, and the run writes nothing",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/pipeline_test.go, beside TestRunPreflight_RefusesAsTheRunWould and TestRunPreflight_ReportsTheConditionalChecksOnlyWhenTheyApply: {a document with an open decision: RunPreflight fails with the failure Run returns for it, stage \"input\"; a ready document: the checklist holds prd_document with ok true and the spec root is unchanged; a Markdown input: no prd_document entry}: assert the failure or the entry"
+          }
+        },
+        {
+          "id": "REQ-1.5",
+          "pattern": "event_driven",
+          "condition": "a document passes its `must` lines and its `status` is \"draft\" or absent",
+          "action": "go on with the run and record one warning",
+          "contract": "the envelope's warnings hold one entry with code `prd_status_draft` that names the document; a document with `status` \"ready\" gives no such warning",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go (new), a table {status draft; no status; status ready}: res, err = Run(options for the document, scripted author); assert err == nil; assert the run's warnings hold prd_status_draft exactly for the first two; assert a package was written in all three"
+          }
+        },
+        {
+          "id": "REQ-1.6",
+          "pattern": "ubiquitous",
+          "action": "for any document, read the JSON file whole and apply the 256 KB input bound to its render",
+          "contract": "a document whose JSON is larger than 256 KB and whose render is smaller is not truncated; a render larger than the bound is cut at a line boundary and reported with `input.truncated` and an `input_truncated` warning",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in internal/cli/input_test.go, beside TestTruncate_MarksTheCut: a document with 300 KB of `x-` data and a short text: Truncated false; a document whose intent text is 300 KB: Truncated true and len(Body) <= MaxInputBytes"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "Generate the package from the render, starting from what the document says",
+      "rationale": "The render is the PRD the phases know how to read; the document adds what a model would otherwise have to find again, or could get wrong.",
+      "system": "spec",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "ubiquitous",
+          "action": "for any document input, give the PRD phase the render made from the JSON in memory, and never read the `.md` file beside the document",
+          "contract": "the PRD phase's input text equals `prddoc.Render` of the document; a `.md` beside it with other content, or none, changes nothing",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go, a table {no .md beside the document; a .md holding \"STALE RENDER\"}: Run with a scripted author that records the prompt of the PRD phase; assert the prompt holds the render's Requirements text; assert it does not hold \"STALE RENDER\""
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "ubiquitous",
+          "action": "for any package written from a document, keep the text of the document's `intent` section verbatim as the `## Intent` of `prd.md`, and write the document's path as the frontmatter's `source`",
+          "contract": "the Intent section of the written `prd.md` equals the document's intent text; `source` is the path the document was given under",
+          "check": {
+            "same_as": "PATH-1"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "the PRD phase submits a body whose `## Intent` section differs from the document's intent text",
+          "action": "turn the submission back and let the phase submit again",
+          "contract": "the submit tool answers with an error result that says the Intent must be the document's, verbatim; nothing is accepted; a following submission with the document's intent is accepted",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in specgen/prd_test.go, in the table of TestSubmitPRD_RejectsWhatWouldFailLater, with the sink given a document intent: {a body whose Intent is reworded: rejected, the message holds \"Intent\" and \"verbatim\"; a body whose Intent has one more sentence: rejected; a body with the document's intent and different surrounding empty lines: accepted}: assert the tool result and whether the sink holds a PRD"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "ubiquitous",
+          "action": "for any document, name every `file` ref target that exists in the repository to the PRD phase as a file to read first, once each in document order, and report each in `result.relevant_files` whatever files the phase adds or leaves out",
+          "contract": "`result.relevant_files` holds every such path; the PRD phase's prompt lists them",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go, beside the model of TestRun_EachScopeKeepsItsOwnRelevantFiles in split_run_test.go: a document with file refs to a.go (twice), b.go and missing.go, in a workspace holding a.go and b.go, and a scripted author whose PRD names only c.go: res = Run; assert res.RelevantFiles holds a.go, b.go and c.go, a.go once; assert the recorded PRD prompt names a.go and b.go; assert missing.go is in neither"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "unwanted",
+          "condition": "a `file` ref names a path that does not exist in the repository, or a `spec` ref names no package of the spec root or its archive",
+          "action": "leave it out and record a warning that names it",
+          "contract": "a missing file gives the warning `relevant_files_unavailable` naming the path; an unknown spec gives the warning `prd_spec_ref_unknown` naming the target; the run goes on and the package's dependencies do not hold the unknown spec",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go: a document with a file ref to missing.go and a spec ref to \"77\" in a workspace with neither: res = Run; assert the warnings hold relevant_files_unavailable with \"missing.go\" and prd_spec_ref_unknown with \"77\"; assert the written tasks.json has no dependency on \"77\"; assert the package validates"
+          }
+        },
+        {
+          "id": "REQ-2.6",
+          "pattern": "ubiquitous",
+          "action": "for any document, require every `spec` ref that names an existing package to be among the `dependencies` of the package's tasks artifact, by turning back a tasks submission that lacks one",
+          "contract": "the written `tasks.json` holds a `dependencies` entry whose `spec` is the number of each such package; a tasks submission without one is answered with an error result naming the missing spec numbers",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go: a workspace holding a valid package 01_base with a path played by \"operator\", a document with a spec ref \"01\" and a second ref \"01_base\", and a scripted author whose first tasks submission has no dependencies and whose second has {spec \"01\"}: res = Run; assert the first submission was turned back with \"01\" in the message; assert the written tasks.json has exactly one dependency on \"01\""
+          }
+        },
+        {
+          "id": "REQ-2.7",
+          "pattern": "optional",
+          "condition": "the document sets `profile`",
+          "action": "write that profile into the package, whatever profile the PRD phase submits",
+          "contract": "a document with `profile` \"lite\" gives a package whose frontmatter has `profile: lite`; one with \"full\" gives a full package even when the phase submits \"lite\"; a document without `profile` gives the profile the phase submits",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go, a table {document lite, author submits no profile: package lite; document full, author submits lite: package full; document without profile, author submits lite: package lite}: res = Run with the scripted author producing a package valid for that profile; assert the profile of the loaded package"
+          }
+        },
+        {
+          "id": "REQ-2.8",
+          "pattern": "event_driven",
+          "condition": "the document has decisions with `state` \"provisional\"",
+          "action": "name each of them to the PRD phase, by its question and its answer, as a decision it may revisit",
+          "contract": "the PRD phase's prompt holds a block listing exactly the provisional decisions; a document with none has no such block",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in specgen/prd_document_test.go, on the function that builds the block, as TestSplitBlock_StatesTheDecidedSplit tests the split block: {two provisional decisions among five: the block holds both titles and texts and neither of the settled ones; no provisional decision: an empty block}: assert the block's text"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "Start the split from the document's parts and say what became of each",
+      "rationale": "The author knows the domain and spec knows how large a package may be: the split is advice, and advice that is changed without a word is advice lost.",
+      "system": "spec",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "event_driven",
+          "condition": "the document has a `split` section with at least one part and no part carries `suggested`",
+          "action": "show the PRD phase the parts in the document's order, each with its package name (the id with `-` as `_`), its text, the titles of the requirement items it covers and the package names of the parts it comes after, and tell it that it may keep, merge, divide or reorder them and must account for each",
+          "contract": "the PRD phase's prompt holds that block, with the parts in order",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in specgen/prd_document_test.go, on the function that builds the block, with the proposal's four-part split: assert the block names forge_client_reads, forge_writes, forge_webhook_ingress and forge_upstream_targets in that order, each with its text and the titles it covers; assert \"forge_writes\" is said to come after \"forge_client_reads\"; assert the block says a changed part needs a reason"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "event_driven",
+          "condition": "the PRD phase's split delivers a part by exactly one scope that delivers no other part, with the scopes of such parts in the parts' order",
+          "action": "report it as kept, name its scope and package after the part, and require the packages of the parts its `after` names among that package's dependencies",
+          "contract": "`result.parts` holds `{part, outcome: \"kept\", scopes: [name]}` for it, where the name is the part's id with `-` as `_`; the package directory is `NN_{name}`; its `tasks.json` holds a dependency on the package of every part in `after`",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go, on the model of TestRun_WritesEveryScopeOfASplit: a document with three confirmed parts a-b, c-d (after a-b) and e-f (after c-d), and a scripted author that keeps all three: res = Run; assert the spec root holds 01_a_b, 02_c_d and 03_e_f; assert res.Parts == three entries with outcome kept and scopes [a_b], [c_d], [e_f]; assert 02's tasks.json depends on \"01\" and 03's on \"02\"; assert a tasks submission of c_d without the dependency on \"01\" was turned back"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "event_driven",
+          "condition": "the PRD phase's split merges a part with another, divides it over several scopes, or moves it out of the parts' order",
+          "action": "report it as changed, with the scopes that deliver it and the phase's reason",
+          "contract": "`result.parts` holds `{part, outcome: \"changed\", scopes: [...], reason}` for it, with a non-empty reason; `result.parts` has one entry per part of the document, in the document's order, whatever the split became",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go, a table of what the scripted author does with the parts a-b, c-d, e-f {merges a-b and c-d into one scope a_b: a-b and c-d changed with scopes [a_b], e-f kept; divides e-f into e_f_reads and e_f_writes: e-f changed with both scopes, the others kept; puts e-f first: e-f changed, the others kept; keeps all: three kept and no reason}: res = Run; assert res.Parts entry by entry; assert every changed entry has the author's reason; assert len(res.Parts) == 3"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "unwanted",
+          "condition": "the PRD phase submits a split that names a part of the document in no scope, names a part the document does not have, or changes a part without a reason",
+          "action": "turn the submission back and let the phase submit again",
+          "contract": "the submit tool answers with an error result that names the part ids and what is missing; nothing is accepted",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in specgen/prd_test.go, in the table of TestSubmitPRD_RejectsWhatWouldFailLater, with the sink given the parts a-b, c-d, e-f: {a split whose scopes name only a-b and c-d: rejected, message holds \"e-f\"; a split naming a part \"zz\": rejected, message holds \"zz\"; a merge of a-b and c-d without a reason: rejected, message holds both ids and \"reason\"; the same with a reason: accepted; no recommended_split at all for a document with three parts: rejected}: assert the tool result"
+          }
+        },
+        {
+          "id": "REQ-3.5",
+          "pattern": "event_driven",
+          "condition": "the document has no `split` section, one without parts, or one in which a part carries `suggested`",
+          "action": "split the work from prose as for a Markdown PRD, show the PRD phase no parts, and report no `parts`",
+          "contract": "`result.parts` is absent; with a suggested part the warnings hold `prd_split_suggested`; the PRD phase's prompt holds no parts block",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go, a table {no split section; an empty split section; three parts of which one is suggested}: res = Run with a scripted author that recommends its own two scopes; assert two packages were written under the author's names; assert res.Parts is empty; assert prd_split_suggested is among the warnings only in the third case; assert the recorded prompt names no part"
+          }
+        },
+        {
+          "id": "REQ-3.6",
+          "pattern": "event_driven",
+          "condition": "the parts are all confirmed and the split does not pass the `split_covers` line of the checklist",
+          "action": "show the parts all the same and record a warning",
+          "contract": "the warnings hold `prd_split_incomplete` naming what the line is about; the run goes on with the parts block in the prompt",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go: a document with four requirement areas and two confirmed parts covering three of them: res = Run; assert the warning prd_split_incomplete names the uncovered area's id; assert the recorded prompt holds the parts block; assert res.Parts has two entries"
+          }
+        },
+        {
+          "id": "REQ-3.7",
+          "pattern": "state_driven",
+          "condition": "a split of a document stopped early and its plan is in the spec root",
+          "action": "resume a later run on the same document from that plan, and report `parts` as the first run decided them",
+          "contract": "the second run writes only the scopes without a package; `result.parts` equals what the first run would have reported; a document whose bytes changed since is reported as the existing `split_plan_stale` warning says",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the temporary workspace and the scripted author of specgen's tests (newWorkspace, scriptedAuthor), with a document written under .specs/prd/ by the test"
+            ],
+            "pseudocode": "in specgen/prd_document_test.go, on the model of TestRun_AStoppedSplitResumesFromItsPlan with stopAtScope: stop the three-part document's run at its second scope; run again on the same file; assert the first package was not written again and three packages exist; assert res.Parts has the three entries of an unstopped run"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "An author hands a ready document to spec and gets a package",
+      "steps": [
+        {
+          "actor": "author",
+          "action": "runs `spec .specs/prd/10-name.prd.json`"
+        },
+        {
+          "actor": "spec",
+          "action": "reads the file as a document, validates it against the schema and checks its three must lines"
+        },
+        {
+          "actor": "spec",
+          "action": "renders the document in memory and gives the render to the PRD phase with the document's files, provisional decisions and parts"
+        },
+        {
+          "actor": "spec",
+          "action": "runs the generation phases and writes the package through the library"
+        },
+        {
+          "actor": "spec",
+          "action": "answers with one envelope naming the package, `input.kind` \"prd\" and, where the document had a confirmed split, what became of each part"
+        },
+        {
+          "actor": "author",
+          "action": "reads the package's `prd.md` and finds the document's intent and its path as `source`"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "the spec command of cmd/spec",
+          "the document loading, checklist and render of prddoc",
+          "the generation pipeline of specgen",
+          "the package library afspec writing and validating the package",
+          "the file system"
+        ],
+        "setup": [
+          "a temporary repository with a document under `.specs/prd/` whose must lines pass",
+          "the scripted model of cmd/spec's tests in place of a provider; no network"
+        ],
+        "end_state": [
+          "a package directory exists under the spec root and validates",
+          "its `prd.md` has the document's intent text as `## Intent` and the document's path as `source`",
+          "the envelope has `ok` true, `input.kind` \"prd\" and `input.origin` the document's path",
+          "the document file is byte-identical to what it was before the run",
+          "the same command on a copy of the document with one decision set to open exits 1 at stage \"input\" without a model call"
+        ],
+        "pseudocode": "in cmd/spec/main_test.go, on the model of TestSpec_WritesAValidPackageFromAnIdea with its scripted model: write a ready document with a file ref to a file of the workspace to .specs/prd/10-name.prd.json; code, env = run spec on it; assert code == 0 and env.ok; assert env.input.kind == \"prd\"; load the package; assert its Intent == the document's intent text and its source == \".specs/prd/10-name.prd.json\"; assert env.result.relevant_files holds the file; assert the document's bytes are unchanged; then set one decision to open in a copy, run with a model stub that fails when called, and assert code == 1 and env.error.stage == \"input\""
+      }
+    }
+  ]
+}

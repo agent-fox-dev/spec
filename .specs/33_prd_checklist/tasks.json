@@ -1,0 +1,96 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "33",
+  "spec_name": "prd_checklist",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./prddoc/... ./cmd/specp/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "32",
+      "reason": "the specp command, the loading of a document against the schema, and the render that render_current compares with"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Add specp --check with the three must lines",
+      "criteria": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        "Add the behaviours of the check call to cmd/specp/check_test.go and those of the three must lines and of ready to prddoc/check_test.go, and confirm they fail",
+        "Add Check to prddoc: it takes a loaded document, the document's path, the repository root and the spec root, and returns the fourteen lines in their fixed order with level, id, passed, about and note, and Ready. A line this task does not implement yet is reported failed with its id in about until tasks 2 and 3 replace it, so the order and count hold from the start",
+        "intent: a section of kind intent whose text has a character that is not white space",
+        "no_open_decisions: the ids of the decisions whose state is open, in list order",
+        "ids_resolve: one id space over sections and items at both levels; duplicates once each, then the unresolved targets of item refs, covers and after, once each, in document order",
+        "Add the flags --check and --dir (default \".\") and --specs-dir to cmd/specp, resolving the roots with internal/cli.ResolveRoot as cmd/specr does; refuse --check with --render or --dry-run and a --dir that is no directory as usage errors; a document that does not load is refused exactly as the other forms refuse it",
+        "Extend the result type in envelope/prd_result.go with checklist (level, id, passed, about, note) and ready, each with its description tag, and rewrite cmd/specp/testdata/schema.golden.json"
+      ],
+      "touches": [
+        "prddoc/check.go",
+        "prddoc/check_test.go",
+        "cmd/specp/main.go",
+        "cmd/specp/check.go",
+        "cmd/specp/check_test.go",
+        "cmd/specp/testdata/schema.golden.json",
+        "envelope/prd_result.go"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Add the should lines about the content and the split",
+      "criteria": [
+        "REQ-3",
+        "REQ-4"
+      ],
+      "steps": [
+        "Add the behaviours of goals, non_goals, background, requirement_area, flow, size, nothing_suggested and split_covers to prddoc/check_test.go as one table per line, and confirm they fail",
+        "goals, non_goals, background: the section exists and has a text that is not white space or at least one item; requirement_area: the requirements section has an item",
+        "flow: an item of requirements at either level tagged flow; with profile lite the line passes with a note naming the profile",
+        "size: at most 6 top-level requirement items, or a split section with at least one part",
+        "nothing_suggested: the ids of every item carrying suggested, at both levels and in every section, in document order",
+        "split_covers: with no split section or no parts, pass with a note; otherwise name the top-level requirement items not covered exactly once, the covers targets that are not top-level requirement items, and the parts that cover more than 6 or whose after names the part itself or a later one"
+      ],
+      "touches": [
+        "prddoc/check.go",
+        "prddoc/check_test.go"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Add the lines about refs, the manifest and the render, and document the checklist",
+      "criteria": [
+        "REQ-5"
+      ],
+      "steps": [
+        "Add the behaviours of refs_exist, packages_in_manifest and render_current to prddoc/check_test.go, with a helper that builds the temporary repository a case names, and the end-to-end check to cmd/specp/e2e_test.go, and confirm they fail",
+        "refs_exist: file, prd and adr targets are joined to the repository root and must exist; an absolute target or one that leaves the root does not; a spec target is matched by number or directory name against afspec.ListSpecDirs of the spec root and of its archive; url, package and item refs are not looked at, and nothing is fetched",
+        "packages_in_manifest: read the require lines of go.mod with the standard library, the single-line form and the block form, indirect ones included, and compare module path and version as strings; replace lines are not followed. No go.mod, or no versioned package ref, passes with a note; a go.mod that cannot be read fails the line with go.mod in about",
+        "render_current: compare the bytes of the .md beside the document with prddoc.Render of it; missing or different fails with the .md path in about",
+        "Add the checklist to docs/specp.md: the --check form, --dir and --specs-dir, the fourteen lines with what each looks at and what its about holds, ready, and that the call exits 0 and writes nothing; update the usage text of cmd/specp and its help test",
+        "Replace the checklist block of docs/prd-format-proposal.md that a throwaway script produced with the lines `specp --check` reports for the example, and run `make doc`"
+      ],
+      "touches": [
+        "prddoc/check.go",
+        "prddoc/manifest.go",
+        "prddoc/check_test.go",
+        "prddoc/helpers_test.go",
+        "cmd/specp/main.go",
+        "cmd/specp/main_test.go",
+        "cmd/specp/e2e_test.go",
+        "docs/specp.md",
+        "docs/prd-format-proposal.md",
+        "docs/generated"
+      ],
+      "done_when": [
+        "`make check` passes",
+        "`specp specification/examples/05-push-a-workspace-branch-to-the-forge.prd.json --check` exits 0 and reports `ready: false` with `no_open_decisions` about `deadline` and `event-outcomes`"
+      ]
+    }
+  ]
+}

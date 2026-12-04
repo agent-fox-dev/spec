@@ -1,0 +1,114 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "35",
+  "spec_name": "spec_takes_prd_document",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./cmd/spec/... ./specgen/... ./internal/cli/... ./prddoc/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "32",
+      "reason": "reading a document against the schema, and the render that becomes the input of the PRD phase"
+    },
+    {
+      "spec": "33",
+      "reason": "the three must lines that gate the run, and the split_covers line"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Read a document as spec's input and refuse one that is not ready",
+      "criteria": [
+        "REQ-1"
+      ],
+      "steps": [
+        "Add the behaviours of the classification and the bound to internal/cli/input_test.go, of the two refusals and the preflight to cmd/spec/main_test.go, and of the draft warning to specgen/prd_document_test.go, and confirm they fail",
+        "Add the input kind prd to internal/cli: a readable regular file named *.prd.json is a document unless --input-kind says otherwise, and --input-kind prd forces it; add prd to the flag's help and to its validation",
+        "Load the document with prddoc, keep it on the input beside the body, and make the body its render under the document's file name; apply the 256 KB bound to the render, not to the file",
+        "A document that does not load is an input failure, stage \"input\", category \"input\", exit 1, with the schema errors as specp words them",
+        "Evaluate the three must lines with prddoc.Check before anything else of the run and of the preflight; a failing line is the same input failure, its message listing each failing line with what it is about and naming `specp <file> --check`. Add the preflight entry prd_document for a document that passes",
+        "Warn prd_status_draft, severity low, when the status is draft or absent; add the code to envelope/warn.go and to the stage table in internal/cli/warn.go"
+      ],
+      "touches": [
+        "internal/cli/input.go",
+        "internal/cli/input_test.go",
+        "internal/cli/flags.go",
+        "internal/cli/warn.go",
+        "envelope/warn.go",
+        "specgen/pipeline.go",
+        "specgen/pipeline_test.go",
+        "specgen/prd_document.go",
+        "specgen/prd_document_test.go",
+        "cmd/spec/main.go",
+        "cmd/spec/main_test.go"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Give the phases the render and what the document says about files, specs, profile and decisions",
+      "criteria": [
+        "REQ-2"
+      ],
+      "steps": [
+        "Add the behaviours of the render as input, the intent, the files, the spec refs, the profile and the provisional decisions to specgen/prd_document_test.go and specgen/prd_test.go, and confirm they fail",
+        "Keep the document's intent text on the PRD sink: a submission whose Intent section differs from it, after the body is normalised as every submission is, is turned back with a message that says the Intent is the document's, verbatim. Write the document's path as the package's source",
+        "Collect the file refs of every item at both levels, once each in document order; name those that exist to the PRD phase in a block of files to read first, and merge them into the phase's relevant_files so the result and the later phases carry them; warn relevant_files_unavailable for the others",
+        "Collect the spec refs, resolve each by number or directory name against the spec root and its archive, warn prd_spec_ref_unknown for one that names no package, and turn back a tasks submission whose dependencies lack one of the others, naming the numbers",
+        "A document's profile replaces the profile of the PRD submission in both directions",
+        "Build the block that names the provisional decisions by question and answer as ones the phase may revisit, and add it to the PRD prompt after the input"
+      ],
+      "touches": [
+        "specgen/prd_document.go",
+        "specgen/prd_document_test.go",
+        "specgen/prd.go",
+        "specgen/prd_test.go",
+        "specgen/prompts.go",
+        "specgen/artifacts.go",
+        "specgen/pipeline.go",
+        "envelope/warn.go",
+        "internal/cli/warn.go"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Seed the split with the document's parts and report what became of them",
+      "criteria": [
+        "REQ-3"
+      ],
+      "steps": [
+        "Add the behaviours of the parts block, the kept and changed parts, the turned-back submissions, the unseeded cases, the incomplete split and the resume to specgen/prd_document_test.go and specgen/prd_test.go, and confirm they fail",
+        "Build the parts block for a split whose parts are all confirmed: name, text, covered titles and after, in order, with the rule that each part is kept, merged, divided or moved and that a change needs a reason; warn prd_split_incomplete when prddoc's split_covers line fails, and prd_split_suggested when a part is suggested and the block is left out",
+        "Let each scope of recommended_split name the parts it delivers and, where it changes one, the reason; extend the PRD tool's schema and its description accordingly, only when the run has parts",
+        "Turn back a submission that leaves a part in no scope, names an unknown part, changes a part without a reason, or recommends no split for a document with parts",
+        "Decide kept or changed per part by the rule of the criterion; name a kept part's scope after the part, replacing the name the phase gave it; record the parts with their outcome, scopes and reason in the split plan so a resumed run reports them",
+        "For a kept part's package, require the packages of the parts in its after among the tasks artifact's dependencies, by the same turn-back as for spec refs",
+        "Add parts to the result in envelope/spec_result.go (part, outcome, scopes, reason), to the summary view and to the --schema golden of cmd/spec where it has one",
+        "Update docs/cli.md: the prd row of the input table, the refusals and the preflight entry, what the document contributes to a run, the seeded split with result.parts beside result.split, and the four new warning codes; say in README.md that spec takes a document; record the decision that a document's split is advice in the ADR of ADR 03's series under docs/adr/; run `make doc`"
+      ],
+      "touches": [
+        "specgen/prd_document.go",
+        "specgen/prd_document_test.go",
+        "specgen/prd.go",
+        "specgen/prd_test.go",
+        "specgen/split.go",
+        "specgen/split_run.go",
+        "specgen/artifacts.go",
+        "specgen/summary.go",
+        "envelope/spec_result.go",
+        "envelope/warn.go",
+        "internal/cli/warn.go",
+        "docs/cli.md",
+        "docs/adr",
+        "docs/generated",
+        "README.md"
+      ],
+      "done_when": [
+        "`make check` passes"
+      ]
+    }
+  ]
+}
