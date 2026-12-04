@@ -41,6 +41,11 @@ type SplitPlan struct {
 	UpdatedAt string `json:"updated_at"`
 	// Scopes are the specs, first one first.
 	Scopes []PlanScope `json:"scopes"`
+	// Parts is what became of each part of the PRD document the split was
+	// planned for, as the run that planned it decided, so a resumed run
+	// reports it and holds each kept part's package to what it comes after.
+	// Absent for any other input.
+	Parts []PartReport `json:"parts,omitempty"`
 }
 
 // PlanInput is the identity of the input a plan belongs to.
@@ -80,7 +85,15 @@ func newSplitPlan(in cli.Input, scopes []SplitScope) *SplitPlan {
 }
 
 func planInputOf(in cli.Input) PlanInput {
-	sum := sha256.Sum256([]byte(in.Body))
+	content := []byte(in.Body)
+	// A PRD document carries data its render leaves out (refs, x- keys), and
+	// an edit to that data is an edit to the input too.
+	if in.Document != nil {
+		if b, err := json.Marshal(in.Document); err == nil {
+			content = b
+		}
+	}
+	sum := sha256.Sum256(content)
 	return PlanInput{Kind: in.Kind.String(), Origin: in.Origin, SHA256: hex.EncodeToString(sum[:])}
 }
 
@@ -106,9 +119,9 @@ func (p *SplitPlan) Path(specsDir string) string {
 
 // matches reports whether the plan was made for this input.
 //
-// A file or issue input is matched by where it came from, so an input that
-// was edited between runs — the usual reason a run is repeated — still
-// resumes rather than starting a second copy of the first package. Text and
+// A file, PRD document or issue input is matched by where it came from, so
+// an input that was edited between runs — the usual reason a run is repeated
+// — still resumes rather than starting a second copy of the first package. Text and
 // stdin have no origin worth matching ("argument" is every text input's
 // origin), so they match by content. The second return value says the
 // content differs, which the caller reports because the follow-on PRDs are
@@ -119,7 +132,7 @@ func (p *SplitPlan) matches(in cli.Input) (ok, changed bool) {
 		return true, false
 	}
 	switch in.Kind {
-	case cli.KindFile, cli.KindIssue:
+	case cli.KindFile, cli.KindPRD, cli.KindIssue:
 		if cur.Kind == p.Input.Kind && cur.Origin == p.Input.Origin {
 			return true, true
 		}

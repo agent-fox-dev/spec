@@ -29,8 +29,9 @@ func keysOf(m map[string]any) []string {
 
 // The summary view keeps what a caller acts on next: validation and
 // traceability reduced to the verdict and the gaps, the first package's
-// review without its rounds, and a preflight's checklist and estimate; it
-// drops follow_on_specs and split_plan, which split[] covers.
+// review without its rounds, what became of a PRD document's parts, and a
+// preflight's checklist and estimate; it drops follow_on_specs and
+// split_plan, which split[] covers.
 func TestSummaryView_KeepsWhatACallerActsOn(t *testing.T) {
 	r := &Result{}
 	r.Package = Package{
@@ -51,11 +52,12 @@ func TestSummaryView_KeepsWhatACallerActsOn(t *testing.T) {
 		Rounds: []ReviewRound{{Round: 1, Findings: []Finding{{ID: "R1-F1"}}}}}
 	r.FollowOnSpecs = []Package{{SpecDir: ".specs/13_other"}}
 	r.Split = []ScopeReport{{Name: "scope-a", Status: ScopeDone}}
+	r.Parts = []PartReport{{Part: "part-a", Outcome: PartKept, Scopes: []string{"scope-a"}}}
 	r.SplitPlan = "plan text"
 	r.Stage, r.Preflight, r.Estimate = "preflight", []cli.PreflightCheck{{Check: "schemas_valid", OK: true}}, &cli.Estimate{Phases: 4}
 
 	m := summaryKeys(t, r.SummaryView())
-	if got, want := keysOf(m), []string{"artifacts", "detail", "estimate", "open_questions", "plan_review", "preflight", "review", "spec_dir",
+	if got, want := keysOf(m), []string{"artifacts", "detail", "estimate", "open_questions", "parts", "plan_review", "preflight", "review", "spec_dir",
 		"spec_id", "spec_name", "split", "stage", "status", "traceability", "validation"}; !slices.Equal(got, want) {
 		t.Errorf("keys = %v, want %v", got, want)
 	}

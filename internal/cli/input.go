@@ -13,11 +13,12 @@ import (
 	"unicode"
 
 	"github.com/agent-fox-dev/aflib/issuex"
+	"github.com/agent-fox-dev/spec/prddoc"
 )
 
 // SourceKind is what the single argument turned out to be.
 //
-// spec takes exactly one input and it is one of these four.
+// spec takes exactly one input and it is one of these five.
 // The classification is done here, in Go, and never delegated to a model:
 // it decides whether a network call happens at all, which is a decision an
 // operator must be able to audit without reading a transcript; a wrong guess
@@ -34,6 +35,9 @@ const (
 	KindStdin SourceKind = "stdin"
 	// KindIssue is an issue or pull/merge request on any supported forge.
 	KindIssue SourceKind = "issue"
+	// KindPRD is a PRD document, a file named NN-name.prd.json: the body is
+	// its render, and the document itself is kept beside it.
+	KindPRD SourceKind = "prd"
 )
 
 func (k SourceKind) String() string { return string(k) }
@@ -64,6 +68,10 @@ type Input struct {
 	// from. It is what lets a tool comment back on the issue it was given.
 	Issue  *issuex.IssueRef
 	Thread *issuex.IssueThread
+
+	// Document is set for KindPRD: the document as it was loaded, of which
+	// Body is the render.
+	Document *prddoc.Document
 }
 
 // NoInputMessage names the four accepted input shapes for an empty or missing input.
@@ -78,7 +86,9 @@ var ErrNoInput = errors.New("no input given")
 //
 // The order is deliberate. "-" is stdin, unambiguously. An issue URL is
 // recognized before the filesystem is touched, so a URL is never stat'ed. A
-// path that exists and is a regular file is read. Everything else is text —
+// regular file whose name ends in .prd.json is a PRD document, and one that
+// does not load is an error, not a file read as text. Any other path that
+// exists and is a regular file is read. Everything else is text —
 // including a path that does not exist, because "the widget/ package panics"
 // is a plausible thing to say and refusing it as a missing file would be
 // wrong. A text argument that is shaped like a path, though, is called out
@@ -96,6 +106,9 @@ func Resolve(ctx context.Context, arg string, stdin io.Reader, forge issuex.Clie
 
 	if ref, ok := issuex.ReadEnv().ParseIssueURL(arg); ok {
 		return resolveIssue(ctx, ref, forge)
+	}
+	if isDocumentPath(arg) {
+		return readDocument(arg)
 	}
 	if body, cut, ok, err := readIfFile(arg); err != nil {
 		return Input{}, err
@@ -133,6 +146,11 @@ func readStdin(stdin io.Reader) (Input, error) {
 //
 //   - file: the argument must stat as a regular file; a missing path and a
 //     directory are refused by name, before Resolve's file-vs-text fallback.
+//     A file named *.prd.json is read as plain text, as the flag says.
+//   - prd: the argument must stat as a regular file, refused as for file,
+//     and is then loaded as a PRD document; a file that does not load is not
+//     a mismatch of the flag but an input that cannot be read, so it is a
+//     plain error.
 //   - text: the argument is the body, verbatim: no file, URL or path-shape
 //     check, and no warning.
 //   - issue: the argument must parse as a forge issue or pull-request URL,
@@ -147,23 +165,23 @@ func ResolveForced(ctx context.Context, kind, arg string, stdin io.Reader, forge
 		body, cut := Truncate(arg)
 		return Input{Kind: KindText, Origin: "argument", Body: body, Truncated: cut}, nil
 
+	case KindPRD:
+		path := strings.TrimSpace(arg)
+		if path == "" {
+			return Input{}, ErrNoInput
+		}
+		if err := forcedRegularFile(KindPRD, path); err != nil {
+			return Input{}, err
+		}
+		return readDocument(path)
+
 	case KindFile:
 		path := strings.TrimSpace(arg)
 		if path == "" {
 			return Input{}, ErrNoInput
 		}
-		info, err := os.Stat(path)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				return Input{}, Usagef("--input-kind file: %s does not exist", path)
-			}
-			return Input{}, Usagef("--input-kind file: %s cannot be read: %v", path, err)
-		}
-		if info.IsDir() {
-			return Input{}, Usagef("--input-kind file: %s is a directory, not a file", path)
-		}
-		if !info.Mode().IsRegular() {
-			return Input{}, Usagef("--input-kind file: %s is not a regular file", path)
+		if err := forcedRegularFile(KindFile, path); err != nil {
+			return Input{}, err
 		}
 		body, cut, ok, err := readIfFile(path)
 		if err != nil {
@@ -187,8 +205,55 @@ func ResolveForced(ctx context.Context, kind, arg string, stdin io.Reader, forge
 		}
 		return readStdin(stdin)
 	}
-	return Input{}, Usagef("--input-kind must be one of %q, %q, %q or %q, got %q",
-		KindFile, KindText, KindIssue, KindStdin, kind)
+	return Input{}, Usagef("--input-kind must be one of %q, %q, %q, %q or %q, got %q",
+		KindFile, KindPRD, KindText, KindIssue, KindStdin, kind)
+}
+
+// forcedRegularFile refuses, as a usage error naming the kind, a path given
+// under --input-kind that is not a regular file: a missing path, a directory
+// or anything else.
+func forcedRegularFile(kind SourceKind, path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Usagef("--input-kind %s: %s does not exist", kind, path)
+		}
+		return Usagef("--input-kind %s: %s cannot be read: %v", kind, path, err)
+	}
+	if info.IsDir() {
+		return Usagef("--input-kind %s: %s is a directory, not a file", kind, path)
+	}
+	if !info.Mode().IsRegular() {
+		return Usagef("--input-kind %s: %s is not a regular file", kind, path)
+	}
+	return nil
+}
+
+// documentSuffix is how a PRD document's name ends.
+const documentSuffix = ".prd.json"
+
+// isDocumentPath reports whether arg names a regular file whose name says it
+// is a PRD document.
+func isDocumentPath(arg string) bool {
+	if !strings.HasSuffix(arg, documentSuffix) || strings.ContainsAny(arg, "\n") {
+		return false
+	}
+	info, err := os.Stat(arg)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// readDocument loads the PRD document at path. The file is read whole: the
+// input bound applies to the render, which is what a model reads, and a
+// document carries data, x- keys among it, that the render leaves out. A
+// file that does not load is refused in the words specp uses for it.
+func readDocument(path string) (Input, error) {
+	doc, err := prddoc.Load(path)
+	if err != nil {
+		return Input{}, errors.New(prddoc.LoadMessage(err))
+	}
+	origin := filepath.Clean(path)
+	body, cut := Truncate(prddoc.Render(doc, filepath.Base(origin)))
+	return Input{Kind: KindPRD, Origin: origin, Body: body, Truncated: cut, Document: doc}, nil
 }
 
 // extensionSuffix matches the short alphanumeric suffix of a file name.
@@ -317,13 +382,17 @@ func RenderThread(ref issuex.IssueRef, t issuex.IssueThread) string {
 // Truncate cuts at a line boundary and says so, because an input that ends
 // mid-stack-trace with no marker reads to a model as a complete stack trace
 // that simply had no more frames.
+//
+// The marker counts against the bound, so what is cut is never longer than
+// MaxInputBytes.
 func Truncate(s string) (string, bool) {
 	if len(s) <= MaxInputBytes {
 		return s, false
 	}
-	cut := s[:MaxInputBytes]
+	marker := "\n\n[... truncated at " + strconv.Itoa(MaxInputBytes) + " bytes ...]"
+	cut := s[:MaxInputBytes-len(marker)]
 	if i := strings.LastIndexByte(cut, '\n'); i > 0 {
 		cut = cut[:i]
 	}
-	return cut + "\n\n[... truncated at " + strconv.Itoa(MaxInputBytes) + " bytes ...]", true
+	return cut + marker, true
 }

@@ -34,11 +34,6 @@ const tool = "specp"
 // from a Markdown PRD, and the render's name is derived from it.
 const docSuffix = ".prd.json"
 
-// maxProblems is how many schema failures a message lists before it says how
-// many more there are: one wrong value can fail many branches of the schema,
-// and the message has to stay readable.
-const maxProblems = 20
-
 // description is what --schema gives. The flags object of every command
 // leaves out --schema and --version, so this sentence names them.
 const description = "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not " +
@@ -324,7 +319,7 @@ func checkPath(file string) error {
 func execute(file string, o options, root, specsDir string) (int, *Result, *cli.ErrorInfo) {
 	doc, err := prddoc.Load(file)
 	if err != nil {
-		return cli.ExitFailed, nil, &cli.ErrorInfo{Stage: "load", Category: "input", Message: loadMessage(file, err)}
+		return cli.ExitFailed, nil, &cli.ErrorInfo{Stage: "load", Category: "input", Message: prddoc.LoadMessage(err)}
 	}
 	result := &Result{PRDResult: envelope.PRDResult{
 		File:   file,
@@ -346,30 +341,6 @@ func execute(file string, o options, root, specsDir string) (int, *Result, *cli.
 		return cli.ExitFailed, nil, failure
 	}
 	return cli.ExitOK, result, nil
-}
-
-// loadMessage says why the file was refused: not JSON, or every value that
-// fails the schema by its pointer, at most maxProblems of them and then how
-// many more there are.
-func loadMessage(file string, err error) string {
-	var le *prddoc.LoadError
-	if !errors.As(err, &le) || len(le.Problems) == 0 {
-		return err.Error()
-	}
-	shown := le.Problems[:min(len(le.Problems), maxProblems)]
-	parts := make([]string, len(shown))
-	for i, p := range shown {
-		parts[i] = p.String()
-	}
-	count := fmt.Sprintf("%d errors", len(le.Problems))
-	if len(le.Problems) == 1 {
-		count = "1 error"
-	}
-	msg := fmt.Sprintf("%s does not follow prd.v1.json (%s): %s", file, count, strings.Join(parts, "; "))
-	if more := len(le.Problems) - len(shown); more > 0 {
-		msg += fmt.Sprintf("; and %d more", more)
-	}
-	return msg
 }
 
 // emit builds the envelope and writes it. A nil *Result is no result.

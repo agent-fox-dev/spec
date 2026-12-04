@@ -19,6 +19,7 @@ import (
 
 	"github.com/agent-fox-dev/aflib/issuex"
 	"github.com/agent-fox-dev/spec/internal/codeindex"
+	"github.com/agent-fox-dev/spec/prddoc"
 )
 
 // newApp is an App whose Exec records the Deps it was given and, unless exec
@@ -169,4 +170,42 @@ func (m *mockForgeClient) ReadIssue(ctx context.Context, ref issuex.IssueRef) (i
 		return issuex.IssueThread{}, m.readErr
 	}
 	return m.thread, nil
+}
+
+// readyDocument is a PRD document that loads and passes its must lines: an
+// intent and nothing else.
+func readyDocument(intent string) map[string]any {
+	return map[string]any{
+		"schema_version": 1,
+		"title":          "Keep a PRD as a document",
+		"status":         "ready",
+		"sections": []any{
+			map[string]any{"id": "intent", "kind": "intent", "text": intent},
+		},
+	}
+}
+
+// writeDocument writes doc as JSON to dir/name and returns the path.
+func writeDocument(t *testing.T, dir, name string, doc any) string {
+	t.Helper()
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// renderOf is the render of the document at path, which a document input's
+// body is.
+func renderOf(t *testing.T, path string) string {
+	t.Helper()
+	doc, err := prddoc.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return prddoc.Render(doc, filepath.Base(path))
 }

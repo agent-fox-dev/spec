@@ -28,6 +28,7 @@ import (
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/agentrun/indextest"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/prddoc"
 	"github.com/agent-fox-dev/spec/specgen"
 )
 
@@ -211,6 +212,122 @@ func TestUsageErrors_AreRefusedBeforeAnythingRuns(t *testing.T) {
 				}
 				if _, err := os.Stat(filepath.Join(h.dir, ".specs")); err == nil {
 					t.Error("a spec root was written")
+				}
+			})
+		}
+	}
+}
+
+// A file read as a PRD document that is not JSON, or does not follow
+// prd.v1.json, is refused at the input before any model call, with or
+// without --preflight: exit 1, a message naming the file and what is wrong,
+// and nothing written under the spec root.
+func TestSpec_RefusesADocumentThatDoesNotLoad(t *testing.T) {
+	for _, tc := range []struct {
+		name, file, content string
+		args                []string
+		mention             string
+	}{
+		{"not JSON", "10-name.prd.json", "{", nil, "not JSON"},
+		{"a section of an unknown kind", "10-name.prd.json",
+			`{"schema_version": 1, "title": "T", "sections": [{"id": "risks", "kind": "risks"}]}`, nil, `"/sections/0/kind"`},
+		{"Markdown forced as a document", "10-name.md", "# Title\n\n## Intent\n\nWhy.\n", []string{"--input-kind", "prd"}, "not JSON"},
+	} {
+		for _, preflight := range []bool{false, true} {
+			name := tc.name
+			args := tc.args
+			if preflight {
+				name += " with --preflight"
+				args = append([]string{"--preflight"}, args...)
+			}
+			t.Run(name, func(t *testing.T) {
+				h := newRefusalHarness(t)
+				root := filepath.Join(h.dir, ".specs")
+				path := writeDocument(t, filepath.Join(root, "prd"), tc.file, tc.content)
+				before := treeOf(t, root)
+				code, env := runSpecRaw(t, append(append([]string{"--dir", h.dir}, args...), path)...)
+				errInfo, _ := env["error"].(map[string]any)
+				if code != cli.ExitFailed || errInfo["stage"] != "input" || errInfo["category"] != "input" {
+					t.Fatalf("code %d, error %v", code, env["error"])
+				}
+				if msg, _ := errInfo["message"].(string); !strings.Contains(msg, path) || !strings.Contains(msg, tc.mention) {
+					t.Errorf("message %q does not name %s and %q", msg, path, tc.mention)
+				}
+				if n := len(h.model.Requests()); n != 0 {
+					t.Errorf("the model was called %d times", n)
+				}
+				if after := treeOf(t, root); !slices.Equal(after, before) {
+					t.Errorf("the spec root changed: %v -> %v", before, after)
+				}
+			})
+		}
+	}
+}
+
+// A document that loads and fails one of its must lines is refused at the
+// input before any model call, with or without --preflight: exit 1, a
+// message listing each failing line with what it is about and the specp
+// call that shows the checklist, and nothing written under the spec root.
+func TestSpec_RefusesADocumentThatIsNotReady(t *testing.T) {
+	intent := map[string]any{"id": "intent", "kind": "intent", "text": "Why the work is worth doing."}
+	doc := func(sections ...any) map[string]any {
+		return map[string]any{"schema_version": 1, "title": "Keep a PRD as a document", "status": "ready", "sections": sections}
+	}
+	decisions := func(ids ...string) map[string]any {
+		var items []any
+		for _, id := range ids {
+			items = append(items, map[string]any{"id": id, "title": "What of " + id + "?", "state": "open"})
+		}
+		return map[string]any{"id": "decisions", "kind": "decisions", "items": items}
+	}
+	goals := func(items ...any) map[string]any {
+		return map[string]any{"id": "goals", "kind": "goals", "items": items}
+	}
+	for _, tc := range []struct {
+		name string
+		doc  map[string]any
+		want []string
+	}{
+		{"no intent section", doc(goals(map[string]any{"id": "fast", "text": "Be fast."})), []string{"intent"}},
+		{"two open decisions", doc(intent, decisions("deadline", "event-outcomes")),
+			[]string{"no_open_decisions: deadline, event-outcomes"}},
+		{"a ref to a missing item", doc(intent, goals(map[string]any{"id": "fast", "text": "Be fast.",
+			"refs": []any{map[string]any{"to": "item", "target": "gone"}}})), []string{"ids_resolve: gone"}},
+		{"an open decision and a duplicate id", doc(intent, decisions("deadline"),
+			goals(map[string]any{"id": "fast", "text": "Be fast."}, map[string]any{"id": "fast", "text": "Be quick."})),
+			[]string{"no_open_decisions: deadline", "ids_resolve: fast"}},
+	} {
+		for _, preflight := range []bool{false, true} {
+			name := tc.name
+			var args []string
+			if preflight {
+				name += " with --preflight"
+				args = []string{"--preflight"}
+			}
+			t.Run(name, func(t *testing.T) {
+				h := newRefusalHarness(t)
+				root := filepath.Join(h.dir, ".specs")
+				path := writeDocument(t, filepath.Join(root, "prd"), "10-name.prd.json", tc.doc)
+				if _, err := prddoc.Load(path); err != nil {
+					t.Fatalf("the document does not load: %v", err)
+				}
+				before := treeOf(t, root)
+				code, env := runSpecRaw(t, append(append([]string{"--dir", h.dir}, args...), path)...)
+				errInfo, _ := env["error"].(map[string]any)
+				if code != cli.ExitFailed || errInfo["stage"] != "input" || errInfo["category"] != "input" {
+					t.Fatalf("code %d, error %v", code, env["error"])
+				}
+				msg, _ := errInfo["message"].(string)
+				for _, want := range append(tc.want, "specp "+path+" --check") {
+					if !strings.Contains(msg, want) {
+						t.Errorf("message %q does not hold %q", msg, want)
+					}
+				}
+				if n := len(h.model.Requests()); n != 0 {
+					t.Errorf("the model was called %d times", n)
+				}
+				if after := treeOf(t, root); !slices.Equal(after, before) {
+					t.Errorf("the spec root changed: %v -> %v", before, after)
 				}
 			})
 		}
@@ -478,6 +595,97 @@ func TestSpec_WritesAValidPackageFromAnIdea(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A ready PRD document through the whole command: the render is the PRD
+// phase's input, the package written from it keeps the document's intent and
+// names the document as its source, the document's file is relevant, and the
+// document itself is left as it was. The same document with a decision
+// reopened is refused before the model is called.
+func TestSpec_WritesAPackageFromAReadyDocument(t *testing.T) {
+	cleanEnv(t)
+	withIndex(t, nil)
+	body, artifacts := fixture(t)
+	intent := intentOf(t, body)
+	turns := []faux.Turn{submit("p1", "submit_prd", map[string]any{
+		"spec_name": "test_feature", "title": "Test Feature", "body": body,
+	})}
+	model := faux.New(append(turns, generation(t, artifacts)...)...)
+	restore := cli.SetProvider(model)
+	t.Cleanup(restore)
+
+	dir := goRepo(t)
+	t.Chdir(dir)
+	if err := os.WriteFile("widget.go", []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc := map[string]any{"schema_version": 1, "title": "Test Feature", "status": "ready", "sections": []any{
+		map[string]any{"id": "intent", "kind": "intent", "text": intent},
+		map[string]any{"id": "goals", "kind": "goals", "items": []any{map[string]any{
+			"id": "validates", "text": "The feature validates.",
+			"refs": []any{map[string]any{"to": "file", "target": "widget.go"}},
+		}}},
+		map[string]any{"id": "decisions", "kind": "decisions", "items": []any{map[string]any{
+			"id": "store", "title": "Which store?", "text": "The file store.", "state": "settled",
+		}}},
+	}}
+	path := writeDocument(t, filepath.Join(".specs", "prd"), "10-name.prd.json", doc)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code, env, stderr := runSpec(t, "--dir", ".", "--repo-map-tokens", "0", "--detail", "full", path)
+	if code != cli.ExitOK || !env.OK || env.Result == nil {
+		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
+	}
+	if env.Input == nil || env.Input.Kind != "prd" || env.Input.Origin != path {
+		t.Errorf("input = %+v, want kind prd from %s", env.Input, path)
+	}
+	if !slices.ContainsFunc(env.Result.RelevantFiles, func(f envelope.RelevantFile) bool { return f.Path == "widget.go" }) {
+		t.Errorf("relevant_files = %+v, want widget.go", env.Result.RelevantFiles)
+	}
+	spec, err := afspec.LoadSpec(env.Result.SpecDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := spec.Validate(); !v.Valid {
+		t.Errorf("the package does not validate: %+v", v.Errors)
+	}
+	if got := intentOf(t, spec.PRDBody); got != intent {
+		t.Errorf("prd.md's Intent = %q, want the document's %q", got, intent)
+	}
+	if spec.Source != path {
+		t.Errorf("source = %q, want %q", spec.Source, path)
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, before) {
+		t.Errorf("the document changed (%v)", err)
+	}
+
+	// One decision reopened, and a model that must not be called.
+	doc["sections"].([]any)[2].(map[string]any)["items"].([]any)[0].(map[string]any)["state"] = "open"
+	reopened := writeDocument(t, filepath.Join(".specs", "prd"), "11-name.prd.json", doc)
+	idle := faux.New()
+	t.Cleanup(cli.SetProvider(idle))
+	code, raw := runSpecRaw(t, "--dir", ".", reopened)
+	errInfo, _ := raw["error"].(map[string]any)
+	if code != cli.ExitFailed || errInfo["stage"] != "input" {
+		t.Errorf("reopened: code %d, error %v; want exit 1 at stage input", code, raw["error"])
+	}
+	if n := len(idle.Requests()); n != 0 {
+		t.Errorf("reopened: the model was called %d times", n)
+	}
+}
+
+// intentOf is the text of body's ## Intent section, as afspec reads it for
+// the intent hash.
+func intentOf(t *testing.T, body string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?m)^## Intent\s*\n([\s\S]*?)(?:^## |\z)`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("no ## Intent section in:\n%s", body)
+	}
+	return strings.TrimSpace(m[1])
 }
 
 // With --adversarial the PRD is reviewed, revised, reviewed clean, and the

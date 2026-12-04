@@ -63,11 +63,11 @@ type NextProvider interface {
 }
 
 // ResumePlaceholder is how a next[] entry names in to re-run it: the literal
-// origin (a file path or an issue URL) when the input had a small, stable
-// one, and SameInputPlaceholder when it was raw text or stdin.
+// origin (a file path, a document's path or an issue URL) when the input had
+// a small, stable one, and SameInputPlaceholder when it was raw text or stdin.
 func ResumePlaceholder(in Input) string {
 	switch in.Kind {
-	case KindFile, KindIssue:
+	case KindFile, KindPRD, KindIssue:
 		if in.Origin != "" {
 			return in.Origin
 		}

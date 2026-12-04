@@ -271,6 +271,8 @@ type (
 	ReviewRound = envelope.ReviewRound
 	// Finding is one flaw a reviewer reported and what became of it.
 	Finding = envelope.ReviewFinding
+	// PartReport is what became of one part of a PRD document's split.
+	PartReport = envelope.PartReport
 )
 
 // Scope states, as reported in Result.Split.
@@ -285,6 +287,14 @@ const (
 	ScopeFailed = envelope.ScopeFailed
 	// ScopePending means the scope was not reached.
 	ScopePending = envelope.ScopePending
+)
+
+// Part outcomes, as reported in Result.Parts.
+const (
+	// PartKept means one scope delivers the part alone, in the parts' order.
+	PartKept = envelope.PartKept
+	// PartChanged means the part was merged, divided or moved.
+	PartChanged = envelope.PartChanged
 )
 
 // setSplit records the split report and fills each written scope's state from
@@ -359,8 +369,13 @@ const (
 	CategoryDisk = envelope.CategoryDisk
 )
 
-// Preflight validates the run options before spending turns or tokens.
+// Preflight validates the run options before spending turns or tokens. A
+// PRD document is checked first: its must lines are the input's own, and
+// none of the other refusals says anything about it.
 func Preflight(ctx context.Context, o Options) (*Result, *Failure) {
+	if f := documentNotReady(o); f != nil {
+		return nil, f
+	}
 	if o.Comment && !o.DryRun {
 		if o.Input.Issue == nil {
 			return nil, failf("preflight", "usage",
@@ -420,6 +435,9 @@ func RunPreflight(ctx context.Context, o Options) (*Result, error) {
 	if o.Comment && !o.DryRun {
 		add("comment_target", true, o.Input.Issue.String())
 		add("comment_credential", true, "")
+	}
+	if o.Input.Document != nil {
+		add("prd_document", true, o.Input.Origin)
 	}
 	add("schemas_valid", true, "")
 
@@ -505,13 +523,15 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 	if _, f := Preflight(ctx, o); f != nil {
 		return nil, f
 	}
+	warnDraftDocument(o)
 	// Whether the run has an index is decided once, here, for every phase.
 	// It is the index the Runner's phases read.
 	o.Index = runIndex(o)
 	root := o.Workspace.Root()
 	specsDir := afspec.ResolveSpecsDir(o.SpecsDir, root)
 
-	env := &runEnv{o: o, root: root, specsDir: specsDir, author: o.author, reviewer: o.reviewer}
+	env := &runEnv{o: o, root: root, specsDir: specsDir, author: o.author, reviewer: o.reviewer,
+		doc: readDocument(o, specsDir)}
 	if env.author == nil || (env.reviewer == nil && (o.Adversarial || o.AdversarialPlan)) {
 		phases := &agentAuthor{runner: o.Runner, ws: o.Workspace, codeSearch: o.Index != nil}
 		if env.author == nil {
@@ -572,6 +592,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 		}
 		o.Run.Warn(cli.WarnRelevantFilesUnavailable, "low",
 			"the PRD phase was not run (resuming a split); the later phases run without the relevant-files block")
+		result.Parts = plan.Parts
 		o.Progress.Step("plan", "resuming the split planned for %s: %d of %d scopes to write",
 			plan.Input.Origin, plan.Pending(), len(plan.Scopes))
 	} else {
@@ -579,12 +600,17 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A part of the PRD document that one scope keeps names its package;
+		// --name, given on the command line, still names the first.
+		prd = env.doc.nameKept(prd)
 		if o.Name != "" {
 			prd.SpecName = o.Name
 		}
+		result.Parts = env.doc.partsReport(prd)
 		if len(prd.RecommendedSplit) > 0 {
 			plan = newSplitPlan(o.Input, prd.RecommendedSplit)
 			plan.Scopes[0].Name = prd.SpecName
+			plan.Parts = result.Parts
 			o.Progress.Step("plan", "the input is %d specs' worth of work; writing every scope: %s",
 				len(plan.Scopes), scopeNames(plan))
 			if !o.DryRun {
@@ -665,6 +691,8 @@ type runEnv struct {
 	// repoMap is the run's repository map, or "" when it is disabled or could
 	// not be built.
 	repoMap string
+	// doc is what the run's PRD document says, nil for any other input.
+	doc *documentInput
 
 	// mu guards what the packages of a split, generated concurrently, share:
 	// the landscape, the numbering and the split plan.
@@ -715,6 +743,7 @@ func (e *runEnv) writePRD(ctx context.Context, split *splitContext, label string
 		SteeringVersion: e.steering.Version,
 		Split:           split,
 		RepoMap:         e.repoMap,
+		Document:        e.doc,
 	})
 	scope := prd.SpecName
 	if split != nil {
@@ -746,6 +775,9 @@ type slot struct {
 	specID  string
 	dirName string
 	path    string
+	// after are the numbers of the earlier packages of a split its tasks
+	// must depend on, beside the packages the PRD document points at.
+	after []string
 }
 
 // reservePackage takes the package's number before any of its phases run.
@@ -851,6 +883,7 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 	o := e.o
 	wrap := func(err error) error { return scopedIf(label, err) }
 	specID, dirName, specPath := sl.specID, sl.dirName, sl.path
+	prd = e.doc.apply(prd)
 	// The packages after this one wait for it, however it ends.
 	sib := e.sibling(specID)
 	defer sib.settle()
@@ -883,8 +916,8 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 	spec.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	spec.Title = prd.Title
 	spec.Source = pkg.Source
-	// The profile is the PRD phase's choice (format v3 §12.4); a full
-	// package names none.
+	// The profile is the PRD phase's choice (format v3 §12.4), or the PRD
+	// document's where it names one; a full package names none.
 	spec.Profile = prd.Profile
 	// The version of the steering the package was written under; empty, and so
 	// left out, when the steering is unversioned, malformed or says nothing.
@@ -909,6 +942,7 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 			RelevantFiles:   prd.RelevantFiles,
 			RepoMap:         e.repoMap,
 			CodebaseNotes:   prd.CodebaseNotes,
+			Dependencies:    append(e.doc.dependencies(), sl.after...),
 		}
 		if step == afspec.StepRequirements {
 			// The paths are checked against the specs this one depends on, by
@@ -1180,7 +1214,7 @@ func formatSpecID(n int) string {
 // is knowable at the moment it is written.
 func sourceField(in cli.Input) string {
 	switch in.Kind {
-	case cli.KindIssue, cli.KindFile:
+	case cli.KindIssue, cli.KindFile, cli.KindPRD:
 		return in.Origin
 	default:
 		return "interactive"

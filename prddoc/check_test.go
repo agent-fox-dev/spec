@@ -740,3 +740,30 @@ func TestCheck_PassesRenderCurrentOnlyWhenTheRenderBesideItIsTheRender(t *testin
 		})
 	}
 }
+
+// A spec ref names a package of the spec root or of its archive by its whole
+// directory name or by its number, leading zeros aside, and the package is
+// found by the same rule the refs_exist line uses.
+func TestFindPackage_ByNameOrNumberInTheRootOrItsArchive(t *testing.T) {
+	opts := repository(t, map[string]string{".specs/32_x/": "", ".specs/archive/09_y/": ""})
+	for _, tc := range []struct {
+		target, dir string
+		found       bool
+	}{
+		{"32", "32_x", true},
+		{"032", "32_x", true},
+		{"32_x", "32_x", true},
+		{"9", "09_y", true},
+		{"09_y", "09_y", true},
+		{"77", "", false},
+		{"32_y", "", false},
+		{"x", "", false},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			dir, found := FindPackage(opts.SpecsDir, tc.target)
+			if dir != tc.dir || found != tc.found {
+				t.Errorf("FindPackage(%q) = %q, %v; want %q, %v", tc.target, dir, found, tc.dir, tc.found)
+			}
+		})
+	}
+}

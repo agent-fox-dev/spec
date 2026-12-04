@@ -16,12 +16,20 @@ import (
 )
 
 // The argument is classified without a model: "-" is stdin, a readable file is
-// read, and everything else is text, a directory and a path that does not exist
-// included, since "the widget/ package panics" is a plausible report.
+// read, a readable file named *.prd.json is a PRD document whose body is its
+// render, and everything else is text, a directory and a path that does not
+// exist included, since "the widget/ package panics" is a plausible report. A
+// document in a file not so named is a plain file.
 func TestResolve_ClassifiesTheArgument(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "crash.log")
 	if err := os.WriteFile(file, []byte("panic: nil map\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	document := writeDocument(t, dir, "10-name.prd.json", readyDocument("Why the work is worth doing."))
+	notes := writeDocument(t, dir, "notes.json", readyDocument("Why the work is worth doing."))
+	notesJSON, err := os.ReadFile(notes)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -31,6 +39,8 @@ func TestResolve_ClassifiesTheArgument(t *testing.T) {
 	}{
 		{"text", "the widget counter double-counts on retry", "", KindText, "argument", "the widget counter double-counts on retry"},
 		{"file", file, "", KindFile, file, "panic: nil map\n"},
+		{"a document", document, "", KindPRD, document, renderOf(t, document)},
+		{"a document in a file not named as one", notes, "", KindFile, notes, string(notesJSON)},
 		{"directory", dir, "", KindText, "argument", dir},
 		{"missing path", "internal/nope/missing.go panics on empty input", "", KindText, "argument", "internal/nope/missing.go panics on empty input"},
 		{"stdin", "-", "piped report\n", KindStdin, "stdin", "piped report\n"},
@@ -42,6 +52,9 @@ func TestResolve_ClassifiesTheArgument(t *testing.T) {
 			}
 			if in.Kind != tc.kind || in.Origin != tc.origin || in.Body != tc.body {
 				t.Errorf("got %s/%s %q, want %s/%s %q", in.Kind, in.Origin, in.Body, tc.kind, tc.origin, tc.body)
+			}
+			if (in.Document != nil) != (tc.kind == KindPRD) {
+				t.Errorf("a %s input carries a document: %v", in.Kind, in.Document != nil)
 			}
 		})
 	}
@@ -295,6 +308,8 @@ func TestResolveForced_RefusesAMismatch(t *testing.T) {
 		{"missing file", "file", "/no/such/path.txt", "does not exist"},
 		{"a URL as a file", "file", "https://github.com/a/b/issues/1", "does not exist"},
 		{"a directory as a file", "file", dir, "is a directory"},
+		{"a missing document", "prd", "/no/such/10-name.prd.json", "does not exist"},
+		{"a directory as a document", "prd", dir, "is a directory"},
 		{"text as an issue", "issue", "not a url", "is not a GitHub or GitLab issue"},
 		{"another host as an issue", "issue", "https://example.com/not/a/forge/issues/1", "is not a GitHub or GitLab issue"},
 		{"a file as stdin", "stdin", "file.txt", `must be "-"`},
@@ -328,6 +343,11 @@ func TestResolveForced_ReadsTheForcedKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	document := writeDocument(t, ".", "10-name.prd.json", readyDocument("Why the work is worth doing."))
+	documentJSON, err := os.ReadFile(document)
+	if err != nil {
+		t.Fatal(err)
+	}
 	thread := issuex.IssueThread{Issue: issuex.Issue{Number: 3, Title: "t", State: "open"}}
 	for _, tc := range []struct {
 		name, kind, arg, stdin string
@@ -338,6 +358,8 @@ func TestResolveForced_ReadsTheForcedKind(t *testing.T) {
 		{"text that is a URL", "text", "https://github.com/a/b/issues/1", "", KindText, "https://github.com/a/b/issues/1"},
 		{"text verbatim", "text", " missing/file.go ", "", KindText, " missing/file.go "},
 		{"file", "file", abs, "", KindFile, "the file's own content"},
+		{"a document as a document", "prd", document, "", KindPRD, renderOf(t, document)},
+		{"a document as a file", "file", document, "", KindFile, string(documentJSON)},
 		{"stdin", "stdin", "-", "piped", KindStdin, "piped"},
 		{"issue", "issue", "https://github.com/a/b/issues/3", "", KindIssue, ""},
 	} {
@@ -348,6 +370,9 @@ func TestResolveForced_ReadsTheForcedKind(t *testing.T) {
 			}
 			if in.Kind != tc.want || (tc.body != "" && in.Body != tc.body) {
 				t.Errorf("input = %s %q, want %s %q", in.Kind, in.Body, tc.want, tc.body)
+			}
+			if tc.want == KindPRD && (in.Origin != document || in.Document == nil) {
+				t.Errorf("origin %q, document %v; want %q and the document", in.Origin, in.Document != nil, document)
 			}
 			if tc.kind == "text" && in.Issue != nil {
 				t.Error("forced text was read as an issue")
@@ -367,6 +392,41 @@ func TestTruncate_MarksTheCut(t *testing.T) {
 	short := "one line\n"
 	if got, cut := Truncate(short); cut || got != short {
 		t.Errorf("short input was altered: %q, %v", got, cut)
+	}
+}
+
+// A document is read whole and the input bound applies to its render: a
+// document whose JSON is past the bound only through x- data is not cut, and
+// one whose render is past it is cut at a line boundary within the bound.
+func TestResolve_BoundsADocumentsRenderNotItsFile(t *testing.T) {
+	dir := t.TempDir()
+	bulky := readyDocument("Why the work is worth doing.")
+	bulky["x-blob"] = strings.Repeat("data that only a tool reads ", 300<<10/28)
+	long := readyDocument(strings.TrimSpace(strings.Repeat("A line of an intent that goes on and on.\n", 300<<10/41)))
+	for _, tc := range []struct {
+		name      string
+		doc       map[string]any
+		truncated bool
+	}{
+		{"300 KB of x- data and a short text", bulky, false},
+		{"an intent of 300 KB", long, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeDocument(t, dir, "10-name.prd.json", tc.doc)
+			if info, err := os.Stat(path); err != nil || info.Size() <= MaxInputBytes {
+				t.Fatalf("the document is not past the bound: %v", err)
+			}
+			in, err := Resolve(context.Background(), path, nil, nil, nil)
+			if err != nil {
+				t.Fatalf("Resolve: %v", err)
+			}
+			if in.Kind != KindPRD || in.Truncated != tc.truncated || len(in.Body) > MaxInputBytes {
+				t.Errorf("kind %s, truncated %v, %d bytes; want prd, %v, at most %d", in.Kind, in.Truncated, len(in.Body), tc.truncated, MaxInputBytes)
+			}
+			if !tc.truncated && in.Body != renderOf(t, path) {
+				t.Error("the body is not the document's render")
+			}
+		})
 	}
 }
 

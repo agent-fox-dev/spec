@@ -1,7 +1,7 @@
 // Command spec turns a product idea into a complete, validated version 3
 // specification package.
 //
-//	spec [flags] <text | file | issue-url | ->
+//	spec [flags] <text | file | NN-name.prd.json | issue-url | ->
 //
 // It takes exactly one input and writes exactly one JSON object to stdout.
 // Progress goes to stderr, so the two never interleave. Its siblings are specr,
@@ -34,6 +34,12 @@ Usage:
 The input is exactly one of:
   a GitHub or GitLab issue or pull/merge-request URL
                                        the issue and its comments are the idea
+  a path to a PRD document, NN-name.prd.json
+                                       the document's render is the idea; a
+                                       document that does not load, or whose
+                                       must lines (specp <file> --check) do not
+                                       all pass, is refused before any model
+                                       call, and a draft is a warning
   a path to a readable file            the file's contents are the idea
   any other text                       the text is the idea
   -                                    the idea is read from stdin

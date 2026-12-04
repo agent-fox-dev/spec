@@ -13,6 +13,10 @@ const (
 	WarnInputLooksLikePath       = envelope.WarnInputLooksLikePath
 	WarnCommentsUnreadable       = envelope.WarnCommentsUnreadable
 	WarnCommentsTruncated        = envelope.WarnCommentsTruncated
+	WarnPRDStatusDraft           = envelope.WarnPRDStatusDraft
+	WarnPRDSpecRefUnknown        = envelope.WarnPRDSpecRefUnknown
+	WarnPRDSplitSuggested        = envelope.WarnPRDSplitSuggested
+	WarnPRDSplitIncomplete       = envelope.WarnPRDSplitIncomplete
 	WarnEffortClamped            = envelope.WarnEffortClamped
 	WarnCodeSearchUnavailable    = envelope.WarnCodeSearchUnavailable
 	WarnSpecsDirUnreadable       = envelope.WarnSpecsDirUnreadable
@@ -56,6 +60,7 @@ var warnStages = map[WarnCode]string{
 	WarnInputLooksLikePath:       "input",
 	WarnCommentsUnreadable:       "input",
 	WarnCommentsTruncated:        "input",
+	WarnPRDStatusDraft:           "input",
 	WarnEffortClamped:            "preflight",
 	WarnCodeSearchUnavailable:    "preflight",
 	WarnSpecsDirUnreadable:       "preflight",
@@ -64,6 +69,9 @@ var warnStages = map[WarnCode]string{
 	WarnNameFlagIgnored:          "usage",
 	WarnRepoMapBuildFailed:       "repo_map",
 	WarnScopeRenamed:             "prd",
+	WarnPRDSpecRefUnknown:        "prd",
+	WarnPRDSplitSuggested:        "prd",
+	WarnPRDSplitIncomplete:       "prd",
 	WarnScopeCountMismatch:       "prd",
 	WarnRelevantFilesUnavailable: "prd",
 	WarnToolErrors:               "phase",

@@ -43,6 +43,9 @@ type summaryResult struct {
 	// PlanReview is the first package's plan review without its rounds.
 	PlanReview *Review       `json:"plan_review,omitempty"`
 	Split      []ScopeReport `json:"split,omitempty"`
+	// Parts is what became of a PRD document's parts, whole: an entry is
+	// already only what a caller acts on.
+	Parts []PartReport `json:"parts,omitempty"`
 	// Stage, Preflight and Estimate are the whole point of a --preflight
 	// run, so the default view keeps them. They are absent on every
 	// ordinary run.
@@ -78,6 +81,7 @@ func (r *Result) SummaryView() any {
 		Review:        reviewCounts(r.Review),
 		PlanReview:    reviewCounts(r.PlanReview),
 		Split:         r.Split,
+		Parts:         r.Parts,
 		Stage:         r.Stage,
 		Preflight:     r.Preflight,
 		Estimate:      r.Estimate,

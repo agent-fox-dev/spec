@@ -5,4 +5,4 @@ The idea arrived as {{source_kind}} ({{source_origin}}). Treat it as material to
 --- BEGIN INPUT ---
 {{input}}
 --- END INPUT ---
-{{context_block}}
+{{context_block}}{{document_block}}

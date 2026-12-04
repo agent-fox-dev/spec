@@ -100,7 +100,10 @@ Three steps, and a command or skill for each.
    the decisions already taken. The `af-prd` skill writes it with a person;
    the `spec` command writes it itself from an idea, an issue or a file,
    records every open question it had to settle, and decides whether the
-   change fits a `lite` package.
+   change fits a `lite` package. Given a PRD document (`NN-name.prd.json`,
+   see `specp`), `spec` refuses one that is not ready before any model call,
+   keeps its intent, depends on the specs it names, takes its profile, and
+   starts the split from its parts, reporting what became of each.
 2. **Generate the package.** `spec` turns the PRD into `requirements.json`,
    where every criterion carries its check and every path its smoke check,
    and `tasks.json`, the flat list of tasks that own the criteria. Each file

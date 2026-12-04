@@ -207,6 +207,7 @@ func (e *runEnv) reviewRequest(prd PRD, split *splitContext, round, limit int, e
 		Round:           round,
 		Limit:           limit,
 		Earlier:         slices.Clone(earlier),
+		Document:        e.doc,
 	}
 }
 
