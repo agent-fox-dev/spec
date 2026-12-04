@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/agent-fox-dev/spec"
@@ -112,9 +113,19 @@ type Result struct {
 	envelope.PRDResult
 }
 
-// Summary is the envelope's one sentence.
+// Summary is the envelope's one sentence. With --render it leads with the
+// render file's base name and what was done, since the envelope cuts a long
+// summary short.
 func (r *Result) Summary() string {
-	return fmt.Sprintf("specp: read %s, %s", r.File, r.Title)
+	md := filepath.Base(r.RenderFile)
+	switch {
+	case r.Rendered == "":
+		return fmt.Sprintf("specp: read %s, %s", r.File, r.Title)
+	case r.DryRun:
+		return fmt.Sprintf("specp: %s would be %s (dry run), %s", md, r.Rendered, r.Title)
+	default:
+		return fmt.Sprintf("specp: %s %s, %s", md, r.Rendered, r.Title)
+	}
 }
 
 // Main parses argv, reads the document, and writes one envelope to stdout. It
@@ -174,7 +185,7 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(uerr, nil))
 	}
 
-	code, result, failure := execute(file)
+	code, result, failure := execute(file, o)
 	return emit(stdout, run, code, result, failure)
 }
 
@@ -201,19 +212,29 @@ func checkPath(file string) error {
 	return nil
 }
 
-// execute loads the document and answers with what it is.
-func execute(file string) (int, *Result, *cli.ErrorInfo) {
+// execute loads the document and renders it: into the result in the bare
+// form, beside the document with --render.
+func execute(file string, o options) (int, *Result, *cli.ErrorInfo) {
 	doc, err := prddoc.Load(file)
 	if err != nil {
 		return cli.ExitFailed, nil, &cli.ErrorInfo{Stage: "load", Category: "input", Message: loadMessage(file, err)}
 	}
-	return cli.ExitOK, &Result{PRDResult: envelope.PRDResult{
+	result := &Result{PRDResult: envelope.PRDResult{
 		File:   file,
 		ID:     doc.ID,
 		Name:   doc.Name,
 		Title:  doc.Title,
 		Status: doc.Status,
-	}}, nil
+	}}
+	markdown := prddoc.Render(doc, filepath.Base(file))
+	if !o.render {
+		result.Markdown = markdown
+		return cli.ExitOK, result, nil
+	}
+	if failure := placeRender(result, markdown, o.dryRun); failure != nil {
+		return cli.ExitFailed, nil, failure
+	}
+	return cli.ExitOK, result, nil
 }
 
 // loadMessage says why the file was refused: not JSON, or every value that

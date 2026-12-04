@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/agent-fox-dev/spec/envelope"
+	"github.com/agent-fox-dev/spec/prddoc"
 )
 
 // example is the example document of the format, read where it is checked in.
@@ -87,4 +88,39 @@ func treeOf(t *testing.T, dir string) map[string]string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// copyExample copies the example document into dir as name and returns its
+// path.
+func copyExample(t *testing.T, dir, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeDoc(t, dir, name, string(b))
+}
+
+// renderOf is the render of the document at file, as the library gives it.
+func renderOf(t *testing.T, file string) string {
+	t.Helper()
+	doc, err := prddoc.Load(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return prddoc.Render(doc, filepath.Base(file))
+}
+
+// namesIn lists the names of the entries of dir, sorted.
+func namesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, len(entries))
+	for i, e := range entries {
+		names[i] = e.Name()
+	}
+	return names
 }

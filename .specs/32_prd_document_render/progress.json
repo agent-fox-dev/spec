@@ -3,7 +3,7 @@
   "spec_id": "32",
   "spec_name": "prd_document_render",
   "schema_version": 3,
-  "updated_at": "2026-12-04T13:47:21Z",
+  "updated_at": "2026-12-04T13:53:41Z",
   "tasks": [
     {
       "id": 1,
@@ -357,7 +357,105 @@
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestRead_AnswersWithTheRenderAndWritesNothing",
+              "failed": {
+                "at": "2026-12-04T13:49:48Z",
+                "tree": "c4e2a3100b91bd0044fb1306a6c14f5cfb48c107"
+              },
+              "passed": {
+                "at": "2026-12-04T13:53:37Z",
+                "tree": "d520a662ea717da0c252484d823a4061bea73de3"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.2",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestRender_WritesTheRenderBesideTheDocument",
+              "failed": {
+                "at": "2026-12-04T13:49:48Z",
+                "tree": "c4e2a3100b91bd0044fb1306a6c14f5cfb48c107"
+              },
+              "passed": {
+                "at": "2026-12-04T13:53:37Z",
+                "tree": "d520a662ea717da0c252484d823a4061bea73de3"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.3",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestTheBuiltSpecpWritesTheRenderAndThenLeavesItAsItIs",
+              "failed": {
+                "at": "2026-12-04T13:49:48Z",
+                "tree": "c4e2a3100b91bd0044fb1306a6c14f5cfb48c107"
+              },
+              "passed": {
+                "at": "2026-12-04T13:53:37Z",
+                "tree": "d520a662ea717da0c252484d823a4061bea73de3"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.4",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestRender_DryRunReportsWhatItWouldDoAndWritesNothing",
+              "failed": {
+                "at": "2026-12-04T13:49:48Z",
+                "tree": "c4e2a3100b91bd0044fb1306a6c14f5cfb48c107"
+              },
+              "passed": {
+                "at": "2026-12-04T13:53:37Z",
+                "tree": "d520a662ea717da0c252484d823a4061bea73de3"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.5",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestRender_FailsAtTheWriteAndLeavesTheOlderRender",
+              "failed": {
+                "at": "2026-12-04T13:49:48Z",
+                "tree": "c4e2a3100b91bd0044fb1306a6c14f5cfb48c107"
+              },
+              "passed": {
+                "at": "2026-12-04T13:53:37Z",
+                "tree": "d520a662ea717da0c252484d823a4061bea73de3"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.6",
+          "tests": [
+            {
+              "test": "./prddoc:TestRender_MatchesTheExampleRenderCheckedInBesideIt",
+              "failed": {
+                "at": "2026-12-04T13:49:48Z",
+                "tree": "c4e2a3100b91bd0044fb1306a6c14f5cfb48c107"
+              },
+              "passed": {
+                "at": "2026-12-04T13:53:37Z",
+                "tree": "d520a662ea717da0c252484d823a4061bea73de3"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 5,

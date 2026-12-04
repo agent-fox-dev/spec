@@ -1,4 +1,5 @@
-<!-- Generated from 05-push-a-workspace-branch-to-the-forge.prd.json. Do not edit: change that file and render it again. -->
+<!-- Generated from 05-push-a-workspace-branch-to-the-forge.prd.json. Do not edit: change that file, or run specp 05-push-a-workspace-branch-to-the-forge.prd.json --render. -->
+
 # Push a workspace branch to the forge
 
 ## Intent
@@ -18,20 +19,18 @@ A branch pushed to hub's git server lives in the workspace's trunk and nowhere e
 - **Automatic mirroring of every branch.** It would make hub's git server a proxy for the forge and change what "pushed to hub" means. A later PRD may add `PUSH_BRANCHES_TO_ORIGIN` with a prefix list once the explicit operation has been used.
 - **Pushing to `upstream`.** The upstream of a carry-patch workspace is never pushed to by hub.
 - **Deleting a branch on the forge.** `afc` users have the forge.
-- **Pull requests.** Hub PRD 02. (`docs/prd/02-serve-the-forge-for-a-workspace.md`)
+- **Pull requests.** Hub PRD 02.
 
 ## Background
 
 The agent-fox service lands a fix on a `standard` workspace as a branch pushed to hub, the only remote it has a credential for, followed by a pull request through hub's forge API. Between the two, the branch has to reach the forge, with the workspace's credential, which only hub holds. For carry-patch workspaces `PUSH_PATCHES_TO_ORIGIN` already mirrors or forwards registered patch branches.
 
-| Piece | Where | What it does today |
-|---|---|---|
-| The archive's push | `internal/workspace/clone.go`, `github.com/go-git/go-git/v5` v5.19.3 | `defaultArchiveOpenAndPushFn` opens the trunk with go-git and pushes `refs/heads/*` to `git_url` with the resolved credential; a failure is logged and the archive proceeds. |
-| Credential resolution | `internal/workspace/clone.go` | `ResolveCloneAuth(store, slug)`: `GIT_PAT`, else `GIT_USERNAME` and `GIT_PASSWORD`, else none. |
-| The workspace lock | `internal/wslock` | Every operation that touches the trunk is serialized; handlers answer 409 `workspace_busy` when it is held. |
-| Carry-patch push control | `internal/carrypatch/push_control.go`, `internal/carrypatch/push_mirror.go` | The pre-receive and post-push hooks that reject, forward or mirror pushes to registered patch branches. |
-| Branch resolution | `internal/gitcmd/branch.go`, `internal/gitcmd/refname.go` | Ref-name validation and local branch lookup. |
-| Audit | `internal/audit/emitter.go` | `audit.Emitter`, and `hub.git.push` for pushes received: the event shape and the SSE stream. |
+- **The archive's push.** `defaultArchiveOpenAndPushFn` opens the trunk with go-git and pushes `refs/heads/*` to `git_url` with the resolved credential; a failure is logged and the archive proceeds.
+- **Credential resolution.** `ResolveCloneAuth(store, slug)`: `GIT_PAT`, else `GIT_USERNAME` and `GIT_PASSWORD`, else none.
+- **The workspace lock.** Every operation that touches the trunk is serialized; handlers answer 409 `workspace_busy` when it is held.
+- **Carry-patch push control.** The pre-receive and post-push hooks that reject, forward or mirror pushes to registered patch branches.
+- **Branch resolution.** Ref-name validation and local branch lookup.
+- **Audit.** `audit.Emitter`, and `hub.git.push` for pushes received: the event shape and the SSE stream.
 
 ## Requirements
 
@@ -79,7 +78,7 @@ afc workspace push <slug> <branch> [--force]
 
 One JSON document, apikit's exit codes; `--force` prints a one-line warning on stderr before sending.
 
-### A caller lands a branch on the forge
+### Flow: A caller lands a branch on the forge
 
 Offline, with a bare repository standing in for the forge over the file transport go-git supports in tests.
 
@@ -91,21 +90,23 @@ Offline, with a bare repository standing in for the forge over the file transpor
 
 The request the stand-in forge receives carries the workspace's credential; the response, the audit event and the captured log carry neither the token nor the URL's userinfo.
 
-### A person pushes with afc
+### Flow: A person pushes with afc
 
 `afc workspace push widgets fix/42-nil-map` prints the response and exits 0; with a non-fast-forward it exits non-zero with the error type.
 
 ## Design Decisions
 
-1. **One branch per request.** A service landing one fix pushes once; nothing needs more, and a batch is a loop.
-2. **No. The service calls the route; a person uses `afc` or the forge.** Forwarding would change what "pushed to hub" means.
-3. **Fast-forward only, which refuses a legitimate rewrite of a work-in-progress branch until the caller says `force`.** That is the right default for a credential a service holds.
+1. **One branch or several per request?** One branch per request. Why: A service landing one fix pushes once; nothing needs more, and a batch is a loop.
+2. **Does hub forward pushes on standard workspaces by itself?** No. The service calls the route; a person uses `afc` or the forge. Why: Forwarding would change what "pushed to hub" means.
+3. **What is the default when the forge has diverged?** Fast-forward only, which refuses a legitimate rewrite of a work-in-progress branch until the caller says `force`. Why: That is the right default for a credential a service holds.
+4. **How long may the push take, and what does the caller see when it runs out or the forge is unreachable?** (open) A 2-minute deadline, configurable with the other git deadlines; 504 `forge_timeout` past it and 502 `forge_unreachable` when the connection fails.
+5. **Is `hub.branch.push` emitted for `up_to_date` and for a refused push?** (open)
 
 ## Dependencies
 
-- The pull request that follows the push goes through its forge API. (`docs/prd/02-serve-the-forge-for-a-workspace.md`)
-- A bound PAT for the slug qualifies as the caller. (`docs/prd/03-bind-a-personal-access-token-to-a-workspace.md`)
-- The caller is the owner, not a member. (`docs/prd/04-let-org-members-read-org-workspaces.md`)
+- The pull request that follows the push goes through its forge API.
+- A bound PAT for the slug qualifies as the caller.
+- The caller is the owner, not a member.
 
 ## Documentation
 
@@ -115,10 +116,3 @@ The request the stand-in forge receives carries the workspace's credential; the 
 | `afc workspace push` | `docs/cli.md` |
 | the shared push function and the lock | `docs/architecture.md` |
 | the carry-patch refusals | `docs/carry_patch_workflow.md` (one paragraph under "Where patch branches live") |
-
-## Open Questions
-
-> A draft. The spec step does not take this PRD until each of these is a decision.
-
-- **How long may the push take, and what does the caller see when it runs out or the forge is unreachable?** Suggested: A 2-minute deadline, configurable with the other git deadlines; 504 `forge_timeout` past it and 502 `forge_unreachable` when the connection fails.
-- **Is `hub.branch.push` emitted for `up_to_date` and for a refused push?**

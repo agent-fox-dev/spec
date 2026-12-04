@@ -3,6 +3,7 @@ package prddoc
 import (
 	"encoding/json"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -714,4 +715,37 @@ func TestRender_WritesAnExternalPackageAsAHeadingItsTextAndItsStatus(t *testing.
 			assertBody(t, md, "Verified External API", append(slices.Clone(signatures), tc.status...))
 		})
 	}
+}
+
+// The Markdown checked in beside the example document is that document's
+// render, byte for byte, so the example stays a true picture of the render.
+func TestRender_MatchesTheExampleRenderCheckedInBesideIt(t *testing.T) {
+	const name = "05-push-a-workspace-branch-to-the-forge"
+	dir := filepath.Join("..", "specification", "examples")
+	doc, err := Load(filepath.Join(dir, name+".prd.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(dir, name+".md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Render(doc, name+".prd.json")
+	if got == string(want) {
+		return
+	}
+	gotLines, wantLines := strings.Split(got, "\n"), strings.Split(string(want), "\n")
+	line := 0
+	for line < min(len(gotLines), len(wantLines)) && gotLines[line] == wantLines[line] {
+		line++
+	}
+	at := func(lines []string) string {
+		if line < len(lines) {
+			return lines[line]
+		}
+		return "(end of file)"
+	}
+	t.Errorf("specification/examples/%s.md is not the render of its document; run "+
+		"specp specification/examples/%s.prd.json --render and commit the result.\n"+
+		"first difference at line %d:\nrender: %q\nfile:   %q", name, name, line+1, at(gotLines), at(wantLines))
 }
