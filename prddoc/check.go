@@ -1,8 +1,14 @@
 package prddoc
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/agent-fox-dev/spec/afspec"
 )
 
 // The levels of a checklist line: a must line is a condition for handing the
@@ -49,8 +55,10 @@ type Checklist struct {
 
 // Check reports the checklist of a loaded document: whether it has an
 // intent, whether a decision is still open, whether its ids hold together,
-// and what a draft still lacks. It never fails: the lines report, and the
-// caller decides what a failed line means.
+// what a draft still lacks, whether what it points at exists, and whether
+// the render beside it is current. It reads the repository and the spec
+// root, writes nothing and never fetches a url. It never fails: the lines
+// report, and the caller decides what a failed line means.
 func Check(doc *Document, opts CheckOptions) Checklist {
 	lines := []Line{
 		checkIntent(doc),
@@ -63,10 +71,10 @@ func Check(doc *Document, opts CheckOptions) Checklist {
 		checkFlow(doc),
 		checkSize(doc),
 		checkSplit(doc),
-		notYet("refs_exist"),
-		notYet("packages_in_manifest"),
+		checkRefs(doc, opts),
+		checkPackages(doc, opts.Root),
 		checkSuggested(doc),
-		notYet("render_current"),
+		checkRender(doc, opts.File),
 	}
 	ready := true
 	for _, l := range lines {
@@ -75,12 +83,6 @@ func Check(doc *Document, opts CheckOptions) Checklist {
 		}
 	}
 	return Checklist{Lines: lines, Ready: ready}
-}
-
-// notYet is a should line whose rule is not written yet: it fails, naming
-// itself, so that the lines keep their order and count.
-func notYet(id string) Line {
-	return Line{Level: LevelShould, ID: id, About: []string{id}}
 }
 
 // line is a line of level and id that passed when about is empty.
@@ -321,6 +323,132 @@ func checkSuggested(doc *Document) Line {
 		})
 	}
 	return line(LevelShould, "nothing_suggested", about)
+}
+
+// refsOf calls f on every ref of every item, at both levels, in document
+// order.
+func refsOf(doc *Document, f func(Ref)) {
+	for _, s := range doc.Sections {
+		walkItems(s.Items, func(it *Item) {
+			for _, r := range it.Refs {
+				f(r)
+			}
+		})
+	}
+}
+
+// checkRefs passes when every file, prd and adr ref names a file or
+// directory in the repository, and every spec ref names a package of the
+// spec root or of its archive. It names each missing target once, as the
+// document writes it, in document order. A url, package or item ref is not
+// its business: a url is never fetched, and an item ref is an id that
+// ids_resolve looks up.
+func checkRefs(doc *Document, opts CheckOptions) Line {
+	// A spec root or an archive that is not there holds no package; that
+	// is a missing target for a spec ref, not a reason to fail the check.
+	packages, _ := afspec.ListSpecDirs(opts.SpecsDir)
+	archived, _ := afspec.ListSpecDirs(filepath.Join(opts.SpecsDir, "archive"))
+	packages = append(packages, archived...)
+
+	var about []string
+	refsOf(doc, func(r Ref) {
+		var found bool
+		switch r.To {
+		case "file", "prd", "adr":
+			found = inRepository(opts.Root, r.Target)
+		case "spec":
+			found = slices.ContainsFunc(packages, func(dir string) bool { return namesPackage(r.Target, dir) })
+		default:
+			return
+		}
+		if !found && !slices.Contains(about, r.Target) {
+			about = append(about, r.Target)
+		}
+	})
+	return line(LevelShould, "refs_exist", about)
+}
+
+// inRepository says whether target, a path relative to root, names a file or
+// directory in it. An absolute path, or one that leaves root through .., is
+// not in the repository even when it exists: a document points into its own
+// repository, and another machine's file system says nothing about it.
+func inRepository(root, target string) bool {
+	if filepath.IsAbs(target) {
+		return false
+	}
+	rel := filepath.Clean(filepath.FromSlash(target))
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(root, rel))
+	return err == nil
+}
+
+// namesPackage says whether a spec ref's target names the package directory
+// dir: by its whole name (32_name), or by its number (32), compared without
+// leading zeros so that 9 names 09_name.
+func namesPackage(target, dir string) bool {
+	if target == dir {
+		return true
+	}
+	if target == "" || strings.Trim(target, "0123456789") != "" {
+		return false
+	}
+	number, _, _ := strings.Cut(dir, "_")
+	return strings.TrimLeft(target, "0") == strings.TrimLeft(number, "0")
+}
+
+// checkPackages passes when every package ref with a version names a module
+// that the repository's go.mod requires at that version, compared as
+// strings, and names {target}@{version} of each ref that does not, once, in
+// document order. A package ref without a version is not checked. With no
+// such ref, or no go.mod, there is nothing to compare and the line passes
+// with a note; a go.mod that cannot be read fails it, naming go.mod.
+func checkPackages(doc *Document, root string) Line {
+	var refs []string
+	refsOf(doc, func(r Ref) {
+		if r.To == "package" && r.Version != "" {
+			refs = append(refs, r.Target+"@"+r.Version)
+		}
+	})
+	if len(refs) == 0 {
+		return Line{Level: LevelShould, ID: "packages_in_manifest", Passed: true,
+			Note: "packages were not checked: the document has no package ref with a version"}
+	}
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return Line{Level: LevelShould, ID: "packages_in_manifest", Passed: true,
+			Note: "packages were not checked: the repository has no go.mod"}
+	case err != nil:
+		return line(LevelShould, "packages_in_manifest", []string{"go.mod"})
+	}
+	required := requiredModules(data)
+	var about []string
+	for _, ref := range refs {
+		if !required[ref] && !slices.Contains(about, ref) {
+			about = append(about, ref)
+		}
+	}
+	return line(LevelShould, "packages_in_manifest", about)
+}
+
+// docSuffix is how a document's name ends; its render's name ends in .md
+// instead.
+const docSuffix = ".prd.json"
+
+// checkRender passes when the file beside the document at file, named with
+// .md in place of .prd.json, holds exactly the bytes of the document's
+// render. A render that is missing or differs is stale, which the line
+// names by its path; it is not an error, since the spec step renders from
+// the document and never reads the .md (ADR 14).
+func checkRender(doc *Document, file string) Line {
+	md := strings.TrimSuffix(file, docSuffix) + ".md"
+	b, err := os.ReadFile(md)
+	if err != nil || string(b) != Render(doc, filepath.Base(file)) {
+		return line(LevelShould, "render_current", []string{md})
+	}
+	return line(LevelShould, "render_current", nil)
 }
 
 // walkItems calls f on each item of items and then on its nested items, in

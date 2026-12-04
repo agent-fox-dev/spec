@@ -66,21 +66,37 @@ Forms:
                                     as NN-name.md
   specp <file> --render --dry-run   say whether --render would write it,
                                     and write nothing
+  specp <file> --check [--dir <repo>] [--specs-dir <dir>]
+                                    report the document's checklist and
+                                    whether it is ready for the spec step,
+                                    and write nothing
+
+--check reports fourteen lines in a fixed order, three must lines (intent,
+no_open_decisions, ids_resolve) and eleven should lines, each with what it
+is about when it did not pass; result.ready is true exactly when the must
+lines passed. The document's file, prd and adr refs are looked up under
+--dir (default the current directory), its spec refs in --specs-dir
+(default $AF_SPEC_DIR, else <dir>/.specs) and its archive/, its package
+refs in <dir>/go.mod; a url is never fetched. render_current compares NN-name.md
+beside the document with its render.
 
 Output is one JSON object on stdout. --schema prints the flags and the shape
 of the output as JSON Schema; --version prints the build.
 
 Exit codes:
-  0  read
+  0  read; with --check, checked, whatever the checklist says
   1  failed: the file is not JSON or does not validate against prd.v1.json
      (every failing value is named by its JSON pointer), or the render could
      not be written
   2  usage error — no file, a path that is no regular file, a name that does
-     not end in .prd.json, or a flag that cannot hold. Nothing was read
+     not end in .prd.json, a --dir that is no directory, or a flag that
+     cannot hold, such as --check with --render or --dry-run. Nothing was
+     read
 
 Examples:
   specp docs/prd/10-keep-a-prd-as-a-document.prd.json
   specp docs/prd/10-keep-a-prd-as-a-document.prd.json --render
+  specp docs/prd/10-keep-a-prd-as-a-document.prd.json --check --dir .
 
 Flags:
 `

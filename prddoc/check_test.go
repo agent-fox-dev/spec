@@ -26,18 +26,6 @@ func complete() *Document {
 	)
 }
 
-// checkOptions are the options of a check of a document in a repository of
-// its own, with nothing beside the document.
-func checkOptions(t *testing.T) CheckOptions {
-	t.Helper()
-	root := t.TempDir()
-	return CheckOptions{
-		File:     filepath.Join(root, ".specs", "prd", "10-doc.prd.json"),
-		Root:     root,
-		SpecsDir: filepath.Join(root, ".specs"),
-	}
-}
-
 // lineOf is the line id of cl; the test fails when cl has none.
 func lineOf(t *testing.T, cl Checklist, id string) Line {
 	t.Helper()
@@ -96,7 +84,7 @@ func TestCheck_ReadyExactlyWhenTheMustLinesPass(t *testing.T) {
 		{"all three must lines fail", allThree, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cl := Check(tc.doc, checkOptions(t))
+			cl := Check(tc.doc, repository(t, nil))
 			if cl.Ready != tc.ready {
 				t.Errorf("ready %v; want %v (lines %+v)", cl.Ready, tc.ready, cl.Lines)
 			}
@@ -128,7 +116,7 @@ func TestCheck_PassesIntentOnlyForNonBlankText(t *testing.T) {
 			if !tc.passed {
 				about = []string{"intent"}
 			}
-			l := lineOf(t, Check(tc.doc, checkOptions(t)), "intent")
+			l := lineOf(t, Check(tc.doc, repository(t, nil)), "intent")
 			assertLine(t, l, tc.passed, about)
 			if l.Level != LevelMust {
 				t.Errorf("level %q; want %q", l.Level, LevelMust)
@@ -148,10 +136,7 @@ func TestCheck_ReportsTheOpenDecisionsInListOrder(t *testing.T) {
 		return document(Section{ID: "intent", Kind: "intent", Text: "Why."},
 			Section{ID: "decisions", Kind: "decisions", Items: items})
 	}
-	example, err := Load(filepath.Join("..", "specification", "examples", "05-push-a-workspace-branch-to-the-forge.prd.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	example := exampleDoc(t)
 
 	for _, tc := range []struct {
 		name   string
@@ -166,7 +151,7 @@ func TestCheck_ReportsTheOpenDecisionsInListOrder(t *testing.T) {
 		{"the example document", example, false, []string{"deadline", "event-outcomes"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := lineOf(t, Check(tc.doc, checkOptions(t)), "no_open_decisions")
+			l := lineOf(t, Check(tc.doc, repository(t, nil)), "no_open_decisions")
 			assertLine(t, l, tc.passed, tc.about)
 			if l.Level != LevelMust {
 				t.Errorf("level %q; want %q", l.Level, LevelMust)
@@ -229,7 +214,7 @@ func TestCheck_ResolvesIDsInOneIDSpace(t *testing.T) {
 			false, []string{"x", "y", "late", "early", "never"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			l := lineOf(t, Check(tc.doc, checkOptions(t)), "ids_resolve")
+			l := lineOf(t, Check(tc.doc, repository(t, nil)), "ids_resolve")
 			assertLine(t, l, tc.passed, tc.about)
 			if l.Level != LevelMust {
 				t.Errorf("level %q; want %q", l.Level, LevelMust)
@@ -241,7 +226,7 @@ func TestCheck_ResolvesIDsInOneIDSpace(t *testing.T) {
 // shouldLine is the should line id of the checklist of doc.
 func shouldLine(t *testing.T, doc *Document, id string) Line {
 	t.Helper()
-	l := lineOf(t, Check(doc, checkOptions(t)), id)
+	l := lineOf(t, Check(doc, repository(t, nil)), id)
 	if l.Level != LevelShould {
 		t.Errorf("%s: level %q; want %q", id, l.Level, LevelShould)
 	}
@@ -405,10 +390,7 @@ func TestCheck_PassesSizeUpToSixAreasOrWithASplit(t *testing.T) {
 // either level and in any section, parts included, naming each in document
 // order.
 func TestCheck_NamesEverySuggestedItemInDocumentOrder(t *testing.T) {
-	example, err := Load(filepath.Join("..", "specification", "examples", "05-push-a-workspace-branch-to-the-forge.prd.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	example := exampleDoc(t)
 
 	for _, tc := range []struct {
 		name   string
@@ -521,6 +503,243 @@ func TestCheck_PassesSplitCoversWithANoteWithoutASplit(t *testing.T) {
 			assertLine(t, l, true, nil)
 			if strings.TrimSpace(l.Note) == "" {
 				t.Error("the line has no note")
+			}
+		})
+	}
+}
+
+// pointing is a document with one requirement item per list of refs, the
+// items in order.
+func pointing(refs ...[]Ref) *Document {
+	items := make([]Item, len(refs))
+	for i, r := range refs {
+		items[i] = Item{ID: fmt.Sprintf("item-%d", i+1), Text: "An item.", Refs: r}
+	}
+	return document(Section{ID: "intent", Kind: "intent", Text: "Why."}, requirementsOf(items...))
+}
+
+// The refs_exist line passes exactly when every file, prd and adr ref names
+// a file or directory in the repository and every spec ref names a package of
+// the spec root or its archive, by number or directory name. A url, package
+// or item ref never affects it.
+func TestCheck_PassesRefsExistWhenEveryTargetIsThere(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		files  map[string]string
+		refs   []Ref
+		passed bool
+		about  []string
+	}{
+		{"file, prd and adr refs to files that exist",
+			map[string]string{"afspec/load.go": "package afspec\n", "docs/prd/10-doc.md": "# PRD\n", "docs/adr/14-render.md": "# ADR\n"},
+			[]Ref{{To: "file", Target: "afspec/load.go"}, {To: "prd", Target: "docs/prd/10-doc.md"}, {To: "adr", Target: "docs/adr/14-render.md"}},
+			true, nil},
+		{"a file ref to a directory that exists", map[string]string{"internal/wslock/": ""},
+			[]Ref{{To: "file", Target: "internal/wslock"}}, true, nil},
+		{"a file ref through .. that stays in the repository", map[string]string{"README.md": "# Read me\n"},
+			[]Ref{{To: "file", Target: "docs/../README.md"}}, true, nil},
+		{"a spec ref by number to a package of the spec root", map[string]string{".specs/32_x/": ""},
+			[]Ref{{To: "spec", Target: "32"}}, true, nil},
+		{"a spec ref by number to an archived package", map[string]string{".specs/archive/09_x/": ""},
+			[]Ref{{To: "spec", Target: "09"}}, true, nil},
+		{"a spec ref by number without its leading zero", map[string]string{".specs/09_x/": ""},
+			[]Ref{{To: "spec", Target: "9"}}, true, nil},
+		{"a spec ref by directory name", map[string]string{".specs/32_x/": ""},
+			[]Ref{{To: "spec", Target: "32_x"}}, true, nil},
+		{"only url, package and item refs", nil,
+			[]Ref{{To: "url", Target: "http://127.0.0.1:1/never"}, {To: "package", Target: "example.com/gone", Version: "v1.0.0"},
+				{To: "item", Target: "intent"}}, true, nil},
+		{"no refs at all", nil, nil, true, nil},
+		{"a file ref to a missing path", nil, []Ref{{To: "file", Target: "afspec/gone.go"}}, false, []string{"afspec/gone.go"}},
+		{"a spec ref to no package", map[string]string{".specs/32_x/": "", ".specs/archive/09_x/": ""},
+			[]Ref{{To: "spec", Target: "77"}}, false, []string{"77"}},
+		{"a spec ref to a directory name that differs from the package's", map[string]string{".specs/32_x/": ""},
+			[]Ref{{To: "spec", Target: "32_y"}}, false, []string{"32_y"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := lineOf(t, Check(pointing(tc.refs), repository(t, tc.files)), "refs_exist")
+			assertLine(t, l, tc.passed, tc.about)
+			if l.Level != LevelShould {
+				t.Errorf("level %q; want %q", l.Level, LevelShould)
+			}
+		})
+	}
+}
+
+// A file, prd or adr ref that names a missing path, an absolute path or one
+// that leaves the repository through .., and a spec ref that names no
+// package, fail refs_exist; about names each such target once, as the
+// document writes it, in document order.
+func TestCheck_NamesEachMissingTargetOnceInDocumentOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		doc   *Document
+		about []string
+	}{
+		{"two items pointing at the same missing file", nil,
+			pointing([]Ref{{To: "file", Target: "afspec/gone.go"}}, []Ref{{To: "file", Target: "afspec/gone.go"}}),
+			[]string{"afspec/gone.go"}},
+		{"an absolute path that exists", nil, pointing([]Ref{{To: "file", Target: "/etc/hosts"}}), []string{"/etc/hosts"}},
+		{"a path that leaves the repository to a file beside it", map[string]string{"../outside.md": "# Outside\n"},
+			pointing([]Ref{{To: "prd", Target: "../outside.md"}}), []string{"../outside.md"}},
+		{"a missing prd, a missing adr and a spec that names no package", map[string]string{"docs/prd/": "", ".specs/32_x/": ""},
+			pointing([]Ref{{To: "prd", Target: "docs/prd/02-gone.md"}, {To: "spec", Target: "32"}},
+				[]Ref{{To: "adr", Target: "docs/adr/99-gone.md"}},
+				[]Ref{{To: "spec", Target: "77"}, {To: "prd", Target: "docs/prd/02-gone.md"}}),
+			[]string{"docs/prd/02-gone.md", "docs/adr/99-gone.md", "77"}},
+		{"the example document in an empty repository", nil, exampleDoc(t), []string{
+			"docs/prd/02-serve-the-forge-for-a-workspace.md",
+			"internal/workspace/clone.go",
+			"internal/wslock",
+			"internal/carrypatch/push_control.go",
+			"internal/carrypatch/push_mirror.go",
+			"internal/gitcmd/branch.go",
+			"internal/gitcmd/refname.go",
+			"internal/audit/emitter.go",
+			"docs/prd/03-bind-a-personal-access-token-to-a-workspace.md",
+			"docs/prd/04-let-org-members-read-org-workspaces.md",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertLine(t, lineOf(t, Check(tc.doc, repository(t, tc.files)), "refs_exist"), false, tc.about)
+		})
+	}
+}
+
+// goMod is a go.mod with a single-line require, a require block with an
+// indirect module, and replace lines that are not requires.
+const goMod = `module example.com/repo
+
+go 1.27
+
+require example.com/single v1.0.0
+
+require (
+	example.com/block v1.2.3
+	example.com/indirect v0.4.0 // indirect
+)
+
+replace example.com/replaced v1.0.0 => ../replaced
+
+replace (
+	example.com/block v0.9.0 => example.com/fork v0.9.0
+)
+`
+
+// The packages_in_manifest line passes exactly when every package ref with a
+// version names a module that go.mod requires, directly or indirectly, at
+// that version, compared as strings; otherwise about names
+// {target}@{version} of each ref that does not. A replace is not followed,
+// and a package ref without a version is not checked.
+func TestCheck_PassesPackagesInManifestOnTheRequiredVersion(t *testing.T) {
+	pkg := func(target, version string) Ref { return Ref{To: "package", Target: target, Version: version} }
+
+	for _, tc := range []struct {
+		name   string
+		refs   []Ref
+		passed bool
+		about  []string
+	}{
+		{"a module of the require block at its version", []Ref{pkg("example.com/block", "v1.2.3")}, true, nil},
+		{"a module of a single-line require at its version", []Ref{pkg("example.com/single", "v1.0.0")}, true, nil},
+		{"the indirect module at its version", []Ref{pkg("example.com/indirect", "v0.4.0")}, true, nil},
+		{"a module at another version", []Ref{pkg("example.com/block", "v9.9.9")}, false, []string{"example.com/block@v9.9.9"}},
+		{"a module that is not required", []Ref{pkg("example.com/none", "v1.0.0")}, false, []string{"example.com/none@v1.0.0"}},
+		{"a ref without a version to a module that is not required",
+			[]Ref{pkg("example.com/block", "v1.2.3"), pkg("example.com/none", "")}, true, nil},
+		{"a module named only on a replace line", []Ref{pkg("example.com/replaced", "v1.0.0")}, false,
+			[]string{"example.com/replaced@v1.0.0"}},
+		{"a version named only on the left of a replace", []Ref{pkg("example.com/block", "v0.9.0")}, false,
+			[]string{"example.com/block@v0.9.0"}},
+		{"each failing ref once, in document order",
+			[]Ref{pkg("example.com/none", "v1.0.0"), pkg("example.com/single", "v1.0.0"), pkg("example.com/block", "v2.0.0"), pkg("example.com/none", "v1.0.0")},
+			false, []string{"example.com/none@v1.0.0", "example.com/block@v2.0.0"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := lineOf(t, Check(pointing(tc.refs), repository(t, map[string]string{"go.mod": goMod})), "packages_in_manifest")
+			assertLine(t, l, tc.passed, tc.about)
+			if l.Level != LevelShould || l.Note != "" {
+				t.Errorf("level %q, note %q; want %q and no note", l.Level, l.Note, LevelShould)
+			}
+		})
+	}
+}
+
+// Without a go.mod, or without a package ref that has a version, there is
+// nothing to compare: packages_in_manifest passes with a note that says the
+// packages were not checked.
+func TestCheck_PassesPackagesInManifestWithANoteWhenNothingIsChecked(t *testing.T) {
+	versioned := []Ref{{To: "package", Target: "github.com/go-git/go-git/v5", Version: "v5.19.3"}}
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		refs  []Ref
+	}{
+		{"no go.mod and a versioned package ref", nil, versioned},
+		{"a go.mod and no package refs", map[string]string{"go.mod": goMod}, []Ref{{To: "file", Target: "go.mod"}}},
+		{"a go.mod and a package ref without a version", map[string]string{"go.mod": goMod},
+			[]Ref{{To: "package", Target: "example.com/none"}}},
+		{"no go.mod and no refs", nil, nil},
+		{"a go.mod that is a directory and no versioned package ref", map[string]string{"go.mod/": ""}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := lineOf(t, Check(pointing(tc.refs), repository(t, tc.files)), "packages_in_manifest")
+			assertLine(t, l, true, nil)
+			if !strings.Contains(l.Note, "not checked") {
+				t.Errorf("note %q; want one that says the packages were not checked", l.Note)
+			}
+		})
+	}
+}
+
+// A go.mod that cannot be read, here a directory, fails packages_in_manifest
+// naming go.mod when the document has a versioned package ref; the other
+// thirteen lines are reported all the same.
+func TestCheck_FailsPackagesInManifestOnAGoModThatCannotBeRead(t *testing.T) {
+	doc := pointing([]Ref{{To: "package", Target: "github.com/go-git/go-git/v5", Version: "v5.19.3"}})
+	cl := Check(doc, repository(t, map[string]string{"go.mod/": ""}))
+	assertLine(t, lineOf(t, cl, "packages_in_manifest"), false, []string{"go.mod"})
+	if len(cl.Lines) != 14 {
+		t.Errorf("%d lines; want 14: %+v", len(cl.Lines), cl.Lines)
+	}
+	if l := lineOf(t, cl, "intent"); !l.Passed {
+		t.Errorf("intent did not pass beside an unreadable go.mod: %+v", l)
+	}
+}
+
+// The render_current line passes exactly when the file beside the document,
+// its name ending in .md in place of .prd.json, holds the bytes of the
+// render; a missing or different file fails it, naming that file's path.
+func TestCheck_PassesRenderCurrentOnlyWhenTheRenderBesideItIsTheRender(t *testing.T) {
+	doc := complete()
+	render := Render(doc, "10-doc.prd.json")
+
+	for _, tc := range []struct {
+		name   string
+		md     *string
+		passed bool
+	}{
+		{"the render beside the document", &render, true},
+		{"no file beside the document", nil, false},
+		{"a render of an older text", new(strings.Replace(render, "Why the work is worth doing.", "Why.", 1)), false},
+		{"the render with one more line", new(render + "\n"), false},
+		{"an empty file", new(""), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{}
+			if tc.md != nil {
+				files[".specs/prd/10-doc.md"] = *tc.md
+			}
+			opts := repository(t, files)
+			var about []string
+			if !tc.passed {
+				about = []string{filepath.Join(opts.Root, ".specs", "prd", "10-doc.md")}
+			}
+			l := lineOf(t, Check(doc, opts), "render_current")
+			assertLine(t, l, tc.passed, about)
+			if l.Level != LevelShould {
+				t.Errorf("level %q; want %q", l.Level, LevelShould)
 			}
 		})
 	}

@@ -62,14 +62,15 @@ func completeDoc() map[string]any {
 // --check reports the fourteen lines of the checklist in their fixed order,
 // whatever they say, and exits 0: a line that passed names nothing, one that
 // did not names what it is about, and ready says whether the must lines
-// passed.
+// passed. A complete document with its render beside it passes every line.
 func TestCheck_ReportsTheFourteenLinesInOrder(t *testing.T) {
 	bare := minimal()
 	bare["sections"] = []any{}
 
 	for _, tc := range []struct {
-		name  string
-		write func(t *testing.T, prd string) (file, title string)
+		name      string
+		write     func(t *testing.T, prd string) (file, title string)
+		allPassed bool
 	}{
 		{"a complete document with its render beside it", func(t *testing.T, prd string) (string, string) {
 			file := writeDoc(t, prd, "10-complete.prd.json", completeDoc())
@@ -77,13 +78,13 @@ func TestCheck_ReportsTheFourteenLinesInOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			return file, "Keep a PRD as a document"
-		}},
+		}, true},
 		{"the example document without the files it points at", func(t *testing.T, prd string) (string, string) {
 			return copyExample(t, prd, "05-push-a-workspace-branch-to-the-forge.prd.json"), "Push a workspace branch to the forge"
-		}},
+		}, false},
 		{"a title and no sections", func(t *testing.T, prd string) (string, string) {
 			return writeDoc(t, prd, "10-bare.prd.json", bare), "Keep a PRD as a document"
-		}},
+		}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, prd := repository(t)
@@ -109,6 +110,9 @@ func TestCheck_ReportsTheFourteenLinesInOrder(t *testing.T) {
 				}
 				if !l.Passed && len(l.About) == 0 {
 					t.Errorf("%s did not pass and names nothing", l.ID)
+				}
+				if tc.allPassed && !l.Passed {
+					t.Errorf("%s did not pass on a complete document: about %q", l.ID, l.About)
 				}
 			}
 			must := r.Checklist[0].Passed && r.Checklist[1].Passed && r.Checklist[2].Passed
