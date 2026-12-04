@@ -422,7 +422,9 @@ func TestGate_RemovesTheCleanHomeWhateverTheVerdict(t *testing.T) {
 	}{
 		"a pass":    {"exit 0", nil, "pass"},
 		"a failure": {"exit 1", nil, "fail"},
-		"a timeout": {"sleep 60", []string{"--timeout", "500ms"}, "fail"},
+		// The timeout leaves the script time to start and write under the
+		// load of the whole suite; the sleep still outlasts it.
+		"a timeout": {"sleep 60", []string{"--timeout", "3s"}, "fail"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newGateRepo(t)
