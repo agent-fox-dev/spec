@@ -1,0 +1,151 @@
+package prddoc // import "github.com/agent-fox-dev/spec/prddoc"
+
+Package prddoc reads a PRD document: a Product Requirements Document kept as
+a JSON file of sections and items, each a piece of Markdown with a stable id,
+named NN-name.prd.json.
+
+Load reads a document and validates it against the format's schema, prd.v1.json,
+which the package embeds; a file that is not JSON or does not validate is
+refused with a *LoadError that names every failing value by its JSON pointer.
+The types mirror the schema's members, and every one of them keeps its x- keys,
+an application's own data, through a load and a marshal.
+
+Render writes a document as a Markdown PRD: a comment line naming the document,
+the title, and one section per section of the document, each item in the form
+its kind takes in a PRD written by hand. Ids, suggested markers, refs and x-
+keys are not rendered, and the same document always gives the same bytes.
+
+The package is what the specp command reads documents with.
+
+CONSTANTS
+
+const SchemaURL = "https://agent-fox.dev/schemas/prd.v1.json"
+    SchemaURL is the $id of the schema a document follows.
+
+
+FUNCTIONS
+
+func Render(doc *Document, file string) string
+    Render returns the Markdown PRD of doc, file being the document's base name,
+    which the opening comment names. It reads no file and no clock, so equal
+    documents render to equal bytes (ADR 14).
+
+    The render shows titles and texts only: ids, suggested markers, refs and x-
+    keys are data for tools, and are left out (ADR 18). Blocks are separated by
+    one empty line and the render ends with one newline.
+
+
+TYPES
+
+type Document struct {
+	Schema        string    `json:"$schema,omitempty"`
+	SchemaVersion int       `json:"schema_version"`
+	ID            string    `json:"id,omitempty"`
+	Name          string    `json:"name,omitempty"`
+	Title         string    `json:"title"`
+	Status        string    `json:"status,omitempty"`
+	CreatedAt     string    `json:"created_at,omitempty"`
+	UpdatedAt     string    `json:"updated_at,omitempty"`
+	Source        string    `json:"source,omitempty"`
+	Profile       string    `json:"profile,omitempty"`
+	Sections      []Section `json:"sections"`
+
+	// Extensions are the document's x- keys, by key, as they were read.
+	Extensions map[string]json.RawMessage `json:"-"`
+}
+    Document is a PRD document: its header and its sections, in reading order.
+
+func Load(path string) (*Document, error)
+    Load reads the document at path. It refuses a file that is not JSON,
+    or that does not validate against prd.v1.json, with a *LoadError, and reads
+    it no further.
+
+func (d Document) MarshalJSON() ([]byte, error)
+
+func (d *Document) UnmarshalJSON(data []byte) error
+
+type Item struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title,omitempty"`
+	Text      string   `json:"text,omitempty"`
+	Tag       string   `json:"tag,omitempty"`
+	State     string   `json:"state,omitempty"`
+	Reason    string   `json:"reason,omitempty"`
+	By        string   `json:"by,omitempty"`
+	Covers    []string `json:"covers,omitempty"`
+	After     []string `json:"after,omitempty"`
+	Suggested bool     `json:"suggested,omitempty"`
+	Refs      []Ref    `json:"refs,omitempty"`
+	Items     []Item   `json:"items,omitempty"`
+
+	// Extensions are the item's x- keys, by key, as they were read.
+	Extensions map[string]json.RawMessage `json:"-"`
+}
+    Item is one piece of a section: a goal, a non-goal, a requirement area,
+    a decision, a part of a split, a dependency, an external package, a term.
+
+func (it Item) MarshalJSON() ([]byte, error)
+
+func (it *Item) UnmarshalJSON(data []byte) error
+
+type LoadError struct {
+	File    string
+	NotJSON bool
+	Err     error
+	// Problems are every value that fails the schema, in pointer order, each
+	// pointer and message once.
+	Problems []Problem
+}
+    LoadError is why Load refused a file. Exactly one of three holds: the file
+    could not be read (Err), it is not JSON (NotJSON, with the parser's error in
+    Err), or it does not validate against the schema (Problems).
+
+func (e *LoadError) Error() string
+
+func (e *LoadError) Unwrap() error
+
+type Problem struct {
+	// Pointer is the JSON pointer of the value; the empty string is the
+	// document itself.
+	Pointer string
+	// Message says what is wrong with the value, without its pointer.
+	Message string
+}
+    Problem is one value of a document that does not follow the schema.
+
+func (p Problem) String() string
+    String is the problem as a message names it: the pointer, quoted so that the
+    document's own is seen as "", and what is wrong.
+
+type Ref struct {
+	To      string `json:"to"`
+	Target  string `json:"target"`
+	Version string `json:"version,omitempty"`
+	Note    string `json:"note,omitempty"`
+
+	// Extensions are the ref's x- keys, by key, as they were read.
+	Extensions map[string]json.RawMessage `json:"-"`
+}
+    Ref is a typed pointer from an item: to another item, a file, a spec, a PRD,
+    an ADR, a package or a URL.
+
+func (r Ref) MarshalJSON() ([]byte, error)
+
+func (r *Ref) UnmarshalJSON(data []byte) error
+
+type Section struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Title string `json:"title,omitempty"`
+	Text  string `json:"text,omitempty"`
+	Items []Item `json:"items,omitempty"`
+
+	// Extensions are the section's x- keys, by key, as they were read.
+	Extensions map[string]json.RawMessage `json:"-"`
+}
+    Section is one section of a document: prose, a list of items, or both.
+
+func (s Section) MarshalJSON() ([]byte, error)
+
+func (s *Section) UnmarshalJSON(data []byte) error
+

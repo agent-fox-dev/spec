@@ -24,8 +24,8 @@ line, a blank line, and exactly what `specr <spec>` returns in
 ([ADR 14](adr/14-commit-the-rendered-package-beside-its-json.md)).
 
 `spec` writes a package from an idea, `specr` renders one, `speca` reports and
-changes its state. Each command's help and `specr --schema` say so, in the sentence
-`cli.SiblingCommands`; and `specr`'s `next` names the `speca` call that records a
+changes its state, `specp` reads and renders a PRD document. Each command's help
+and `specr --schema` say so, in the sentence `cli.SiblingCommands`; and `specr`'s `next` names the `speca` call that records a
 task as claimed or done, where it would succeed (see [`artifacts` and
 `next`](#artifacts-and-next)). `specr` itself never writes a package: recording
 progress is `speca`'s.

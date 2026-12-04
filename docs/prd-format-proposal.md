@@ -242,8 +242,9 @@ depends on:
 
 Hub's PRD 05, converted by hand; 34 addressable pieces. The render reads like
 the original: its requirements are the original's own paragraphs, and its
-`Documentation` table is a custom section. The render and the checklist came
-from a throwaway script that is not part of this change. The checklist:
+`Documentation` table is a custom section. The render beside it is
+`specp`'s ([specp.md](specp.md)); the checklist came from a throwaway
+script that is not part of this change. The checklist:
 
 ```
 [x] must   an intent

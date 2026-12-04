@@ -25,6 +25,9 @@ envelope/                   # The commands' JSON output as Go types (stdlib only
 cmd/spec/                   # The spec command: flags, help, the entry point
 cmd/specr/                  # The specr command: a package rendered as Markdown
 cmd/speca/                  # The speca command: a package's state, its verdict, the list, the gate
+cmd/specp/                  # The specp command: a PRD document read and rendered as Markdown
+prddoc/                     # A PRD document (NN-name.prd.json): load against prd.v1.json, render
+  schemas/                  #   The embedded copy of prd.v1.json
 cmd/specrun/                # The specrun command: the implementation loop
 specgen/                    # The generation pipeline: phases, prompts, review, split
   templates/                #   The prompts, as Markdown, embedded
@@ -97,8 +100,9 @@ The full API is listed in [afspec/README.md](../afspec/README.md).
 The commands write one JSON object to stdout. Its Go types are the public
 package `envelope`, which imports the standard library only: the envelope, the
 error and warning vocabulary, `spec`'s result (`SpecResult`), `specr`'s
-(`RenderResult`) and `speca`'s (`AdminResult`). A program that reads the output
-imports it and calls `envelope.DecodeSpec`, `DecodeSpecr` or `DecodeSpeca`; it
+(`RenderResult`), `speca`'s (`AdminResult`) and `specp`'s (`PRDResult`). A
+program that reads the output imports it and calls `envelope.DecodeSpec`,
+`DecodeSpecr`, `DecodeSpeca` or `DecodeSpecp`; it
 pulls in neither the model SDK nor the `replace` that `go.mod` carries for
 agentkit-go.
 
@@ -108,7 +112,8 @@ not know which result it carries) and adds what only a producer needs: the
 `Run` that accumulates warnings and cost, the `warnStages` table, the schema
 generator behind `specr --schema` and `speca --schema`. `specgen.Result` embeds
 `envelope.SpecResult`, `cmd/specr`'s `Result` embeds `envelope.RenderResult` and
-`cmd/speca`'s embeds `envelope.AdminResult`, adding the methods the shell asks
+`cmd/speca`'s embeds `envelope.AdminResult` and `cmd/specp`'s `envelope.PRDResult`,
+adding the methods the shell asks
 of a result (`Summary`, `Next`, `Artifacts`). Nothing under
 `envelope/` imports another package of this module.
 
@@ -440,6 +445,30 @@ that claims a task or records it done, but only for a package that can take it, 
 package whose intent has not drifted, `IntentDrift`). `speca` accepts a write and
 suggests a claim by it, `specr` suggests a call of `speca` by it, and it keeps the answer
 in a field of its result that is never written.
+
+## The specp command
+
+`specp` is documented for callers in [specp.md](specp.md); the decision to give
+PRD documents a package and a command of their own is
+[ADR 32](adr/32-keep-prd-documents-in-a-package-and-a-command-of-their-own.md).
+
+```
+cmd/specp ──> prddoc           (Load: the document against the embedded prd.v1.json; Render)
+    ├──────> envelope          (its result: PRDResult)
+    └──────> internal/cli      (the Run, SplitArgs, WriteAtomic, the --schema generator)
+```
+
+A PRD document is not a package, so neither `afspec` nor `internal/specpkg` is
+involved. `cmd/specp` parses its flags with `cli.SplitArgs` and refuses an
+invocation that cannot hold before it reads anything (`main.go`); then
+`prddoc.Load` reads the file, refuses one that is not JSON, and validates it
+against `prddoc/schemas/prd.v1.json`, compiled once with `jsonschema/v6`, a copy
+of `specification/schemas/prd.v1.json` that a test keeps byte-identical and that
+is not one of `afspec`'s bundled schemas. `prddoc.Render` turns the document
+into the Markdown PRD, reading no file and no clock; `cmd/specp/render.go`
+compares it with the file beside the document and writes it through
+`cli.WriteAtomic` only when the bytes differ. `prddoc` imports neither `afspec`
+nor anything under `internal/`, so a program can read a document with it alone.
 
 ## The specrun command
 
