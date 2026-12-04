@@ -247,7 +247,9 @@ func TestHelp_NamesTheSiblingsTheFormsAndTheExitCodes(t *testing.T) {
 				t.Errorf("the sibling sentence is not on a line of its own before Usage::\n%s", help)
 			}
 			for _, want := range []string{"specp <file>", "specp <file> --render", "--dry-run",
-				"specp <file> --check", "--dir <repo>", "--specs-dir <dir>", "--schema", "--version", "Exit codes:"} {
+				"specp <file> --check", "--dir <repo>", "--specs-dir <dir>", "--schema", "--version", "Exit codes:",
+				"specp --import <file.md> [--force] [--dry-run]", "NN-name.prd.json", "--force",
+				"specp --import docs/prd/10-keep-a-prd-as-a-document.md"} {
 				if !strings.Contains(help, want) {
 					t.Errorf("the help does not say %q", want)
 				}

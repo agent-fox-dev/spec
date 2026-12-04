@@ -137,7 +137,7 @@ loop without parsing prose.
 | [`envelope/`](docs/api.md#envelope) | The commands' JSON output as Go types, for a program that calls them |
 | `cmd/spec/`, `specgen/` | The `spec` command and its generation pipeline |
 | `cmd/specr/`, `cmd/speca/` | The `specr` render and the `speca` admin commands |
-| `cmd/specp/`, [`prddoc/`](docs/specp.md) | The `specp` command and the library it reads a PRD document with: a `NN-name.prd.json` validated against `prd.v1.json`, rendered as a Markdown PRD, and its checklist reported |
+| `cmd/specp/`, [`prddoc/`](docs/specp.md) | The `specp` command and the library it reads a PRD document with: a `NN-name.prd.json` validated against `prd.v1.json`, rendered as a Markdown PRD, and its checklist reported; a Markdown PRD imported into one |
 | `cmd/specrun/`, `internal/specrun/` | The `specrun` loop: `/af-impl` on every open package, each in a `claude -p` session, checked from the repository |
 | `skills/` | The `af-prd`, `af-spec` and `af-impl` skills, one source rendered for six agents |
 | [`examples/`](examples/README.md) | Programs that create, validate and work through a package with the library |

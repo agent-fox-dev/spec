@@ -150,11 +150,19 @@ func unmarshalExtended(data []byte, v any, ext *map[string]json.RawMessage) erro
 }
 
 // marshalExtended writes v, an object, with the members of ext appended in
-// key order.
+// key order. It leaves <, > and & as they are: the texts are Markdown that
+// people read in the file, and an encoder that wants them escaped escapes
+// them itself, while one that does not cannot undo an escape written here.
 func marshalExtended(v any, ext map[string]json.RawMessage) ([]byte, error) {
-	b, err := json.Marshal(v)
-	if err != nil || len(ext) == 0 {
-		return b, err
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	b := bytes.TrimSuffix(out.Bytes(), []byte{'\n'})
+	if len(ext) == 0 {
+		return b, nil
 	}
 	var buf bytes.Buffer
 	buf.Write(b[:len(b)-1]) // the object without its closing brace

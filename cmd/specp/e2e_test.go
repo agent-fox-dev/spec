@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -193,5 +194,75 @@ func TestTheBuiltSpecpChecksADocumentUntilItIsReady(t *testing.T) {
 	third := check(t)
 	if l := lineOf(t, third, "render_current"); l.Passed || !slices.Equal(l.About, []string{md}) {
 		t.Errorf("third check: render_current passed %v, about %q after a goal changed; want failed about [%s]", l.Passed, l.About, md)
+	}
+}
+
+// headingLines are the lines of md that start with one to three # and a
+// space, outside fenced blocks.
+func headingLines(md string) []string {
+	var out []string
+	fence := ""
+	for line := range strings.SplitSeq(md, "\n") {
+		bare := strings.TrimLeft(line, " \t")
+		switch {
+		case fence != "":
+			if strings.HasPrefix(bare, fence) && strings.TrimSpace(strings.TrimLeft(bare, fence[:1])) == "" {
+				fence = ""
+			}
+		case strings.HasPrefix(bare, "```") || strings.HasPrefix(bare, "~~~"):
+			fence = bare[:len(bare)-len(strings.TrimLeft(bare, bare[:1]))]
+		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "### "):
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// An author imports a Markdown PRD of this repository with the built specp
+// and reads the document back: the import writes the document beside the
+// unchanged Markdown and no render, the document validates and renders with
+// the Markdown's headings, and a second import leaves the document as it is.
+func TestTheBuiltSpecpImportsAMarkdownPRDAndReadsItBack(t *testing.T) {
+	bin := buildSpecp(t)
+	src, err := os.ReadFile(filepath.Join("..", "..", "docs", "prd", "10-keep-a-prd-as-a-document-of-addressable-pieces.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "docs", "prd")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	md := writeDoc(t, dir, "10-name.md", string(src))
+	file := filepath.Join(dir, "10-name.prd.json")
+
+	imported, code := specp(t, bin, "--import", md)
+	if code != cli.ExitOK || imported.Result == nil || imported.Result.Imported != envelope.ImportedWritten {
+		t.Fatalf("import: exit %d, result %+v, error %+v", code, imported.Result, imported.Error)
+	}
+	if names := namesIn(t, dir); !slices.Equal(names, []string{"10-name.md", "10-name.prd.json"}) {
+		t.Errorf("the directory holds %q; want the Markdown and the document beside it, and no render", names)
+	}
+	if after, err := os.ReadFile(md); err != nil || !bytes.Equal(after, src) {
+		t.Errorf("the import changed the Markdown (%v)", err)
+	}
+
+	read, code := specp(t, bin, file)
+	if code != cli.ExitOK || read.Result == nil {
+		t.Fatalf("reading the document: exit %d, error %+v", code, read.Error)
+	}
+	if got, want := headingLines(read.Result.Markdown), headingLines(string(src)); !slices.Equal(got, want) {
+		t.Errorf("the render's headings\n%q\nwant the Markdown's\n%q", got, want)
+	}
+
+	written, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, code := specp(t, bin, "--import", md)
+	if code != cli.ExitUsage || again.Error == nil {
+		t.Errorf("second import: exit %d, error %+v; want %d", code, again.Error, cli.ExitUsage)
+	}
+	if after, err := os.ReadFile(file); err != nil || !bytes.Equal(after, written) {
+		t.Errorf("the second import changed the document (%v)", err)
 	}
 }

@@ -1,8 +1,8 @@
 {
   "tool": "specp",
-  "description": "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not validate against prd.v1.json, and renders it as a Markdown PRD; --render writes the render beside the document; --check reports the document's checklist, three must lines and eleven should lines, and whether it is ready for the spec step, and writes nothing. --schema prints this description and --version the build. spec writes a package from an idea, specr renders one, speca reports and changes its state, specp reads and renders a PRD document.",
+  "description": "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not validate against prd.v1.json, and renders it as a Markdown PRD; --render writes the render beside the document; --check reports the document's checklist, three must lines and eleven should lines, and whether it is ready for the spec step, and writes nothing. --import reads a Markdown PRD (NN-name.md) into a document and writes it beside it as NN-name.prd.json, never over an existing one without --force. --schema prints this description and --version the build. spec writes a package from an idea, specr renders one, speca reports and changes its state, specp reads and renders a PRD document.",
   "input": {
-    "description": "Exactly one PRD document: a path to a file whose name ends in .prd.json.",
+    "description": "Exactly one PRD document: a path to a file whose name ends in .prd.json. With --import, none: the Markdown PRD is the flag's value.",
     "examples": [
       "docs/prd/10-keep-a-prd-as-a-document.prd.json"
     ]
@@ -24,7 +24,17 @@
       "dry-run": {
         "type": "boolean",
         "default": false,
-        "description": "with --render: say whether the render would be written, and write nothing"
+        "description": "with --render: say whether the render would be written; with --import: give the document in result.document; and write nothing"
+      },
+      "force": {
+        "type": "boolean",
+        "default": false,
+        "description": "with --import: replace the document beside the Markdown PRD when there is one"
+      },
+      "import": {
+        "type": "string",
+        "default": "",
+        "description": "read the Markdown PRD at this path, NN-name.md, into a document and write it beside it as NN-name.prd.json"
       },
       "render": {
         "type": "boolean",
@@ -169,7 +179,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "description": "the document that was read, as the input named it"
+            "description": "the document that was read, as the input named it; with --import, the document written beside the Markdown PRD, NN-name.prd.json"
           },
           "id": {
             "type": "string",
@@ -197,7 +207,7 @@
           },
           "dry_run": {
             "type": "boolean",
-            "description": "true when --dry-run left the render beside the document as it was; rendered then says what --render would have done"
+            "description": "true when --dry-run wrote nothing: rendered or imported then says what the call without it would have done"
           },
           "ready": {
             "type": "boolean",
@@ -243,6 +253,13 @@
           "markdown": {
             "type": "string",
             "description": "the render of the document as a Markdown PRD; absent with --render, which writes it beside the document instead, and with --check"
+          },
+          "imported": {
+            "type": "string",
+            "description": "with --import: written when the document was written beside the Markdown PRD, or with --dry-run would have been; absent without --import"
+          },
+          "document": {
+            "description": "with --import --dry-run: the document as the call without --dry-run would write it; absent otherwise"
           }
         },
         "required": [
@@ -350,8 +367,8 @@
     ]
   },
   "exit_codes": {
-    "0": "read; with --check, checked, whatever the checklist says",
-    "1": "failed: the file is not JSON or does not validate against prd.v1.json, or the render could not be written; the stage is named in error",
-    "2": "usage error: no file, a path that is no regular file, a name that does not end in .prd.json, a --dir that is no directory, or a flag that cannot hold, such as --check with --render or --dry-run; nothing was read"
+    "0": "read; with --check, checked, whatever the checklist says; with --import, imported",
+    "1": "failed: the file is not JSON or does not validate against prd.v1.json, the render or the imported document could not be written, or with --import the Markdown is empty, opens with frontmatter, or has no # title before its first ## heading or a second one; the stage is named in error",
+    "2": "usage error: no file, a path that is no regular file, a name that does not end in .prd.json (with --import, in .md), a --dir that is no directory, a document that --import would overwrite without --force, or a flag that cannot hold, such as --check with --render or --dry-run; nothing was read"
   }
 }

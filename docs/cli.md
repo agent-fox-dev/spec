@@ -6,7 +6,8 @@ spec [flags] <input>    a product idea → a validated specification package
 
 Its companions `specr`, which renders an existing package as Markdown, `speca`,
 which reports a package's state and changes it, and `specp`, which reads and
-renders a PRD document and reports its checklist, share this interface and
+renders a PRD document, reports its checklist and imports a Markdown PRD
+into one, share this interface and
 are documented in [specr.md](specr.md), [speca.md](speca.md) and
 [specp.md](specp.md). `spec --help`
 says so.

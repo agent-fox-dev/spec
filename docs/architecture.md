@@ -25,8 +25,8 @@ envelope/                   # The commands' JSON output as Go types (stdlib only
 cmd/spec/                   # The spec command: flags, help, the entry point
 cmd/specr/                  # The specr command: a package rendered as Markdown
 cmd/speca/                  # The speca command: a package's state, its verdict, the list, the gate
-cmd/specp/                  # The specp command: a PRD document read, rendered as Markdown, checked
-prddoc/                     # A PRD document (NN-name.prd.json): load against prd.v1.json, render, check
+cmd/specp/                  # The specp command: a PRD document read, rendered as Markdown, checked; a Markdown PRD imported
+prddoc/                     # A PRD document (NN-name.prd.json): load against prd.v1.json, render, check, import from Markdown
   schemas/                  #   The embedded copy of prd.v1.json
 cmd/specrun/                # The specrun command: the implementation loop
 specgen/                    # The generation pipeline: phases, prompts, review, split
@@ -453,7 +453,7 @@ PRD documents a package and a command of their own is
 [ADR 32](adr/32-keep-prd-documents-in-a-package-and-a-command-of-their-own.md).
 
 ```
-cmd/specp ──> prddoc           (Load: the document against the embedded prd.v1.json; Render; Check)
+cmd/specp ──> prddoc           (Load: the document against the embedded prd.v1.json; Render; Check; Import)
     ├──────> envelope          (its result: PRDResult)
     ├──────> afspec            (DefaultSpecDirName and SpecDirEnv, for the --specs-dir help)
     └──────> internal/cli      (the Run, SplitArgs, WriteAtomic, ResolveRoot, the --schema generator)
@@ -480,6 +480,22 @@ the one use `prddoc` makes of `afspec`), the package refs against the
 (`prddoc/manifest.go`), and the render beside the document against `Render`.
 It writes nothing and opens no connection. `prddoc` imports nothing under
 `internal/`, so a program can read and check a document with it alone.
+
+With `--import`, `main.go` checks the flags and `cmd/specp/import.go`
+refuses a value that is no `.md` file, or a document beside it that would be
+overwritten without `--force`, before reading anything; then it reads the
+Markdown and hands it to `prddoc.Import` (`prddoc/import.go`), which scans
+it line by line with the standard library, tracking fenced blocks, cuts it
+into sections at the `##` headings and into items at the `###` headings and
+the top-level list entries, and gives every piece an id from `slug`
+(`prddoc/slug.go`), made unique across the document in reading order. It
+reads no file and no clock. The command encodes the document with
+`cli.EncodeJSON` and writes it beside the Markdown through
+`cli.WriteAtomic`, or with `--dry-run` puts it into the result. The importer
+reads back the forms `prddoc.Render` writes, so a render imports into a
+document that renders to the same bytes, but for the one exception
+[ADR 33](adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md)
+records; `render.go` is not changed for it.
 
 ## The specrun command
 

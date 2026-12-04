@@ -1,7 +1,8 @@
 # The `specp` command
 
 ```
-specp [flags] <file>    a PRD document (NN-name.prd.json) → the PRD as Markdown, or its checklist
+specp [flags] <file>                            a PRD document (NN-name.prd.json) → the PRD as Markdown, or its checklist
+specp --import <file.md> [--force] [--dry-run]  a Markdown PRD (NN-name.md) → a PRD document beside it
 ```
 
 `specp` reads a PRD document: a Product Requirements Document kept as a JSON
@@ -13,8 +14,11 @@ the document as a Markdown PRD, which it returns or writes beside the
 document, or reports its checklist: what is still to do before the document
 can be handed to the spec step. The JSON is the source; the Markdown is a render and is never
 edited ([ADR 32](adr/32-keep-prd-documents-in-a-package-and-a-command-of-their-own.md)).
+The way in is `--import`, which reads a Markdown PRD, written by hand or
+before the format, into a document (see [The import](#the-import)).
 
-It follows the interface of its siblings: **exactly one positional input**,
+It follows the interface of its siblings: **exactly one positional input**
+(none with `--import`, whose value is the Markdown file),
 **exactly one JSON object** on stdout on every program-driven path, the help
 on stderr, and one exit-code table. It makes no model call and no network
 call. `spec` writes a package from an idea, `specr` renders one, `speca`
@@ -27,6 +31,8 @@ specp docs/prd/10-name.prd.json                     # read it; the render is res
 specp docs/prd/10-name.prd.json --render            # write docs/prd/10-name.md beside it
 specp docs/prd/10-name.prd.json --render --dry-run  # say whether --render would write it
 specp docs/prd/10-name.prd.json --check             # its checklist, and whether it is ready
+specp --import docs/prd/10-name.md                  # write docs/prd/10-name.prd.json from the Markdown
+specp --import docs/prd/10-name.md --dry-run        # the document in result.document; nothing written
 specp --schema                                      # the interface, as JSON Schema
 ```
 
@@ -45,14 +51,17 @@ refuses, with exit code 2, in this order:
 - a flag that does not parse, or two files;
 - `--check` with `--render` or `--dry-run` (one writes and one never does; a
   caller who wants both runs both), the message naming both flags;
-- `--dry-run` without `--render` (without `--render` nothing is written to
-  begin with);
+- `--dry-run` without `--render` or `--import` (without them nothing is
+  written to begin with);
+- `--force` without `--import`;
 - no file;
 - a name that does not end in `.prd.json`;
 - a path that does not exist, a directory, or anything that is not a regular
   file;
 - a `--dir` that is not a directory, the message naming it (in every form,
   though only `--check` reads the repository).
+
+`--import` has refusals of its own, listed under [The import](#the-import).
 
 Then it reads the file and validates it against the schema, which the binary
 embeds. A file that is not JSON, or that does not validate, is read no
@@ -76,6 +85,9 @@ The failures are in pointer order, an array index compared as a number
 | `specp <file> --render` | writes the render beside the document, the document's path with `.prd.json` replaced by `.md` (`docs/prd/10-name.prd.json` gives `docs/prd/10-name.md`). When that file already holds the render's bytes it is left as it is, modification time included, and `result.rendered` is `unchanged`; otherwise it is written atomically and `result.rendered` is `written` |
 | `specp <file> --render --dry-run` | makes the same comparison, reports `written` or `unchanged` as `--render` would, sets `result.dry_run`, and writes nothing |
 | `specp <file> --check [--dir <repo>] [--specs-dir <dir>]` | reports the document's checklist in `result.checklist` and whether it is ready in `result.ready` (see [The checklist](#the-checklist)); writes nothing and fetches nothing, and exits 0 whatever the lines say |
+| `specp --import <file.md>` | reads the Markdown PRD into a document and writes it beside the Markdown, the path with `.md` replaced by `.prd.json`, atomically; `result.imported` is `written` and `result.file` the path written. Writes no render. Refused (exit 2) when that file exists |
+| `specp --import <file.md> --force` | the same, replacing a document that exists |
+| `specp --import <file.md> --dry-run` | reads the Markdown the same way, puts the document it would write into `result.document`, sets `result.dry_run`, and writes nothing, whether or not a document exists beside it |
 
 A render that cannot be written is exit code 1, stage `write`, category
 `disk`, with the render file's path in the message; a render file that existed
@@ -115,16 +127,18 @@ JSON.
 
 | Field | Meaning |
 |---|---|
-| `file` | the document that was read, as the input named it |
+| `file` | the document that was read, as the input named it; with `--import`, the document written beside the Markdown PRD (with `--dry-run`, the one that would be) |
 | `id`, `name` | the document's number and name; absent when it has none |
 | `title` | the document's title |
 | `status` | the document's status, `draft` or `ready`; absent when it has none |
 | `rendered` | with `--render`: `written` or `unchanged`; absent without it |
 | `render_file` | with `--render`: the path of the render beside the document |
-| `dry_run` | `true` under `--dry-run`; `rendered` then says what `--render` would have done |
+| `dry_run` | `true` under `--dry-run`; `rendered` or `imported` then says what the call without it would have done |
 | `ready` | with `--check`: `true` exactly when the three `must` lines passed, `false` otherwise; absent without `--check` |
 | `checklist` | with `--check`: the fourteen lines, each `level` (`must` or `should`), `id`, `passed`, and `about` (the ids, targets or paths it is about, when it did not pass) or `note` (why a line that does not apply passed); absent without `--check` |
-| `markdown` | the render, in the bare form only; absent with `--render`, which writes it instead, and with `--check`. It is the last field |
+| `markdown` | the render, in the bare form only; absent with `--render`, which writes it instead, with `--check` and with `--import` |
+| `imported` | with `--import`: `written`, the document was written (with `--dry-run`, would have been); absent without `--import` |
+| `document` | with `--import --dry-run`: the document, as JSON, as the call without `--dry-run` would write it; absent otherwise |
 
 ### Reading it from Go
 
@@ -132,10 +146,13 @@ JSON.
 `Result` is an `*envelope.PRDResult` with the fields above;
 `envelope.RenderedWritten` and `envelope.RenderedUnchanged` are the values of
 `Rendered`; with `--check`, `Ready` is a `*bool` and `Checklist` a list of
-`envelope.PRDCheckLine`. A Go program can also read a document itself with the
-`prddoc` package: `prddoc.Load(path)`, `prddoc.Render(doc, file)` and
-`prddoc.Check(doc, prddoc.CheckOptions{File, Root, SpecsDir})` (see
-[api.md](api.md)).
+`envelope.PRDCheckLine`; with `--import`, `envelope.ImportedWritten` is the
+value of `Imported`, and `Document` decodes as any JSON value (a
+`map[string]any`; marshal it and unmarshal it into a `prddoc.Document` to
+use it as one). A Go program can also read a document itself with the
+`prddoc` package: `prddoc.Load(path)`, `prddoc.Render(doc, file)`,
+`prddoc.Check(doc, prddoc.CheckOptions{File, Root, SpecsDir})` and
+`prddoc.Import(markdown, path)` (see [api.md](api.md)).
 
 ```go
 env, err := envelope.DecodeSpecp(stdout)
@@ -152,27 +169,29 @@ md := env.Result.Markdown
 
 | Code | Meaning |
 |---|---|
-| 0 | read (and, with `--render`, written or found unchanged; with `--check`, checked, whatever the checklist says) |
-| 1 | failed: the file is not JSON or does not validate against `prd.v1.json` (stage `load`), or the render could not be written (stage `write`) |
-| 2 | usage error: no file, a path that is no regular file, a name that does not end in `.prd.json`, a `--dir` that is no directory, or a flag that cannot hold, such as `--check` with `--render` or `--dry-run`; nothing was read |
+| 0 | read (and, with `--render`, written or found unchanged; with `--check`, checked, whatever the checklist says); with `--import`, imported |
+| 1 | failed: the file is not JSON or does not validate against `prd.v1.json` (stage `load`), the render or the imported document could not be written (stage `write`), or with `--import` the Markdown could not be read (stage `read`) or is no PRD: empty, opening with frontmatter, without a `#` title before its first `##`, or with a second one (stage `import`) |
+| 2 | usage error: no file, a path that is no regular file, a name that does not end in `.prd.json` (with `--import`, in `.md`), a `--dir` that is no directory, a document that `--import` would overwrite without `--force`, or a flag that cannot hold, such as `--check` with `--render` or `--dry-run`, or `--import` with a positional file, `--render`, `--check`, `--dir` or `--specs-dir`; nothing was read |
 
 ## Flags
 
 | Flag | Meaning |
 |---|---|
 | `--render` | write the render beside the document as `NN-name.md`, unless it already holds the same bytes |
-| `--dry-run` | with `--render`: say whether the render would be written, and write nothing |
+| `--dry-run` | with `--render`: say whether the render would be written; with `--import`: give the document in `result.document`; and write nothing |
 | `--check` | report the document's checklist and whether it is ready for the spec step, and write nothing |
 | `--dir` | the repository the document's refs are resolved against; default `.` |
 | `--specs-dir` | where `NN_name` packages live, for a `spec` ref; default `$AF_SPEC_DIR`, else `<dir>/.specs` |
+| `--import` | read the Markdown PRD at this path, `NN-name.md`, into a document and write it beside it as `NN-name.prd.json` |
+| `--force` | with `--import`: replace the document beside the Markdown PRD when there is one |
 | `--schema` | print the flags, the input and the output's JSON Schema as one JSON object, and exit |
 | `--version` | print the build identity and exit |
 
 ## Self-description (`--schema`)
 
 `specp --schema` prints one JSON object: `tool`, `description`, `input`,
-`flags` (a JSON Schema object of `render`, `dry-run`, `check`, `dir` and
-`specs-dir`), `result` (the JSON
+`flags` (a JSON Schema object of `check`, `dir`, `dry-run`, `force`, `import`,
+`render` and `specs-dir`), `result` (the JSON
 Schema of the envelope, `PRDResult` under `result`) and `exit_codes`. As for
 every command, the `flags` object leaves out `--schema` and `--version`;
 specp's `description` names them instead. The object is checked in as
@@ -292,10 +311,139 @@ On the example document, in this repository:
 }
 ```
 
+## The import
+
+`specp --import <file.md>` is the way into the format for a PRD written in
+a text editor, or before the format existed: it reads the Markdown by its
+headings and list entries and writes the document beside it, so that
+nothing is typed twice. It is one-way. It writes no render, and it reads
+headings, list entries, fenced blocks and paragraphs only, keeping
+everything else (tables, quotes, HTML) as text.
+
+```sh
+specp --import docs/prd/10-name.md            # writes docs/prd/10-name.prd.json
+specp docs/prd/10-name.prd.json               # validates it and returns its render
+```
+
+Before the Markdown is read, the import is refused with exit code 2 for a
+value that does not exist, is a directory or no regular file, or whose name
+does not end in `.md`; for `--import` beside a positional file, `--render`,
+`--check`, `--dir` or `--specs-dir`; and, without `--force` or `--dry-run`,
+when the document beside the Markdown already exists:
+
+```
+docs/prd/10-name.prd.json already exists: --import never overwrites a document unasked; give --force to replace it, or --dry-run to see what would be written
+```
+
+The Markdown itself is refused with exit code 1, stage `import`, category
+`input`, the message naming the file, the reason and the line, when it is
+empty (no line), opens with a line `---` (frontmatter, which a document has
+no place for), has no `#` title line before its first `##` heading or none
+at all, or has a second `#` title:
+
+```
+docs/prd/x.md: no title: a ## heading comes before any # title line (line 1)
+```
+
+Nothing is written on a refusal. A document that cannot be written is exit
+code 1, stage `write`, category `disk`, with its path in the message, and no
+partial file is left.
+
+### What becomes what
+
+- Line ends are `\n` or `\r\n`, and a leading UTF-8 byte order mark is
+  dropped. A first line that is an HTML comment is skipped, so a render can
+  be imported. The `#` heading is the `title`. Text between it and the first
+  `##` heading, other than empty lines, is a `custom` section with the id
+  `preamble` and the title `Preamble`, placed first.
+- Each `##` heading starts a section that runs to the next one. `Intent`,
+  `Goals`, `Non-goals`, `Background`, `Requirements`, `Design Decisions`,
+  `Sequencing`, `Dependencies`, `Verified External API` and `Glossary`,
+  matched ignoring case and surrounding white space, give the kinds
+  `intent`, `goals`, `non_goals`, `background`, `requirements`, `decisions`,
+  `split`, `dependencies`, `external_api` and `glossary`, with the ids
+  `intent`, `goals`, `non-goals`, `background`, `requirements`, `decisions`,
+  `split`, `dependencies`, `external-api` and `glossary`. Any other heading,
+  and a second heading of a kind already used, is a `custom` section with
+  the heading as its `title`.
+- Lines inside a fenced block (three or more backticks or tildes, closed by
+  a fence of the same character at least as long) are never a heading or a
+  list entry: the block stays whole in the text it stands in.
+- **Intent** is its whole body as `text`, less the empty lines around it,
+  byte for byte, with no items.
+- **Goals, Non-goals, Background, Dependencies, Glossary** and custom
+  sections: a body that is an optional text followed by one list running to
+  the section's end keeps the text as the section's and makes an item of
+  each top-level entry (`- `, `* `, `+ ` or a number and `. ` at the start of
+  a line). An entry's continuation lines and nested lists belong to it,
+  less the indentation of its marker's width. A bold run at the start of an
+  entry is its `title` when a `:` follows it, when it ends in `.`, `?`, `!`
+  or `:` inside the bold, or when it is the whole entry; one closing full
+  stop and the `:` after it are not kept. Any other body (a list, then a
+  paragraph; a table; a second list) is kept whole as the section's `text`,
+  with no items: guessing where an item ends would lose or reorder prose.
+- **Requirements**: the text before the first `###` is the section's
+  `text`, and each `###` heading is an item titled by it, with everything
+  under it as its `text`, `####` headings included; its paragraphs are not
+  split into nested items. A heading `### Flow: {title}` is an item titled
+  `{title}` and tagged `flow`. Paragraphs that begin `Constraint: ` or
+  `End-to-end flow: ` and close the text before the first `###` become
+  untitled items tagged `constraint` or `flow`, without the label, placed
+  before the areas; one that is followed by an unlabelled paragraph, or that
+  stands inside an area, stays in its text.
+- **Design Decisions**: each numbered entry is a decision. `**{title}**`
+  at its start is the question; `(provisional)` or `(open)` directly after
+  the number or the question sets the `state` and is not kept; without it
+  the state is `provisional` when the entry holds the word "provisional",
+  in any case, and `settled` otherwise. A ` Why: ` splits off the `reason`.
+- **Sequencing**: a numbered entry `{n}. **{package_name}**: {text}`, the
+  name in snake_case, is a part whose `id` is the name with `-` for `_`; a
+  closing ` After: {names}.` gives its `after`. Where that id is already
+  taken it gets a suffix like any other, and the `after` of every part that
+  names it follows. Any other entry is an item like a list entry.
+- **Verified External API** is read like Requirements: each `###` heading is
+  an item, and a last line `Status: **verified**`, `Status: **unverified**`
+  or `Status: **NOT FOUND**` sets its `state` (`verified`, `unverified`,
+  `not_found`) and is not kept. A body without `###` headings is the
+  section's `text`.
+
+Every id is a slug of the item's title, or of the first five words of its
+text where it has none: lower case, every run of characters other than `a`
+to `z` and `0` to `9` as one `-`, none at either end, cut to 40 characters,
+`item-` before one that starts with a digit, and `item` for one with
+nothing left. Ids are unique across the document, sections included: the
+second and later use of a slug, in document order, gets `-2`, `-3`.
+
+The document carries `$schema`, `schema_version` 1, `title`, `status`
+`draft` and `source`, the Markdown's path as it was given, with `/`
+separators; and `id` and `name` where the file is named `NN-name.md` with a
+name the schema accepts (`10-keep-a-prd.md` gives `10` and `keep-a-prd`;
+`notes.md` neither). It carries no timestamps, so importing a file twice
+gives the same bytes, and it is written with two-space indentation and one
+closing newline, `<`, `>` and `&` as they are.
+
+Nothing is inferred: no `refs`, `covers`, `suggested`, `by` or `x-` key, and
+no nested items. A person or an assistant adds them to the document
+afterwards. A heading `### Constraint: {title}` stays an untagged area with
+that title. The rules, and where they differ from the letter of the
+package that specified them, are
+[ADR 33](adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md).
+
+The import holds the render: every Markdown PRD under `docs/prd/` imports
+into a document that validates and whose render has the same `#`, `##` and
+`###` heading lines in the same order, and importing a render of a document
+without nested items and rendering the result gives the same bytes, with
+one exception: a `settled` decision whose text holds the word
+"provisional" renders with no marker and comes back `provisional`, so its
+second render carries `(provisional)` ([ADR 33](adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md)). An edit
+made to a render is still not merged into its document: importing a render
+over its document with `--force` replaces the document and loses its ids,
+refs and `suggested` marks.
+
 ## What it leaves out
 
-The import of a Markdown PRD, `spec` taking a document as its input, and
-changing one piece of a document by its id are not forms of `specp` yet. The
-checklist reports and refuses nothing; refusing a document whose `must`
-lines fail is for `spec` to do when it takes one. An edit made to a render is
-never read back.
+`spec` taking a document as its input, and changing one piece of a document
+by its id, are not forms of `specp` yet. The checklist reports and refuses
+nothing; refusing a document whose `must` lines fail is for `spec` to do when
+it takes one. An edit made to a render is never merged back: `--import` reads
+a Markdown PRD into a new document.

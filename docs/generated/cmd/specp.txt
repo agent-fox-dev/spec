@@ -1,13 +1,15 @@
 Command specp reads a PRD document, a NN-name.prd.json file of sections and
-items, and renders it as a Markdown PRD.
+items, and renders it as a Markdown PRD, or imports a Markdown PRD into one.
 
     specp [flags] <file>
+    specp --import <file.md> [--force] [--dry-run]
 
-It takes exactly one input, the document, and writes exactly one JSON object
-to stdout. It refuses a file that is not JSON or does not validate against
-prd.v1.json, naming every failing value by its JSON pointer. Its siblings are
-spec, which writes a package from an idea, specr, which renders one as Markdown,
-and speca, which reports a package's state and changes it.
+It takes exactly one input, the document, or with --import the Markdown
+PRD as the flag's value, and writes exactly one JSON object to stdout.
+It refuses a file that is not JSON or does not validate against prd.v1.json,
+naming every failing value by its JSON pointer. Its siblings are spec, which
+writes a package from an idea, specr, which renders one as Markdown, and speca,
+which reports a package's state and changes it.
 
 FUNCTIONS
 
@@ -33,5 +35,6 @@ type Result struct {
 func (r *Result) Summary() string
     Summary is the envelope's one sentence. With --render it leads with the
     render file's base name and what was done, since the envelope cuts a long
-    summary short; with --check it says whether the document is ready.
+    summary short, and so does --import with the document's; with --check it
+    says whether the document is ready.
 
