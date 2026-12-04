@@ -176,7 +176,7 @@ released in `aflib` first) is an item in `dependencies` with a `prd`,
 | link out: open the file, show the package's status | `refs` |
 | offer a team its own shape | `custom` sections now; templates later |
 | export | the render; `spec` takes it as it takes a PRD today |
-| bring in a PRD written by hand | import: Markdown in, by headings |
+| bring in a PRD written by hand | import: Markdown in, by headings; `specp --import` ([specp.md](specp.md#the-import)) |
 
 A **template** is the full answer to hub's different shape, and it is not
 part of the document format: a file a project keeps (say
@@ -291,7 +291,8 @@ third draft.
 1. **One direction, plus import.** The JSON is the source and the Markdown a
    render; the render is never edited and never read back. An importer reads
    a Markdown PRD into the model by headings, each `###` and list entry an
-   item. That is how a PRD written by hand comes in. Round-tripping edits of
+   item. That is how a PRD written by hand comes in: `specp --import
+   <file.md>` ([specp.md](specp.md#the-import)). Round-tripping edits of
    a render is out.
 2. **The author chooses how fine.** A requirement area is one `text`, or
    one level of `items` where a paragraph needs its own address (a decision,
@@ -311,4 +312,4 @@ third draft.
    sections of `prd-shape.md`, and `custom` sections carry a team's own.
 7. **Existing PRDs stay as records.** The fourteen Markdown PRDs (nine in
    `spec`, five in `hub`) are not converted; anyone who wants one in the
-   model imports it.
+   model imports it with `specp --import`.

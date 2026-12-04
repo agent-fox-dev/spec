@@ -1,10 +1,11 @@
 // Command specp reads a PRD document, a NN-name.prd.json file of sections and
-// items, and renders it as a Markdown PRD.
+// items, and renders it as a Markdown PRD, or imports a Markdown PRD into one.
 //
 //	specp [flags] <file>
+//	specp --import <file.md> [--force] [--dry-run]
 //
-// It takes exactly one input, the document, and writes exactly one JSON
-// object to stdout. It refuses a file that is not JSON or does not validate
+// It takes exactly one input, the document, or with --import the Markdown PRD
+// as the flag's value, and writes exactly one JSON object to stdout. It refuses a file that is not JSON or does not validate
 // against prd.v1.json, naming every failing value by its JSON pointer. Its
 // siblings are spec, which writes a package from an idea, specr, which renders
 // one as Markdown, and speca, which reports a package's state and changes it.

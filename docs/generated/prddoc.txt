@@ -21,6 +21,13 @@ should lines about what a draft still lacks, and whether the document is ready,
 which is exactly when the must lines passed. It never refuses a document,
 writes nothing and fetches nothing.
 
+Import reads a Markdown PRD into a document: its # title, and a section for each
+## heading, of the kind the heading names or custom. Lines in a fenced block
+are never read as a heading, a first line that is an HTML comment is skipped,
+so a render can be imported, and no text is lost. It reads no file and no clock,
+and refuses a file without exactly one title with an *ImportError that names the
+line.
+
 The package is what the specp command reads documents with.
 
 CONSTANTS
@@ -96,6 +103,28 @@ type Document struct {
 }
     Document is a PRD document: its header and its sections, in reading order.
 
+func Import(markdown []byte, path string) (*Document, error)
+    Import reads a Markdown PRD into a document: the # title, and a section for
+    every ## heading, in the file's order, of the kind its heading names, or
+    custom. path is the name the Markdown was given under: it is the document's
+    source, and a base name NN-name.md gives its id and name. It reads no file
+    and no clock, so the same Markdown always gives the same document (ADR 14),
+    and it sets no x- key, which are an application's data (ADR 18).
+
+    Lines inside a fenced block are text, never a heading or a list entry. A
+    first line that is an HTML comment, as a render opens with, is skipped; text
+    between the title and the first ## heading is the custom section preamble.
+    The intent keeps its body, less the empty lines around it, as its text.
+    Requirements and Verified External API make an item of each ### heading; any
+    other section whose body is an optional text and one list to its end makes
+    an item of each entry, and keeps a body of any other form whole as its text.
+    Every section and item gets an id unique in the document, in document order.
+    Import infers no refs, covers, suggested marks or authors, and nests no
+    items.
+
+    A file that is empty, opens with frontmatter, has no # title before its
+    first ## heading or has a second # title is refused with an *ImportError.
+
 func Load(path string) (*Document, error)
     Load reads the document at path. It refuses a file that is not JSON,
     or that does not validate against prd.v1.json, with a *LoadError, and reads
@@ -104,6 +133,15 @@ func Load(path string) (*Document, error)
 func (d Document) MarshalJSON() ([]byte, error)
 
 func (d *Document) UnmarshalJSON(data []byte) error
+
+type ImportError struct {
+	Line   int
+	Reason string
+}
+    ImportError is why Import refused a Markdown file: the reason, and the line
+    it concerns, counted from 1, or 0 when it concerns no line.
+
+func (e *ImportError) Error() string
 
 type Item struct {
 	ID        string   `json:"id"`
