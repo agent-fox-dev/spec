@@ -61,14 +61,15 @@ text, items}`. The kinds are `intent`, `goals`, `non_goals`, `background`,
   `provisional` (answered, and the answer is uncertain) or `settled`; in
   `external_api`, `verified`, `unverified` or `not_found`.
 - `reason`: a decision's one line of why. `by`: `person` or `assistant`,
-  who settled it.
+  who made the decision: who settled it, or, for an open one, whose
+  suggested answer its text is.
 - `suggested: true`: written by the assistant and not yet confirmed by the
   person. It goes when the person confirms the draft that holds the item.
 - `refs`: typed pointers, each `{to, target, version, note}`. `to` is `item`
   (target an id of this document), `file` (a repository-relative path),
-  `spec` (a package's spec id), `prd` (another PRD), `adr`, `package` (a
-  library as its manifest names it, with the `version` that was read) or
-  `url`.
+  `spec` (a package's spec id), `prd` and `adr` (a repository-relative
+  path, as for `file`: `docs/adr/12-….md`, not `12`), `package` (a library
+  as its manifest names it, with the `version` that was read) or `url`.
 - `x-` keys, anywhere: kept and never rendered.
 
 **A split** is the `split` section: one item per **part**, in implementation

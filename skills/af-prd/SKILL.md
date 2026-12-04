@@ -48,8 +48,8 @@ nothing, the defaults below apply.
 
 This is a conversation, and the person's answers are its input. It has one
 direction all the same: input, orientation, survey, draft, gaps, check,
-save, report. You stop for the person's answers to the gap questions (§5) and
-for nothing else. Do not ask whether to start the draft, whether a section
+save, report. You stop for the person's answers to the gap questions (§5)
+and to a proposed split (§6), and for nothing else. Do not ask whether to start the draft, whether a section
 reads well, or whether to go on to the check. Show the draft and every
 revision as you make them; the person steers by answering and interrupting.
 
@@ -70,8 +70,8 @@ The argument the skill was given is one of:
   document (`.prd.json`) is revised as a document. A Markdown PRD is revised
   as Markdown, unless the person asks for a document: then
   `specp --import <file.md>` brings it in beside the Markdown, and the run
-  goes on from the document, adding the refs, `suggested` marks and open
-  decisions the import does not infer;
+  goes on from the document, adding the refs, `suggested` marks and `by`
+  the import does not infer, and an open decision for each gap;
 - an issue or pull-request URL: read the issue and its comments (with `gh`
   where it is installed), as `spec` would;
 - absent: ask what they want to build, and what prompted it.
@@ -167,8 +167,9 @@ half-written lands in the working tree:
   the person reads a PRD.
 
 Without `specp`, write the draft as Markdown and show it; a gap is a
-numbered `## Design Decisions` entry marked **open**, with the question and
-the answer you would choose. Do not save it yet.
+numbered `## Design Decisions` entry in the form a render gives an open
+decision, `**the question** (open) the answer you would choose`, which the
+import and `{{invoke af-spec}}` read as open. Do not save it yet.
 
 Two rules of the shape are refusals, so they are here as well as there.
 `## Intent` is **required**, spelled exactly so on a line of its own: `spec`'s

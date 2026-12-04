@@ -99,7 +99,9 @@ sure of. No YAML frontmatter either: `spec` writes the frontmatter of the
 package's `prd.md` itself (identity, status, `source`), and its PRD phase may
 not submit a body that has one.
 
-A PRD may be the render of a document ([prd-document.md](prd-document.md)), which then also holds `## Sequencing` for a split and the document's custom sections, each under its own title.
+A PRD may be the render of a document ([prd-document.md](prd-document.md)),
+which then also holds `## Sequencing` for a split and the document's custom
+sections, each under its own title.
 
 ## No vague words
 

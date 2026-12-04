@@ -18,9 +18,9 @@ Read `.specs/steering.md`, the project's steering directives:
 
 Do not read the rest of `docs/` to orient yourself. A spec package holds what
 a change needs from the PRDs in `.specs/prd/` and, for older ones,
-`docs/prd/`. The reference docs describe the
-code, and the code is authoritative: open one only to update it, at the
-section the change makes wrong, found by searching it.
+`docs/prd/`. The reference docs describe the code, and the code is
+authoritative: open one only to update it, at the section the change makes
+wrong, found by searching it.
 
 A subagent that is handed a brief by a session which did these steps works
 from the brief, and does not repeat steps 1 and 2.

@@ -54,7 +54,8 @@ outcome in the result file and nothing written to the repository:
   its `about` (`no_open_decisions: data-retention, retry-limit`). Where
   `specp` is not installed, the render beside the document is the input, as
   [prd-document.md](prd-document.md) says, and a decision it marks `(open)`
-  is the same refusal.
+  is the same refusal; with no render there, `reason` says `specp` is
+  needed.
 - `refused_dirty`: the working tree has uncommitted changes.
 - `refused_already_specified`: the input's intent is the intent of an
   existing `active` or `sealed` package (§2). The result's `package` names
@@ -176,7 +177,8 @@ it says: the run writes its first part as the package, and lists the
 others in `remaining_scopes`, in their order, each with:
 
 - `name`: the part's package name, its id with underscores for hyphens;
-- `summary`: the part's text, as one sentence;
+- `summary`: the part's text as one sentence, or its package name where
+  it has none;
 - `text`: the document's path and the part, by id, with the requirement
   items it `covers`, by id and title: enough to be the input of a later run
   on its own.

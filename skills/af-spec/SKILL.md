@@ -62,7 +62,8 @@ You stop short of a written package, and say why, for these reasons only:
   person has not said what this package changes (§2);
 - the work does not fit one package and the person has not chosen the scope
   to write first (§4);
-- the PRD is a document whose `ready` is false (§1);
+- the PRD is a document whose `ready` is false, or, without `specp`, has
+  no render beside it (§1);
 - `speca` refuses to read the spec root, or the spec root is not writable.
 
 Everything else is information, not a stop: a dependency that is not sealed,
@@ -97,8 +98,8 @@ intent, refs, profile and confirmed split carry into the package as that
 file says.
 
 With `--unattended` the run goes from its input, a path to a text file
-holding the idea, a path to a PRD, or a draft package, to its report
-without asking anything: [references/unattended.md](references/unattended.md),
+holding the idea, a path to a PRD or PRD document, or a draft package, to
+its report without asking anything: [references/unattended.md](references/unattended.md),
 which also says what `--result`, `--number`, `--no-activate`, `--defect`
 and `--findings` do, with or without `--unattended`.
 
