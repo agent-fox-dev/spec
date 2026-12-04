@@ -31,10 +31,11 @@ SPECRUN_LDFLAGS = -ldflags "\
   -X github.com/agent-fox-dev/spec/internal/specrun.builtSkillSHA256=$(SKILL_SHA256)"
 
 .PHONY: build
-build: ## Install the spec, specr, speca and specrun commands
+build: ## Install the spec, specr, speca, specp and specrun commands
 	CGO_ENABLED=0 go install $(LDFLAGS) ./cmd/spec
 	CGO_ENABLED=0 go install $(LDFLAGS) ./cmd/specr
 	CGO_ENABLED=0 go install $(LDFLAGS) ./cmd/speca
+	CGO_ENABLED=0 go install $(LDFLAGS) ./cmd/specp
 	@test -n "$(SKILL_SHA256)" || { echo "make build: the af-impl render failed; specrun would carry no skill hash" >&2; exit 1; }
 	CGO_ENABLED=0 go install $(SPECRUN_LDFLAGS) ./cmd/specrun
 
@@ -104,7 +105,9 @@ SCHEMAS_DIR := $(CURDIR)/afspec/schemas
 
 # Regenerate the Go artifact types from the bundled JSON Schemas.
 # The canonical schemas live in specification/schemas/; the copies under
-# afspec/schemas/ are what the library compiles and embeds.
+# afspec/schemas/ are what the library compiles and embeds, and
+# prddoc/schemas/prd.v1.json is prddoc's copy of prd.v1.json, kept byte for
+# byte (a prddoc test compares the two).
 # --only-models: structural checking belongs to Validate(), which runs the
 # compiled schemas. Generated UnmarshalJSON methods would duplicate it and
 # would also reject the empty scaffold CreateSpec writes, which Save and

@@ -1,5 +1,5 @@
-// Package envelope defines the JSON that the spec, specr and speca commands
-// write to stdout, as Go types a program can decode it into.
+// Package envelope defines the JSON that the spec, specr, speca and specp
+// commands write to stdout, as Go types a program can decode it into.
 //
 // Every command writes exactly one JSON object on every program-driven path,
 // including the failing ones: an Envelope. Its result property holds the
@@ -8,6 +8,7 @@
 //	spec   a SpecResult    the package(s) a run wrote
 //	specr  a RenderResult  a package rendered as Markdown
 //	speca  an AdminResult  a package's state, its verdict, the list of packages, or a change to its tasks
+//	specp  a PRDResult     a PRD document read, and its render
 //
 // Decode a command's output with the function for its result:
 //

@@ -1,0 +1,301 @@
+{
+  "tool": "specp",
+  "description": "Reads a PRD document (NN-name.prd.json), refuses one that is not JSON or does not validate against prd.v1.json, and renders it as a Markdown PRD; --render writes the render beside the document. --schema prints this description and --version the build. spec writes a package from an idea, specr renders one, speca reports and changes its state, specp reads and renders a PRD document.",
+  "input": {
+    "description": "Exactly one PRD document: a path to a file whose name ends in .prd.json.",
+    "examples": [
+      "docs/prd/10-keep-a-prd-as-a-document.prd.json"
+    ]
+  },
+  "flags": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "dry-run": {
+        "type": "boolean",
+        "default": false,
+        "description": "with --render: say whether the render would be written, and write nothing"
+      },
+      "render": {
+        "type": "boolean",
+        "default": false,
+        "description": "write the render beside the document as NN-name.md, unless it already holds the same bytes"
+      }
+    }
+  },
+  "result": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "tool": {
+        "type": "string",
+        "description": "the command that wrote this envelope"
+      },
+      "version": {
+        "type": "string",
+        "description": "the command's build identity"
+      },
+      "ok": {
+        "type": "boolean",
+        "description": "true only when the command did the whole job it was asked to do; never true beside a non-zero exit_code or an error"
+      },
+      "status": {
+        "type": "string",
+        "description": "the outcome in words, derived from exit_code: done (0), failed (1) or usage (2)"
+      },
+      "exit_code": {
+        "type": "integer",
+        "description": "the process exit code: 0 done, 1 failed, 2 usage error"
+      },
+      "summary": {
+        "type": "string",
+        "description": "one sentence on the outcome, at most 200 characters"
+      },
+      "error": {
+        "type": "object",
+        "description": "what failed and where; present exactly when ok is false",
+        "properties": {
+          "stage": {
+            "type": "string",
+            "description": "the step that failed"
+          },
+          "category": {
+            "type": "string",
+            "description": "the kind of failure, which says whether re-running could help; an open set"
+          },
+          "message": {
+            "type": "string",
+            "description": "what failed, in words"
+          },
+          "retryable": {
+            "type": "boolean",
+            "description": "whether re-running the identical command could succeed"
+          },
+          "resumable": {
+            "type": "boolean",
+            "description": "whether re-running the same input continues the work rather than starting it over"
+          },
+          "fix_hint": {
+            "type": "object",
+            "description": "a mechanical remedy, where one is known",
+            "properties": {
+              "flag": {
+                "type": "string",
+                "description": "the flag to change"
+              },
+              "env": {
+                "type": "array",
+                "description": "the environment variables, one of which supplies what is missing",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "valid": {
+                "type": "array",
+                "description": "the values the flag accepts here",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "current": {
+                "type": "number",
+                "description": "the flag's value on this run"
+              },
+              "suggest": {
+                "type": "number",
+                "description": "a value to try instead"
+              }
+            },
+            "required": []
+          }
+        },
+        "required": [
+          "stage",
+          "category",
+          "message",
+          "retryable",
+          "resumable"
+        ]
+      },
+      "warnings": {
+        "type": "array",
+        "description": "what went differently than intended without stopping the run",
+        "items": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "a stable code naming the cause; an open set"
+            },
+            "severity": {
+              "type": "string",
+              "description": "high when the result is not quite what it appears to be, low when informational"
+            },
+            "stage": {
+              "type": "string",
+              "description": "the step that raised it"
+            },
+            "message": {
+              "type": "string",
+              "description": "what happened, in words"
+            }
+          },
+          "required": [
+            "code",
+            "severity",
+            "stage",
+            "message"
+          ]
+        }
+      },
+      "result": {
+        "type": "object",
+        "description": "the command's own result",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "the document that was read, as the input named it"
+          },
+          "id": {
+            "type": "string",
+            "description": "the document's number, from its id; absent when it has none"
+          },
+          "name": {
+            "type": "string",
+            "description": "the document's name, from its name; absent when it has none"
+          },
+          "title": {
+            "type": "string",
+            "description": "the document's title"
+          },
+          "status": {
+            "type": "string",
+            "description": "the document's status, draft or ready; absent when it has none"
+          },
+          "rendered": {
+            "type": "string",
+            "description": "with --render: written when the render beside the document was written, unchanged when it already held the same bytes; absent without --render"
+          },
+          "render_file": {
+            "type": "string",
+            "description": "with --render: the path of the render beside the document, NN-name.md"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "true when --dry-run left the render beside the document as it was; rendered then says what --render would have done"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "the render of the document as a Markdown PRD; absent with --render, which writes it beside the document instead"
+          }
+        },
+        "required": [
+          "file",
+          "title"
+        ]
+      },
+      "artifacts": {
+        "type": "array",
+        "description": "what the run produced, read off facts the command holds",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "description": "what the entry is; its other fields are the ones of its kind",
+              "enum": [
+                "spec_package",
+                "comment",
+                "markdown_file"
+              ]
+            },
+            "path": {
+              "type": "string",
+              "description": "spec_package, markdown_file: the path written"
+            },
+            "id": {
+              "type": "string",
+              "description": "spec_package: the spec id"
+            },
+            "valid": {
+              "type": "boolean",
+              "description": "spec_package: whether the package validates"
+            },
+            "url": {
+              "type": "string",
+              "description": "comment: the comment's URL"
+            },
+            "role": {
+              "type": "string",
+              "description": "comment: which comment it is"
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "true when it would have been written but for --dry-run"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      },
+      "next": {
+        "type": "array",
+        "description": "the invocations a caller would plausibly make next",
+        "items": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string",
+              "description": "the command to run"
+            },
+            "input": {
+              "type": "string",
+              "description": "its one positional input"
+            },
+            "flags": {
+              "type": "array",
+              "description": "the flags to add, each value its own element",
+              "items": {
+                "type": "string"
+              }
+            },
+            "why": {
+              "type": "string",
+              "description": "why a caller would run it"
+            }
+          },
+          "required": [
+            "tool",
+            "input",
+            "flags",
+            "why"
+          ]
+        }
+      },
+      "duration_ms": {
+        "type": "integer",
+        "description": "wall-clock time of the run, in milliseconds"
+      },
+      "started_at": {
+        "type": "string",
+        "description": "when the run started, RFC 3339 in UTC"
+      }
+    },
+    "required": [
+      "tool",
+      "version",
+      "ok",
+      "status",
+      "exit_code",
+      "summary",
+      "duration_ms",
+      "started_at"
+    ]
+  },
+  "exit_codes": {
+    "0": "read",
+    "1": "failed: the file is not JSON or does not validate against prd.v1.json, or the render could not be written; the stage is named in error",
+    "2": "usage error: no file, a path that is no regular file, a name that does not end in .prd.json, or a flag that cannot hold; nothing was read"
+  }
+}

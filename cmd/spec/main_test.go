@@ -65,6 +65,9 @@ func TestHelp_NamesTheSiblingsAndSaysADryRunWritesNoFiles(t *testing.T) {
 			}
 			help := stderr.String()
 			siblingLine(t, tc.name, help)
+			if !strings.Contains(help, "specp reads and renders a PRD document") {
+				t.Errorf("the help does not name specp:\n%s", help)
+			}
 			if flat := strings.Join(strings.Fields(help), " "); !strings.Contains(flat, "--dry-run changes nothing: it writes no files") {
 				t.Errorf("the help does not say --dry-run writes no files:\n%s", help)
 			}

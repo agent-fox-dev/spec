@@ -25,6 +25,9 @@ func TestHelp_GoesToStderrAndDescribesEveryForm(t *testing.T) {
 				t.Fatalf("code %d, stdout %q", code, stdout.String())
 			}
 			siblingLine(t, flag, stderr.String())
+			if !strings.Contains(stderr.String(), "specp reads and renders a PRD document") {
+				t.Errorf("the help does not name specp:\n%s", stderr.String())
+			}
 			help := strings.Join(strings.Fields(stderr.String()), " ") // the help wraps its lines
 			for _, want := range []string{
 				"speca [flags] <spec>", "speca --list", "speca <spec> --validate", "Examples:", "Exit codes:",

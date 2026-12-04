@@ -3,11 +3,137 @@
   "spec_id": "32",
   "spec_name": "prd_document_render",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-04T13:35:50Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestRead_AnswersForADocumentThatValidates",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            },
+            {
+              "test": "./prddoc:TestLoad_KeepsExtensionKeysThroughAMarshal",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestRead_RefusesAFileThatIsNotADocument",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            },
+            {
+              "test": "./prddoc:TestLoad_ListsEveryProblemInPointerOrder",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            },
+            {
+              "test": "./prddoc:TestLoad_RefusesAFileThatIsNotJSON",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestUsage_RefusesAnInvocationBeforeAnythingIsRead",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestSchemaGolden",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            },
+            {
+              "test": "./cmd/specp:TestSchemaDocument",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.5",
+          "tests": [
+            {
+              "test": "./cmd/specp:TestVersion_PrintsTheToolAndTheBuild",
+              "failed": {
+                "at": "2026-12-04T13:29:03Z",
+                "tree": "7132465b2b4dad5fc9d62e41a006d32955bd77a7"
+              },
+              "passed": {
+                "at": "2026-12-04T13:35:48Z",
+                "tree": "b18d642afb03c4d5849a295b20a599320b159dbd"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,
