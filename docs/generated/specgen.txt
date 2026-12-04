@@ -54,6 +54,14 @@ const (
     Scope states, as reported in Result.Split.
 
 const (
+	// PartKept means one scope delivers the part alone, in the parts' order.
+	PartKept = envelope.PartKept
+	// PartChanged means the part was merged, divided or moved.
+	PartChanged = envelope.PartChanged
+)
+    Part outcomes, as reported in Result.Parts.
+
+const (
 	// CategoryInvalid means the package was generated and does not satisfy
 	// the format's rules, its own or those across specs. The files are on
 	// disk and the errors name the rules, because a spec you can read and fix
@@ -131,6 +139,8 @@ func PatchToolName(step afspec.GenerationStep) string
 
 func Preflight(ctx context.Context, o Options) (*Result, *Failure)
     Preflight validates the run options before spending turns or tokens.
+    A PRD document is checked first: its must lines are the input's own,
+    and none of the other refusals says anything about it.
 
 func ToolSchema(raw []byte) (*schema.Schema, []string, error)
     ToolSchema converts an afspec JSON Schema document into the structured
@@ -310,6 +320,9 @@ func GeneratePRD(ctx context.Context, o Options) (*Package, string, error)
     GeneratePRD runs spec generation and returns the primary package and its
     directory.
 
+type PartReport = envelope.PartReport
+    PartReport is what became of one part of a PRD document's split.
+
 type PlanInput struct {
 	Kind   string `json:"kind"`
 	Origin string `json:"origin"`
@@ -435,6 +448,11 @@ type SplitPlan struct {
 	UpdatedAt string `json:"updated_at"`
 	// Scopes are the specs, first one first.
 	Scopes []PlanScope `json:"scopes"`
+	// Parts is what became of each part of the PRD document the split was
+	// planned for, as the run that planned it decided, so a resumed run
+	// reports it and holds each kept part's package to what it comes after.
+	// Absent for any other input.
+	Parts []PartReport `json:"parts,omitempty"`
 }
     SplitPlan is the record of an input that was more than one spec's worth
     of work: every scope the PRD phase carved it into, in the order they are
@@ -453,6 +471,10 @@ func (p *SplitPlan) Pending() int
 type SplitScope struct {
 	Name  string `json:"name"`
 	Scope string `json:"scope"`
+	// Parts are the ids of the PRD document's parts the scope delivers, and
+	// Reason why it changes one; both are asked for only on a run with parts.
+	Parts  []string `json:"parts,omitempty"`
+	Reason string   `json:"reason,omitempty"`
 }
     SplitScope is one spec's worth of the work, when the input held several.
 

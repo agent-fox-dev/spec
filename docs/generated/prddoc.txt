@@ -45,6 +45,18 @@ const SchemaURL = "https://agent-fox.dev/schemas/prd.v1.json"
 
 FUNCTIONS
 
+func FindPackage(specsDir, target string) (string, bool)
+    FindPackage returns the directory name of the package a spec ref's
+    target names in the spec root specsDir or in its archive, by the rule the
+    refs_exist line checks the ref by, and whether one does. The spec root is
+    searched before the archive.
+
+func LoadMessage(err error) string
+    LoadMessage is how a command words why Load refused a file: for a file that
+    does not validate, every value that fails the schema by its pointer, at
+    most twenty of them and then how many more there are; for any other error,
+    the error itself.
+
 func Render(doc *Document, file string) string
     Render returns the Markdown PRD of doc, file being the document's base name,
     which the opening comment names. It reads no file and no clock, so equal

@@ -128,9 +128,10 @@ cut-down AgentKit, is [ADR 01](adr/01-run-the-spec-command-on-the-agentkit-drive
 ```
 cmd/spec ──> internal/cli ──> internal/agentrun ──> agentkit-go (driver, workspace,
    │              │                                  tools, catalog,
-   │              └──> aflib/issuex                   provider/anthropic)
+   │              ├──> aflib/issuex                   provider/anthropic)
+   │              └──> prddoc (Load, Render, LoadMessage: a PRD document as the input)
    ├──> internal/codeindex ──> agentkit-go/codesearch
-   └──> specgen ──> afspec, internal/{agentrun, authoring, cli, project, repomap, specpkg}, aflib/issuex
+   └──> specgen ──> afspec, prddoc, internal/{agentrun, authoring, cli, project, repomap, specpkg}, aflib/issuex
 ```
 
 Nothing under `internal/` imports `specgen`, and `afspec` imports nothing
@@ -146,12 +147,19 @@ builder's package initialisation was most of what a start cost them.
 ### A run
 
 1. **`internal/cli`** parses the flags, classifies and reads the one input (a
-   file, text, stdin, or a GitHub/GitLab thread through `aflib/issuex`),
+   file, text, stdin, a GitHub/GitLab thread through `aflib/issuex`, or a PRD
+   document, loaded with `prddoc.Load` and kept on `cli.Input.Document`, whose
+   body is its `prddoc.Render`),
    resolves the model (a tier or a catalog id, and its effort) and the
    Anthropic client, builds the run's one code-search index, and builds an
    `agentrun.Runner`. Every refusal up to here happens before a token is spent,
    and `--preflight` stops right after it.
-2. **`specgen.Run`** looks for an unfinished split plan for this input,
+2. **`specgen.Run`** refuses a PRD document whose must lines do not pass
+   (`prddoc.Check`, in `specgen.Preflight`, which `--preflight` shares), reads
+   what the document says beyond its render once (`specgen/prd_document.go`:
+   the intent every PRD keeps, the files to read first, the specs the package
+   depends on, the profile, the provisional decisions and the parts that seed
+   the split; [ADR 34](adr/34-take-a-prd-document-as-specs-input-and-its-split-as-advice.md)), looks for an unfinished split plan for this input,
    detects the project's language (`internal/project`), lists the existing
    specs, and builds the repository map once (`internal/repomap`).
 3. The **PRD phase** runs, unless a plan is being resumed. It may report a

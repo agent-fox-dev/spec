@@ -151,6 +151,12 @@ const (
     Scope states, as reported in SpecResult.Split.
 
 const (
+	PartKept    = "kept"
+	PartChanged = "changed"
+)
+    Part outcomes, as reported in SpecResult.Parts.
+
+const (
 	// SeverityCritical means the package would specify the wrong thing.
 	SeverityCritical = "critical"
 	// SeverityMajor means a requirement would be missing or untestable.
@@ -737,6 +743,14 @@ type PackageInfo struct {
     PackageInfo is one entry of AdminResult.Packages. A package that did not
     load holds spec_dir and load_error and nothing else.
 
+type PartReport struct {
+	Part    string   `json:"part"`
+	Outcome string   `json:"outcome"`
+	Scopes  []string `json:"scopes"`
+	Reason  string   `json:"reason,omitempty"`
+}
+    PartReport is what became of one part of a PRD document's split.
+
 type PhaseInfo struct {
 	Name                string         `json:"name"`
 	Scope               string         `json:"scope,omitempty"`
@@ -931,6 +945,8 @@ type SpecResult struct {
 	// Split is every scope of the split with its state: done, invalid,
 	// failed or pending. Empty when the input was one spec's worth of work.
 	Split []ScopeReport `json:"split,omitempty"`
+	// Parts is what became of each part of a PRD document's split.
+	Parts []PartReport `json:"parts,omitempty"`
 	// SplitPlan is the plan file left in the spec root while the split is
 	// unfinished. Running spec on the same input again resumes from it.
 	SplitPlan string `json:"split_plan,omitempty"`
@@ -1041,6 +1057,10 @@ const (
 	WarnInputLooksLikePath       WarnCode = "input_looks_like_path"
 	WarnCommentsUnreadable       WarnCode = "comments_unreadable"
 	WarnCommentsTruncated        WarnCode = "comments_truncated"
+	WarnPRDStatusDraft           WarnCode = "prd_status_draft"
+	WarnPRDSpecRefUnknown        WarnCode = "prd_spec_ref_unknown"
+	WarnPRDSplitSuggested        WarnCode = "prd_split_suggested"
+	WarnPRDSplitIncomplete       WarnCode = "prd_split_incomplete"
 	WarnEffortClamped            WarnCode = "effort_clamped"
 	WarnCodeSearchUnavailable    WarnCode = "code_search_unavailable"
 	WarnSpecsDirUnreadable       WarnCode = "specs_dir_unreadable"

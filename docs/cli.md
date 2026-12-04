@@ -29,6 +29,7 @@ still gets one object to parse.
 ```sh
 spec "a cache in front of the widget catalog, with a TTL"
 spec ./docs/prds/widget-cache.md --architecture
+spec .specs/prd/10-widget-cache.prd.json
 spec https://github.com/acme/widgets/issues/42 --comment
 spec - < idea.md
 spec ./idea.md --dry-run
@@ -42,7 +43,8 @@ forces the classification instead.
 | The argument is | Then it is | What is used |
 |---|---|---|
 | a GitHub or GitLab issue or pull/merge-request URL, a tab of one (`…/pull/42/files`) included | `issue` | the issue, its body and its comments |
-| a path to a readable regular file | `file` | the file's contents |
+| a path to a readable regular file whose name ends in `.prd.json` | `prd` | the PRD document's render (see [A PRD document](#a-prd-document)) |
+| a path to any other readable regular file | `file` | the file's contents |
 | `-` | `stdin` | everything piped in |
 | anything else | `text` | the text itself |
 
@@ -56,6 +58,99 @@ text, and reported as `input.truncated` with an `input_truncated` warning. An
 issue with more comments than the forge client reads (five pages) is reported
 as `input.comments_truncated`. `--context` is measured against the same bound:
 input and context together over it is a usage error.
+
+### A PRD document
+
+A file whose name ends in `.prd.json`, or any regular file given with
+`--input-kind prd`, is read as a PRD document (see [the `specp`
+command](specp.md)): `input.kind` is `prd`, `input.origin` the path as given,
+cleaned, and `input.bytes` the size of its render. The JSON is read whole, and
+the 256 KB bound applies to the render, which is what the PRD phase reads.
+`--input-kind file` reads a `*.prd.json` file as plain text; a document in a
+file named otherwise is a `file` input unless `--input-kind prd` says so.
+
+Two refusals come before any model call, the same with and without
+`--preflight`, each exit 1 at stage `input`, category `input`, with nothing
+written:
+
+- a file that is not JSON, or does not validate against `prd.v1.json`, in the
+  words `specp` uses: `<file> does not follow prd.v1.json (2 errors): "/sections/0/kind": …`,
+  every failing value by its JSON pointer, at most twenty and then
+  `and N more`;
+- a document that does not pass the three must lines of its checklist, each
+  failing line with what it is about:
+  `the PRD document .specs/prd/10-name.prd.json is not ready to be specified: no_open_decisions: deadline, event-outcomes; run specp .specs/prd/10-name.prd.json --check for its checklist`.
+
+A document whose `status` is `draft`, or that has none, is not refused: the run
+goes on with a `prd_status_draft` warning naming it.
+
+What the document says, the run uses:
+
+- **The render is the input.** The PRD phase reads the document's render,
+  made from the JSON in memory; a `.md` file beside the document is never
+  read.
+- **The intent is kept.** A PRD whose `## Intent` is not the document's intent
+  text, verbatim (the empty lines around it aside), is turned back to the phase
+  that wrote it (`intent_not_verbatim`), the PRD phase of every scope of a
+  split and an `--adversarial` revision alike. The package's `prd.md` keeps the
+  document's intent, and its `source` is the document's path.
+- **Files.** Every `file` ref of an item or a nested item that names a regular
+  file of the repository is named to the PRD phase as a file to read first,
+  once each, in document order, and comes first in `result.relevant_files`,
+  whatever the phase adds or leaves out. One that names nothing is left out
+  with a `relevant_files_unavailable` warning naming it.
+- **Specs.** Every `spec` ref is looked up by number (`9` names `09_name`) or
+  by directory name, in the spec root and its `archive/`. One that names no
+  package is left out with a `prd_spec_ref_unknown` warning. The package's
+  `tasks.json` must depend on each of the others: a tasks submission that
+  lacks one is turned back, naming the missing numbers.
+- **Profile.** A document's `profile` is the package's, whatever the PRD
+  phase submits; without one the phase decides.
+- **Provisional decisions.** Decisions whose `state` is `provisional` are
+  named to the PRD phase, by question and answer, as ones it may revisit.
+
+#### A document's split
+
+When the document's `split` section has at least one part and no part is
+`suggested`, the PRD phase of the whole input is shown the parts, in order,
+each as the package it becomes (its id with `-` as `_`), with its text, the
+titles of the requirement items it covers and the parts it comes after. The
+split is advice: the phase may keep, merge, divide or reorder the parts, and
+must account for every one. Each scope of its `recommended_split` then names
+the parts it delivers (`parts`) and, where it changes one, why (`reason`). A
+submission is turned back (`invalid_parts`) when a part is in no scope, a scope
+names a part the document does not have, a changed part has no reason, or a
+document of two or more parts gets no split at all. A document of one part
+needs no split: its one package keeps it.
+
+A part is **kept** when exactly one scope delivers it, that scope delivers no
+other part, and the scopes of the kept parts stand in the parts' order; where
+moved parts break that order, the largest set of parts that keeps it is kept,
+earlier parts first on a tie. Every other part is **changed**. A kept part's
+scope is named after the part, whatever name the phase gave it (`--name`
+still names the first package), and its package's `tasks.json` must depend on
+the earlier packages of the split that deliver the parts its `after` names.
+
+`result.parts` says what became of each part, one entry per part of the
+document in its order, beside `result.split`, which lists the packages:
+
+```json
+"parts": [
+  { "part": "forge-client-reads", "outcome": "kept", "scopes": ["forge_client_reads"] },
+  { "part": "forge-writes", "outcome": "changed", "scopes": ["forge_issue_writes", "forge_label_writes"],
+    "reason": "issue and label writes take different permissions, so each is a package" }
+]
+```
+
+`reason` is present for `changed` only. The split plan keeps the parts, so a
+run that resumes the split reports them as the first run decided them; a plan
+made for a document is matched by its path, and an edited document resumes
+with `split_plan_stale`. Without a `split` section, with one that has no
+parts, or with a `suggested` part, the work is split from the prose as for any
+input and `result.parts` is absent; a `suggested` part also raises
+`prd_split_suggested`. A split whose parts are all confirmed and that fails the
+checklist's `split_covers` line is shown all the same, with a
+`prd_split_incomplete` warning naming what the line is about.
 
 Flags may come before or after the input.
 
@@ -393,7 +488,7 @@ lines of a scope carry its label (`scope 2 of 4 (issuex_github): …`).
 The split is recorded in the spec root as `<first_scope>.split.json` while it
 is unfinished. A run that stops early leaves the plan and the packages it
 wrote, and **running `spec` on the same input again resumes from the scope
-that failed**. A file or issue input is matched by where it came from; text and
+that failed**. A file, PRD document or issue input is matched by where it came from; text and
 stdin by content. A plan for a different input is reported
 (`split_plan_foreign`) and left alone. `--dry-run` writes no plan and resumes
 none.
@@ -476,7 +571,7 @@ spec ./idea.md --phase-model prd=ADVANCED      # STANDARD, with the PRD on ADVAN
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--input-kind` | guess | force the input's classification: `file`, `text`, `issue` or `stdin`; a mismatch is a usage error raised before anything is read or fetched |
+| `--input-kind` | guess | force the input's classification: `file`, `prd`, `text`, `issue` or `stdin`; a mismatch is a usage error raised before anything is read or fetched |
 | `--dry-run` | off | write nothing to disk or to a forge: no package, no plan, no comment. The phases still run and the package that would have been written is reported, its `spec_package` artifact marked `"dry_run": true` |
 | `--preflight` | off | run every check that would refuse the run, then stop before any model phase (see below) |
 | `--detail` | `summary` | `summary` prints the trimmed `result`, `full` everything computed |
@@ -500,8 +595,9 @@ exit code. One whose checks pass exits 0 with `result.stage` `preflight`,
 `result.preflight` (one `{check, ok, detail}` per check, including the
 informational `symbol_backend`, `code_search_index` and `phase_models` — the
 model and effort each phase will run on, e.g.
-`prd claude-opus-5-5/xhigh; requirements claude-opus-5-5/high; …`) and
-`result.estimate`:
+`prd claude-opus-5-5/xhigh; requirements claude-opus-5-5/high; …`, and for a
+PRD document that passes its must lines `prd_document`, with its path as the
+detail) and `result.estimate`:
 
 ```json
 "estimate": {
@@ -686,11 +782,13 @@ When the input was more than one spec's worth of work: `follow_on_specs` (the
 further packages, each with the same fields), `split` (every scope with its
 `status`: `done`, `invalid`, `failed` or `pending`, and for the packages this
 run wrote `valid`, `error_count`, `open_questions_count`, `trace_gaps`) and
-`split_plan` (present only while the split is unfinished).
+`split_plan` (present only while the split is unfinished). When the input was
+a PRD document whose split seeded the run: `parts` (see [a document's
+split](#a-documents-split)).
 
 Under `--detail summary` (the default) `result` keeps `spec_dir`, `spec_id`,
 `spec_name`, `status`, `artifacts`, `validation` without its warnings,
-`traceability`, `open_questions`, `review` without its `rounds`, `split`, and on a `--preflight` run `stage`,
+`traceability`, `open_questions`, `review` without its `rounds`, `split`, `parts`, and on a `--preflight` run `stage`,
 `preflight` and `estimate`. `result.detail` says which view was printed.
 
 ### Warning codes
@@ -699,6 +797,7 @@ Under `--detail summary` (the default) `result` keeps `spec_dir`, `spec_id`,
 |---|---|---|
 | `input_truncated` | high | input |
 | `input_looks_like_path` | high | input |
+| `prd_status_draft` | low | input |
 | `comments_unreadable` | low | input |
 | `comments_truncated` | low | input |
 | `effort_clamped` | low | preflight |
@@ -711,6 +810,9 @@ Under `--detail summary` (the default) `result` keeps `spec_dir`, `spec_id`,
 | `scope_renamed` | low | prd |
 | `scope_count_mismatch` | low | prd |
 | `relevant_files_unavailable` | low | prd |
+| `prd_spec_ref_unknown` | low | prd |
+| `prd_split_suggested` | low | prd |
+| `prd_split_incomplete` | low | prd |
 | `tool_errors` | low | phase |
 | `split_plan_foreign` | low | split |
 | `split_plan_unreadable` | low | split |
