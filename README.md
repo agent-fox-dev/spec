@@ -97,13 +97,18 @@ each, is in [docs/spec-kit-comparison.md](docs/spec-kit-comparison.md).
 Three steps, and a command or skill for each.
 
 1. **Write the PRD.** Prose with a hashed `## Intent`, goals, non-goals and
-   the decisions already taken. The `af-prd` skill writes it with a person;
-   the `spec` command writes it itself from an idea, an issue or a file,
-   records every open question it had to settle, and decides whether the
-   change fits a `lite` package. Given a PRD document (`NN-name.prd.json`,
-   see `specp`), `spec` refuses one that is not ready before any model call,
-   keeps its intent, depends on the specs it names, takes its profile, and
-   starts the split from its parts, reporting what became of each.
+   the decisions already taken. The `af-prd` skill writes it with a person
+   as a PRD document, `.specs/prd/NN-name.prd.json` with its Markdown render
+   beside it: what it wrote stays `suggested` until the person confirms it,
+   every gap is an open decision until answered, and it saves the document
+   only when `specp --check` passes its must lines. The `spec` command can
+   instead write the PRD itself from an idea, an issue or a file: it records
+   every open question it had to settle, and decides whether the change fits
+   a `lite` package. Given a PRD document (`NN-name.prd.json`, see `specp`),
+   `spec` refuses one that is not ready before any model call, keeps its
+   intent, depends on the specs it names, takes its profile, and starts the
+   split from its parts, reporting what became of each; the `af-spec` skill
+   takes a document the same way.
 2. **Generate the package.** `spec` turns the PRD into `requirements.json`,
    where every criterion carries its check and every path its smoke check,
    and `tasks.json`, the flat list of tasks that own the criteria. Each file

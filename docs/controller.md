@@ -37,7 +37,8 @@ nothing.
 `af-spec` run without any of these arguments behaves as it always has.
 
 The input of an unattended run is a path to a text file holding the idea, a
-path to a PRD, or a draft package.
+path to a PRD, a path to a PRD document (`NN-name.prd.json`), or a draft
+package.
 
 ### Branches and commits
 
@@ -55,7 +56,7 @@ instruction of the repository still holds.
 | `written` | The package validates, was committed and pushed; activated, or left a draft under `--no-activate`. | yes |
 | `invalid` | The package does not validate after the repair loop; committed and pushed as a draft, with `failing_rules`. | yes |
 | `push_failed` | The package was committed and the push was refused; `reason` holds git's message. | yes, the commit |
-| `refused_input` | The input does not exist, is empty, or is an `active` or `sealed` package; `--defect` given a package (`--defect takes a description, not a package`); `--findings` given a package that is not a draft (`<NN> is <status>; only a draft is revised`). | no |
+| `refused_input` | The input does not exist, is empty, or is an `active` or `sealed` package; a PRD document whose checklist is not ready (`specp <file> --check` gives `ready: false`; `reason` names each failing must line with what it is about); `--defect` given a package (`--defect takes a description, not a package`); `--findings` given a package that is not a draft (`<NN> is <status>; only a draft is revised`). | no |
 | `refused_dirty` | The working tree has uncommitted changes. | no |
 | `refused_already_specified` | The input's intent is that of an existing `active` or `sealed` package, which `reason` names. | no |
 | `refused_spec_root` | `speca` cannot read the spec root, or it is not writable. | no |

@@ -12,10 +12,12 @@ takes the place of a stop, a branch or a commit.
 
 ## The input
 
-The input is one of three, and nothing else:
+The input is one of four, and nothing else:
 
 - a path to a text file holding the idea;
 - a path to a PRD;
+- a path to a PRD document (`.prd.json`), taken as
+  [prd-document.md](prd-document.md) says;
 - a draft package (`.specs/17_name`, or `17`), to finish or repair as §1
   says, or, with `--findings <file>`, to revise (below).
 
@@ -47,6 +49,13 @@ outcome in the result file and nothing written to the repository:
 - `refused_input`: the input path does not exist, is empty, or names an
   `active` or `sealed` package. The result's `package` names that package,
   where it is one.
+- `refused_input` too for a PRD document that `specp <file> --check` says
+  is not ready (`ready: false`): `reason` names each failing must line with
+  its `about` (`no_open_decisions: data-retention, retry-limit`). Where
+  `specp` is not installed, the render beside the document is the input, as
+  [prd-document.md](prd-document.md) says, and a decision it marks `(open)`
+  is the same refusal; with no render there, `reason` says `specp` is
+  needed.
 - `refused_dirty`: the working tree has uncommitted changes.
 - `refused_already_specified`: the input's intent is the intent of an
   existing `active` or `sealed` package (§2). The result's `package` names
@@ -162,6 +171,17 @@ with:
 - `summary`: one sentence of what it covers;
 - `text`: the part of the input it comes from, complete enough to be the
   input of a later run on its own.
+
+A PRD document with a confirmed split (no part `suggested`) is split as
+it says: the run writes its first part as the package, and lists the
+others in `remaining_scopes`, in their order, each with:
+
+- `name`: the part's package name, its id with underscores for hyphens;
+- `summary`: the part's text as one sentence, or its package name where
+  it has none;
+- `text`: the document's path and the part, by id, with the requirement
+  items it `covers`, by id and title: enough to be the input of a later run
+  on its own.
 
 `--defect` never splits: a fix that does not fit one requirement is written
 as its first part, and the rest is listed the same way.
