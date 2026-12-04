@@ -49,6 +49,13 @@ PRD documents get a public package and a command of their own.
   that the document's own is `""`, and the library's own "at '…'" prefix is
   dropped so the pointer is named once. The message lists at most 20 and then
   says "and N more"; `prddoc.LoadError.Problems` holds all of them.
+- **`prddoc.Render(doc, file)` writes every text as it is, less its trailing
+  newlines**, the intent's text included: nothing else is trimmed, wrapped
+  or escaped. A trailing newline is not part of the paragraph, and the
+  render places the one empty line between blocks itself, so a text that
+  ends in a newline would otherwise put two empty lines in a row. `file` is
+  the document's base name, which the opening comment names; the render
+  reads no file and no clock.
 - **`--schema` and `--version` are named in the description, not in the
   flags object.** `cli.FlagsDocument` leaves the two meta flags out of every
   command's `flags`, and specr's and speca's schema tests assert they are

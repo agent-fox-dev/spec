@@ -3,7 +3,7 @@
   "spec_id": "32",
   "spec_name": "prd_document_render",
   "schema_version": 3,
-  "updated_at": "2026-12-04T13:35:50Z",
+  "updated_at": "2026-12-04T13:40:35Z",
   "tasks": [
     {
       "id": 1,
@@ -137,7 +137,105 @@
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./prddoc:TestRender_HeadsEachSectionByItsKindInTheDocumentsOrder",
+              "failed": {
+                "at": "2026-12-04T13:38:22Z",
+                "tree": "a89b9db20dac7af3388025f34dc83ded229b19e5"
+              },
+              "passed": {
+                "at": "2026-12-04T13:40:34Z",
+                "tree": "fad372180dbde10d012349c3aec831267e0eac4b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./prddoc:TestRender_WritesTheIntentTextByteForByte",
+              "failed": {
+                "at": "2026-12-04T13:38:22Z",
+                "tree": "a89b9db20dac7af3388025f34dc83ded229b19e5"
+              },
+              "passed": {
+                "at": "2026-12-04T13:40:34Z",
+                "tree": "fad372180dbde10d012349c3aec831267e0eac4b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./prddoc:TestRender_GivesTheSameBytesForTheSameDocument",
+              "failed": {
+                "at": "2026-12-04T13:38:22Z",
+                "tree": "a89b9db20dac7af3388025f34dc83ded229b19e5"
+              },
+              "passed": {
+                "at": "2026-12-04T13:40:34Z",
+                "tree": "fad372180dbde10d012349c3aec831267e0eac4b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./prddoc:TestRender_HeadsACustomSectionByItsTitleOrItsID",
+              "failed": {
+                "at": "2026-12-04T13:38:22Z",
+                "tree": "a89b9db20dac7af3388025f34dc83ded229b19e5"
+              },
+              "passed": {
+                "at": "2026-12-04T13:40:34Z",
+                "tree": "fad372180dbde10d012349c3aec831267e0eac4b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./prddoc:TestRender_WritesAnEmptySectionAsItsHeadingAlone",
+              "failed": {
+                "at": "2026-12-04T13:38:22Z",
+                "tree": "a89b9db20dac7af3388025f34dc83ded229b19e5"
+              },
+              "passed": {
+                "at": "2026-12-04T13:40:34Z",
+                "tree": "fad372180dbde10d012349c3aec831267e0eac4b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./prddoc:TestRender_LeavesIDsSuggestedRefsAndExtensionKeysOut",
+              "failed": {
+                "at": "2026-12-04T13:38:22Z",
+                "tree": "a89b9db20dac7af3388025f34dc83ded229b19e5"
+              },
+              "passed": {
+                "at": "2026-12-04T13:40:34Z",
+                "tree": "fad372180dbde10d012349c3aec831267e0eac4b"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,
