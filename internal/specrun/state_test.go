@@ -3,6 +3,7 @@ package specrun
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -251,6 +252,65 @@ func TestState_VerifiesTheEvidenceOfALandingItFinds(t *testing.T) {
 			}
 			if n := len(f.specaCalls(t)); n != calls {
 				t.Errorf("the dry run called speca %d times; want none", n-calls)
+			}
+		})
+	}
+}
+
+// The state file and the log directory are named for the repository's path,
+// so two clones in directories of the same name each have their own.
+func TestRepoKey_TellsClonesInDirectoriesOfTheSameNameApart(t *testing.T) {
+	base := t.TempDir()
+	a, b := filepath.Join(base, "a", "spec"), filepath.Join(base, "b", "spec")
+	mustMkdir(t, a)
+	mustMkdir(t, b)
+	if repoKey(a) == repoKey(b) {
+		t.Errorf("two clones share the key %s", repoKey(a))
+	}
+	if repoKey(a) != repoKey(a+string(filepath.Separator)+".") || !strings.HasPrefix(repoKey(a), "spec-") {
+		t.Errorf("key %s; want one path to have one key, named for its directory", repoKey(a))
+	}
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(a, link); err == nil && repoKey(link) != "link-"+strings.TrimPrefix(repoKey(a), "spec-") {
+		t.Errorf("a link to the clone has the key %s, the clone %s; want the same hash", repoKey(link), repoKey(a))
+	}
+}
+
+// A state file or log directory written under the directory's name alone is
+// taken over by the first run that writes, and read where it is by a call
+// that writes nothing.
+func TestRun_TakesOverWhatWasNamedForTheDirectoryAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		opts          options
+		keyed, legacy bool // which of the two exist before
+		want          string
+		legacyRemains bool
+	}{
+		{"only the old name", options{}, false, true, "keyed", false},
+		{"both", options{}, true, true, "keyed", true},
+		{"neither", options{}, false, false, "keyed", false},
+		{"only the old name, in a dry run", options{dryRun: true}, false, true, "legacy", true},
+		{"only the old name, printing the ledger", options{ledger: true}, false, true, "legacy", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			paths := map[string]string{"keyed": filepath.Join(dir, "spec-0a1b2c3d"), "legacy": filepath.Join(dir, "spec")}
+			if tc.keyed {
+				writeFile(t, filepath.Join(paths["keyed"], "ledger.jsonl"), "new\n")
+			}
+			if tc.legacy {
+				writeFile(t, filepath.Join(paths["legacy"], "ledger.jsonl"), "old\n")
+			}
+			r := &run{opts: &tc.opts, stderr: io.Discard}
+			got := r.keyed(paths["keyed"], paths["legacy"])
+			if got != paths[tc.want] || exists(paths["legacy"]) != tc.legacyRemains {
+				t.Fatalf("keyed = %s, the old one remains: %v; want the %s path, remains: %v", got, exists(paths["legacy"]), tc.want, tc.legacyRemains)
+			}
+			if tc.legacy && !tc.keyed {
+				if b, _ := os.ReadFile(filepath.Join(got, "ledger.jsonl")); string(b) != "old\n" {
+					t.Errorf("the place taken over holds %q; want what the old one held", b)
+				}
 			}
 		})
 	}

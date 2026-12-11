@@ -15,7 +15,7 @@ import (
 )
 
 // logDirFor is the log directory: --log-dir, else agent-fox/specrun/<the
-// repository's name> under the user's cache directory ($XDG_CACHE_HOME when it
+// repository's key> under the user's cache directory ($XDG_CACHE_HOME when it
 // is an absolute path). It is not created here.
 func (r *run) logDirFor() (string, error) {
 	if r.opts.logDir != "" {
@@ -31,7 +31,8 @@ func (r *run) logDirFor() (string, error) {
 			return "", err
 		}
 	}
-	return filepath.Join(cache, "agent-fox", "specrun", filepath.Base(r.root)), nil
+	cache = filepath.Join(cache, "agent-fox", "specrun")
+	return r.keyed(filepath.Join(cache, repoKey(r.root)), filepath.Join(cache, filepath.Base(r.root))), nil
 }
 
 // inside reports whether path is root or under it, symbolic links resolved as

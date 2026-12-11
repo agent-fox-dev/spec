@@ -121,7 +121,7 @@ func TestMain_RefusesALogDirectoryItCannotUse(t *testing.T) {
 		if _, code, _ := runMain(t); code != 0 {
 			t.Fatalf("code %d", code)
 		}
-		if !exists(filepath.Join(f.cache, "agent-fox", "specrun", filepath.Base(f.root), "ledger.jsonl")) {
+		if !exists(filepath.Join(f.logDir(), "ledger.jsonl")) {
 			t.Error("no ledger under $XDG_CACHE_HOME/agent-fox/specrun/<repository>")
 		}
 	})

@@ -272,3 +272,19 @@ func TestLedger_AndTheRunRecordMatchTheirSchemas(t *testing.T) {
 		matches("specrun-run.v1.json", filepath.Join(filepath.Base(dir), "run.json"), record)
 	}
 }
+
+// --ledger prints a ledger that is still under the directory's name.
+func TestLedger_ReadsALedgerNamedForTheDirectoryAlone(t *testing.T) {
+	f := newFixture(t)
+	f.addPackage(t, "01_a", "01", "pending")
+	old := filepath.Join(f.cache, "agent-fox", "specrun", filepath.Base(f.root))
+	writeFile(t, filepath.Join(old, "ledger.jsonl"),
+		`{"run_id":"20261112T080000Z-aaaa","kind":"implement","subject":"01_a","started_at":"2026-11-12T08:00:00Z","ended_at":"2026-11-12T08:12:00Z","wall_minutes":12,"outcome":"landed"}`+"\n")
+	var stdout, stderr bytes.Buffer
+	if code := runOn(f.host(), []string{"--ledger"}, &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "20261112T080000Z-aaaa") {
+		t.Errorf("code %d, stdout %q; want the step recorded under the old name", code, stdout.String())
+	}
+	if !exists(old) || exists(f.logDir()) {
+		t.Error("--ledger moved the log directory; it writes nothing")
+	}
+}

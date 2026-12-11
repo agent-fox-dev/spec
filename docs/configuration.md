@@ -155,7 +155,7 @@ variable sets ([specrun.md](specrun.md#configuration)):
 |---|---|---|
 | `SPECRUN_MAX` | `--max` | no limit |
 | `SPECRUN_STALL` | `--stall` | `30m` |
-| `SPECRUN_LOG_DIR` | `--log-dir` | `agent-fox/specrun/<repository name>` under the cache directory |
+| `SPECRUN_LOG_DIR` | `--log-dir` | `agent-fox/specrun/<repository key>` under the cache directory (the directory's name and a hash of its path, see `docs/specrun.md`) |
 | `SPECRUN_RECONCILE_EVERY` | `--reconcile-every` | `5` |
 | `SPECRUN_STOP_ON` | `--stop-on` | `security,data-loss` |
 | `SPECRUN_REPAIR` | `--repair` | off: a serious defect stops the loop instead of being repaired |
@@ -169,7 +169,7 @@ It also reads:
 
 | Variable | Effect |
 |---|---|
-| `XDG_STATE_HOME` | the state file is `$XDG_STATE_HOME/agent-fox/specrun/<repository name>.json`, else under `~/.local/state` |
+| `XDG_STATE_HOME` | the state file is `$XDG_STATE_HOME/agent-fox/specrun/<repository key>.json`, else under `~/.local/state` |
 | `XDG_CACHE_HOME` | the default log directory is under it, else under the platform's cache directory (`~/Library/Caches`, `~/.cache`) |
 | `HOME` | the user's af-impl skill, `~/.claude/skills/af-impl/SKILL.md`, unless the repository has its own `.claude/skills/af-impl/SKILL.md` |
 | `PATH` | where `claude`, `git` and `issue` are found |

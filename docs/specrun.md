@@ -323,7 +323,7 @@ the run warns `skill_mismatch`; when no af-impl skill is installed,
 
 ## State and resume
 
-The state is one JSON file, `agent-fox/specrun/<repository name>.json` under
+The state is one JSON file, `agent-fox/specrun/<repository key>.json` under
 the user's state directory (`$XDG_STATE_HOME`, else `~/.local/state`), written
 through a temporary file that is renamed after every change. It holds the
 steps that landed and the step running, with its package, when it started, the
@@ -374,10 +374,21 @@ since two loops would switch branches under each other. A recorded process
 that has ended, or whose id now belongs to another program, as after a reboot,
 refuses nothing. The file is left as it is.
 
-The state file and the default log directory are named after the repository's
-directory, as the spec asks: two clones whose directories have the same name
-share them, and should each be given `--log-dir`, and run one at a time. `specrun --reset-state` removes it and does nothing
-else; with no file it says so.
+The state file and the default log directory are named by the repository's
+key: the name of its directory, a hyphen, and the first eight hex digits of
+the SHA-256 of its path with symbolic links resolved (`spec-41bfac89`). Two
+clones in directories of the same name each have their own (ADR 39). A
+repository that is moved or renamed starts with an empty state and a new log
+directory; rename the old ones to the new key to keep them.
+
+A state file or log directory written before the key held the hash is named
+by the directory alone (`spec.json`, `spec/`). Where only that one exists,
+the first run that writes renames it to the key, and `--dry-run` and
+`--ledger` read it where it is. Of two clones that shared one, the first to
+run takes it over and the other starts empty.
+
+`specrun --reset-state` removes the state file and does nothing else; with no
+file it says so.
 
 ## Verifying the evidence
 
@@ -517,8 +528,8 @@ stands, and the branch can be put back before it gets there.
 
 ## Logs and the ledger
 
-The log directory is `--log-dir`, else `agent-fox/specrun/<repository name>`
-under the user's cache directory (`$XDG_CACHE_HOME`, else the platform's:
+The log directory is `--log-dir`, else `agent-fox/specrun/<repository key>`
+(the key of [State and resume](#state-and-resume)) under the user's cache directory (`$XDG_CACHE_HOME`, else the platform's:
 `~/Library/Caches` on macOS, `~/.cache` on Linux). A directory inside the
 repository's working tree is refused as a usage error, exit code 2, since
 af-impl refuses a dirty tree; one that cannot be created or written stops the
@@ -655,7 +666,7 @@ case with `-` as `_`, prefixed `SPECRUN_`, sets its default; the flag wins.
 |---|---|---|---|
 | `--max N` | `SPECRUN_MAX` | no limit | land at most N packages in this run; a whole number greater than zero |
 | `--stall D` | `SPECRUN_STALL` | `30m` | end a session that writes no event for D, a Go duration greater than zero |
-| `--log-dir DIR` | `SPECRUN_LOG_DIR` | `agent-fox/specrun/<repository>` under the cache directory | where the streams, the final messages and the ledger go; never inside the working tree |
+| `--log-dir DIR` | `SPECRUN_LOG_DIR` | `agent-fox/specrun/<repository key>` under the cache directory | where the streams, the final messages and the ledger go; never inside the working tree |
 | `--reconcile-every N` | `SPECRUN_RECONCILE_EVERY` | `5` | run a reconcile after every N landed packages; `0` leaves only the reconcile at the end |
 | `--stop-on LIST` | `SPECRUN_STOP_ON` | `security,data-loss` | stop after a package that left an open defect of one of these severities (`security`, `data-loss`, `correctness`, `minor`, comma-separated); `''` never stops |
 | `--repair` | `SPECRUN_REPAIR` | off | after a package that left an open defect of a severity in `--stop-on`, repair each instead of stopping ([Repairs](#repairs)); off stops as the stop rule does |
