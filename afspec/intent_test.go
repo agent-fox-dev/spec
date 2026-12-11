@@ -60,8 +60,8 @@ func TestHasIntent_AgreesWithComputeIntentHash(t *testing.T) {
 	}
 }
 
-// agent-fox-dev/spec#197: the section ended at the first "## " line, fenced
-// lines included, so text after a fenced heading was outside the hash.
+// A "## " line inside a fence does not end the section: the text after the
+// fence is still intent, and inside the hash.
 func TestComputeIntentHash_IgnoresHeadingsInsideAFence(t *testing.T) {
 	body := "## Intent\n\nWhy it exists.\n\n```markdown\n## Example\n```\n\nChanging this line changes the hash.\n\n## Goals\n\n- something\n"
 	first, err := ComputeIntentHash(body)
