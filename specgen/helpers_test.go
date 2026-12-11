@@ -117,6 +117,8 @@ type scriptedAuthor struct {
 
 	prdErr      error
 	artifactErr map[afspec.GenerationStep]error
+	// artifactCost is what a generation phase reports spending.
+	artifactCost map[afspec.GenerationStep]float64
 	// skipStepValidation submits an artifact without the per-step check,
 	// standing in for a violation only whole-package validation can see.
 	skipStepValidation bool
@@ -182,6 +184,7 @@ func (a *scriptedAuthor) GenerateArtifact(_ context.Context, req artifactRequest
 	}
 	res := agentrun.Result{Name: "generate:" + string(req.Step), Turns: 2,
 		ToolCalls: map[string]int{"read_file": 3, ArtifactToolName(req.Step): 1}}
+	res.Usage.CostUSD = a.artifactCost[req.Step]
 	if err := a.artifactErr[req.Step]; err != nil {
 		return nil, res, err
 	}

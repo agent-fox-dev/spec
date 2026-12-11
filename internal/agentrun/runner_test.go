@@ -368,20 +368,34 @@ func TestRun_StopsAtTheTurnCeiling(t *testing.T) {
 	}
 }
 
+// A phase stops at the runner's spend ceiling, or at its own where that is
+// the lower one; a phase's ceiling above the runner's raises nothing.
 func TestRun_StopsAtTheSpendCeiling(t *testing.T) {
-	expensive := call("1", "list_files", `{}`)
-	expensive.Usage = core.Usage{InputTokens: 1_000_000, OutputTokens: 10}
-	p := faux.New(expensive, call("2", "list_files", `{}`))
-	var got string
-	r := newRunner(t, p, Config{Bounds: Bounds{MaxBudgetUSD: 1}})
-	phase := answerPhase(&got)
-	phase.BuiltinTools = ReadOnlyFileTools
-	res, err := r.Run(context.Background(), phase)
-	if CategoryOf(err) != CategoryBudget {
-		t.Fatalf("err = %v", err)
-	}
-	if p.Calls() != 1 || res.Usage.CostUSD < 1 {
-		t.Errorf("calls = %d, cost = %v", p.Calls(), res.Usage.CostUSD)
+	for _, tc := range []struct {
+		name          string
+		runner, phase float64
+	}{
+		{"the runner's", 1, 0},
+		{"the phase's own, below the runner's", 500, 1},
+		{"the runner's, below the phase's own", 1, 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			expensive := call("1", "list_files", `{}`)
+			expensive.Usage = core.Usage{InputTokens: 1_000_000, OutputTokens: 10}
+			p := faux.New(expensive, call("2", "list_files", `{}`))
+			var got string
+			r := newRunner(t, p, Config{Bounds: Bounds{MaxBudgetUSD: tc.runner}})
+			phase := answerPhase(&got)
+			phase.BuiltinTools = ReadOnlyFileTools
+			phase.MaxBudgetUSD = tc.phase
+			res, err := r.Run(context.Background(), phase)
+			if CategoryOf(err) != CategoryBudget {
+				t.Fatalf("err = %v", err)
+			}
+			if p.Calls() != 1 || res.Usage.CostUSD < 1 {
+				t.Errorf("calls = %d, cost = %v", p.Calls(), res.Usage.CostUSD)
+			}
+		})
 	}
 }
 

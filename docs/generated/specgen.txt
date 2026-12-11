@@ -236,10 +236,11 @@ type Options struct {
 	// DryRun writes nothing to disk and nothing to the forge. The generated
 	// artifacts are still produced and reported.
 	DryRun bool
-	// TotalBudgetUSD caps the spend of the whole run. It is checked before
-	// each scope's PRD phase after the first; an input that does not split has no interior boundary and is
-	// bound by the one phase's ceiling alone. Zero means no cap beyond the
-	// per-phase bound.
+	// TotalBudgetUSD caps the spend of the whole run. No phase starts once
+	// the run has spent it, and a phase that starts may spend what is left of
+	// it at most. The spend is that of the phases that have finished, so the
+	// packages of a split that are generated at the same time can together
+	// take the run past it. Zero means no cap beyond the per-phase bound.
 	TotalBudgetUSD float64
 
 	// Adversarial reviews every PRD the run writes before its package is

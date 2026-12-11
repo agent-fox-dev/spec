@@ -365,8 +365,8 @@ complete PRD, and a failed revision's findings are `unanswered`. It never fails
 the run or changes its exit code.
 
 **The total budget.** With `--total-budget`, the spend is checked before each
-review and each revision. A run already at the ceiling stops the rounds the
-same way.
+review and each revision, as before every other phase. A run already at the
+ceiling stops the rounds the same way.
 
 **Interrupts.** An interrupt (Ctrl-C, SIGTERM) during a review or revision is
 not such a failure. The run stops as interrupted, at stage `prd_review` or
@@ -507,12 +507,14 @@ package took the number in between does the scope get the next free one, with
 the warning `scope_renumbered`. A package that does not validate stops nothing:
 it is on disk, its errors name the rules, the later scopes are written, and
 the run exits 1 with `category: "invalid_spec"`. Any other failure — a PRD or
-generation phase, a `--total-budget` stop before a scope's PRD phase — stops
+generation phase, a `--total-budget` stop before a phase — stops
 the run starting anything new; the packages already being generated finish
 and are recorded in the plan. The failed scopes are marked `failed` in
 `result.split`, the error names the first of them, and the next run on the
 same input writes the scopes still without a package. `--total-budget` counts
-the phases that have finished, so packages in flight can take a run past it.
+the phases that have finished, so the packages of a split that are generated
+at the same time can together take a run past it, each by no more than what
+was left when its phase started.
 
 ## Flags
 
@@ -542,7 +544,7 @@ the phases that have finished, so packages in flight can take a run past it.
 | `--max-tokens` | 65536 | the output token cap of one model response in every phase. The model's thinking is spent from the same cap as its reply, so a phase on a high effort can use it up before it calls its submit tool; that fails as `no_result`, and this is the flag to raise. The model's own output ceiling still applies, so a larger value than it allows is lowered to it. Not `specr --max-tokens`, which is a render budget |
 | `--budget` | 5.00 | per-phase spend ceiling, in dollars |
 | `--phase-timeout` | none | wall-clock ceiling on one phase |
-| `--total-budget` | none | ceiling on the whole run. Checked before each scope's PRD phase after the first (a split that stops there keeps its plan), and with `--adversarial` before each review and revision, where it stops the rounds rather than the run; an input that does not split has no other interior boundary, so there it also lowers each phase's ceiling like `--budget` |
+| `--total-budget` | none | ceiling on the whole run, across every phase. No phase starts once the run has spent it, and a phase that starts may spend what is left of it at most, where that is less than `--budget`. A stop is an error at stage `budget` with `fix_hint.flag` `--total-budget`: a split keeps its plan and the packages already written, and the next run on the same input continues; an input that does not split writes no package. With `--adversarial` or `--adversarial-plan` it stops the review rounds rather than the run, and `architecture.md` is left out with an `architecture_not_written` warning. The spend counted is that of the phases that have finished, so packages generated at the same time (`--max-parallel`) can together exceed it |
 | `--repo-map-tokens` | 6000 | token budget of the repository map (tracked files and their top-level declarations) in every phase's prompt; `0` disables it. A map that cannot be built is a `repo_map_build_failed` warning |
 | `--trust-project` | off | admit the repository's `AGENTS.md` and `CLAUDE.md` into every phase's system prompt. `.specs/steering.md` is always given to the phases |
 | `--context` | none | additional context, repeatable; each value is one paragraph of a labelled block shown beside the input |

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agent-fox-dev/agentkit-go/core"
 	"github.com/agent-fox-dev/agentkit-go/provider/faux"
@@ -186,6 +187,51 @@ func TestWritePRD_ARejectedSubmissionIsCorrectedInTheLoop(t *testing.T) {
 	}
 	if res.ToolErrors["submit_prd/invalid_relevant_files"] != 1 || res.ToolCalls[ToolSubmitPRD] != 2 {
 		t.Errorf("tool errors %v, calls %v; want the rejection and the correction", res.ToolErrors, res.ToolCalls)
+	}
+}
+
+// ceilings records the spend ceiling each phase is started under.
+type ceilings struct{ budgets []float64 }
+
+func (c *ceilings) Detail(string, ...any) {}
+func (c *ceilings) Raw(string)            {}
+func (c *ceilings) PhaseStart(_, _ string, _ int, budget float64) {
+	c.budgets = append(c.budgets, budget)
+}
+func (c *ceilings) PhaseEnd(_, _ string, _ int, _ float64, _ time.Duration) {}
+func (c *ceilings) Turn(string, int, float64)                               {}
+
+// A phase runs under what is left of the run's total budget where that is
+// less than the runner's own ceiling.
+func TestWritePRD_RunsUnderWhatIsLeftOfTheTotalBudget(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		left func() float64
+		want float64
+	}{
+		{"no total", nil, 1},
+		{"less left than a phase may spend", func() float64 { return 0.25 }, 0.25},
+		{"more left than a phase may spend", func() float64 { return 40 }, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := newWorkspace(t)
+			seen := &ceilings{}
+			runner, err := agentrun.NewRunner(agentrun.Config{
+				Model:    agentrun.Model{Spec: "faux", Row: *faux.Model()},
+				Provider: faux.New(toolCall("c1", ToolSubmitPRD, validPRDArgs())), Workspace: ws,
+				Bounds: agentrun.Bounds{MaxTurns: 8, MaxBudgetUSD: 1}, Observer: seen,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a := &agentAuthor{runner: runner, ws: ws, left: tc.left}
+			if _, _, err := a.WritePRD(context.Background(), prdRequest{Root: ws.Root(), SourceKind: "text", Input: "test input"}); err != nil {
+				t.Fatalf("WritePRD: %v", err)
+			}
+			if len(seen.budgets) != 1 || seen.budgets[0] != tc.want {
+				t.Errorf("the phase started under %v; want a ceiling of %v", seen.budgets, tc.want)
+			}
+		})
 	}
 }
 

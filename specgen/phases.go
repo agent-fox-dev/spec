@@ -218,11 +218,22 @@ type agentAuthor struct {
 	// codeSearch grants the code_search tool to every phase this author runs.
 	// Run sets it once, from Options.Index.
 	codeSearch bool
+	// left is what a phase may still spend of the run's total budget when it
+	// starts, 0 for no such limit. Run sets it; nil is no limit.
+	left func() float64
+}
+
+// run runs one phase, under what is left of the run's total budget.
+func (a *agentAuthor) run(ctx context.Context, p agentrun.Phase) (agentrun.Result, error) {
+	if a.left != nil {
+		p.MaxBudgetUSD = a.left()
+	}
+	return a.runner.Run(ctx, p)
 }
 
 func (a *agentAuthor) WritePRD(ctx context.Context, req prdRequest) (PRD, agentrun.Result, error) {
 	var sink prdSink
-	res, err := a.runner.Run(ctx, agentrun.Phase{
+	res, err := a.run(ctx, agentrun.Phase{
 		Name:               "prd",
 		Kind:               agentrun.PhasePRD,
 		System:             prdSystemPrompt() + runContextBlock(req.Profile.LanguageBlock(), req.Steering, req.SteeringVersion, req.RepoMap),
@@ -249,7 +260,7 @@ func (a *agentAuthor) WritePRD(ctx context.Context, req prdRequest) (PRD, agentr
 // PRD's flaws and submits them, possibly none.
 func (a *agentAuthor) Review(ctx context.Context, req reviewRequest) ([]Finding, agentrun.Result, error) {
 	var sink reviewSink
-	res, err := a.runner.Run(ctx, a.reviewPhase(agentrun.PhasePRDReview, prdReviewSystemPrompt(),
+	res, err := a.run(ctx, a.reviewPhase(agentrun.PhasePRDReview, prdReviewSystemPrompt(),
 		prdReviewUserPrompt(req), req, ToolSubmitPRDReview, newReviewTool(&sink, req.Round, req.Earlier, req.Steering)))
 	if err != nil {
 		return nil, res, err
@@ -266,7 +277,7 @@ func (a *agentAuthor) Review(ctx context.Context, req reviewRequest) ([]Finding,
 // submits the plan's flaws, each under a rubric of the plan's.
 func (a *agentAuthor) ReviewPlan(ctx context.Context, req planReviewRequest) ([]Finding, agentrun.Result, error) {
 	var sink reviewSink
-	res, err := a.runner.Run(ctx, a.reviewPhase(agentrun.PhasePlanReview, planReviewSystemPrompt(),
+	res, err := a.run(ctx, a.reviewPhase(agentrun.PhasePlanReview, planReviewSystemPrompt(),
 		planReviewUserPrompt(req), req.reviewRequest, ToolSubmitPlanReview,
 		newPlanReviewTool(&sink, req.Round, req.Earlier, req.Plan, req.Facts, req.Steering)))
 	if err != nil {
@@ -284,7 +295,7 @@ func (a *agentAuthor) ReviewPlan(ctx context.Context, req planReviewRequest) ([]
 // artifacts.
 func (a *agentAuthor) RevisePlan(ctx context.Context, req planRevisionRequest) (afspec.PartialSpec, []Disposition, agentrun.Result, error) {
 	var sink planRevisionSink
-	res, err := a.runner.Run(ctx, a.reviewPhase(agentrun.PhasePlanRevision, planRevisionSystemPrompt(),
+	res, err := a.run(ctx, a.reviewPhase(agentrun.PhasePlanRevision, planRevisionSystemPrompt(),
 		planRevisionUserPrompt(req), req.reviewRequest, ToolSubmitPlanRevision,
 		newPlanRevisionTool(&sink, req.PRD, req.Plan, req.Findings, a.ws)))
 	if err != nil {
@@ -301,7 +312,7 @@ func (a *agentAuthor) RevisePlan(ctx context.Context, req planRevisionRequest) (
 // every finding of the round and submits the revised PRD.
 func (a *agentAuthor) Revise(ctx context.Context, req revisionRequest) (PRD, []Disposition, agentrun.Result, error) {
 	var sink revisionSink
-	res, err := a.runner.Run(ctx, a.reviewPhase(agentrun.PhasePRDRevision, prdRevisionSystemPrompt(),
+	res, err := a.run(ctx, a.reviewPhase(agentrun.PhasePRDRevision, prdRevisionSystemPrompt(),
 		prdRevisionUserPrompt(req), req.reviewRequest, ToolSubmitPRDRevision,
 		newRevisionTool(&sink, req.PRD, req.Findings, req.Input, a.ws, req.Document)))
 	if err != nil {
@@ -343,7 +354,7 @@ func (a *agentAuthor) GenerateArtifact(ctx context.Context, req artifactRequest)
 
 	var sink artifactSink
 	name := ArtifactToolName(req.Step)
-	res, err := a.runner.Run(ctx, agentrun.Phase{
+	res, err := a.run(ctx, agentrun.Phase{
 		Name:   "generate:" + string(req.Step),
 		Kind:   string(req.Step),
 		System: generationSystemPrompt() + runContextBlock(req.Profile.LanguageBlock(), req.Steering, req.SteeringVersion, req.RepoMap),
@@ -381,7 +392,7 @@ func (a *agentAuthor) WriteArchitecture(ctx context.Context, req architectureReq
 		"relevant_files_block": relevantFilesBlock(req.RelevantFiles),
 		"prior_block":          priorArtifactsBlock(*req.Partial, afspec.StepTasks) + renderTasks(req.Partial),
 	})
-	res, err := a.runner.Run(ctx, agentrun.Phase{
+	res, err := a.run(ctx, agentrun.Phase{
 		Name:               "architecture",
 		Kind:               agentrun.PhaseArchitecture,
 		System:             generationSystemPrompt() + runContextBlock(req.Profile.LanguageBlock(), req.Steering, req.SteeringVersion, req.RepoMap),
