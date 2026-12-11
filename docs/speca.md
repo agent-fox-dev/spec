@@ -45,9 +45,10 @@ and `Save` rewrite **every** artifact of the package (`prd.md`,
 when there is one) in its canonical encoding, and write `spec.md`, the
 package's render, beside them, through temporary files that they rename. What
 a call changes in content is the status, but formatting the encoding does not
-keep (a YAML comment in the frontmatter of `prd.md`, say) is lost, and the
-files are left with mode `0600`, because the temporary files are created
-private. Moving the directory under `archive/` is a rename: it rewrites no
+keep (a YAML comment in the frontmatter of `prd.md`, say) is lost. Each
+file keeps the mode it had, and a new one gets `0644`. A write that fails
+after some of the files were renamed puts those back, so a call that reports
+a failed write has left the package as it was (ADR 38). Moving the directory under `archive/` is a rename: it rewrites no
 file. With `--dry-run` no form writes anything. The gate form starts the
 package's `linter` and `all_tests` commands as processes and keeps their logs,
 the passes it reuses and a run log in the user's state directory, outside the

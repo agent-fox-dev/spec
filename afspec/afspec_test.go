@@ -2,9 +2,11 @@ package afspec
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -389,6 +391,88 @@ func TestSave_ThatCannotWriteLeavesEveryFileAsItWas(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A save whose renames stop midway puts back every file it had already
+// replaced and removes the ones it had created: the package is as it was.
+func TestSave_ThatFailsMidwayPutsBackWhatItReplaced(t *testing.T) {
+	dir := copyFixture(t, fixtureWithArch)
+	if err := os.Remove(filepath.Join(dir, ProgressFileName)); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	// The render is renamed last, and a file is not renamed over a directory
+	// that holds something.
+	if err := os.MkdirAll(filepath.Join(dir, RenderedFileName, "in the way"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec := loadFixture(t, dir)
+	spec.Title = "Changed"
+	before := treeOf(t, dir)
+
+	err := spec.Save(dir)
+	var saveErr *SaveError
+	if !errors.As(err, &saveErr) {
+		t.Fatalf("Save = %v; want a *SaveError", err)
+	}
+	if changed := changedFiles(before, treeOf(t, dir)); len(changed) > 0 {
+		t.Errorf("a save that failed midway changed %v", changed)
+	}
+	if left := entriesOf(t, dir); slices.ContainsFunc(left, func(n string) bool { return strings.Contains(n, ".tmp.") || strings.Contains(n, ".bak.") }) {
+		t.Errorf("the failed save left its working files: %v", left)
+	}
+}
+
+// A written file has the mode of the file it replaces, and a new one the mode
+// of an ordinary file, not that of the private temporary file it was written
+// through.
+func TestSave_KeepsTheModeOfTheFilesItReplaces(t *testing.T) {
+	modes := func(t *testing.T, dir string, names ...string) string {
+		t.Helper()
+		var out []string
+		for _, name := range names {
+			info, err := os.Stat(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, fmt.Sprintf("%s %04o", name, info.Mode().Perm()))
+		}
+		return strings.Join(out, ", ")
+	}
+	prepare := func(t *testing.T) (string, *Spec) {
+		t.Helper()
+		dir := copyFixture(t, fixtureValidSpec)
+		for _, name := range []string{ProgressFileName, RenderedFileName} {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chmod(filepath.Join(dir, TasksFileName), 0o640); err != nil {
+			t.Fatal(err)
+		}
+		return dir, loadFixture(t, dir)
+	}
+
+	t.Run("a save", func(t *testing.T) {
+		dir, spec := prepare(t)
+		if err := spec.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		want := "prd.md 0644, requirements.json 0644, tasks.json 0640, progress.json 0644, spec.md 0644"
+		if got := modes(t, dir, "prd.md", RequirementsFileName, TasksFileName, ProgressFileName, RenderedFileName); got != want {
+			t.Errorf("modes after the save: %s; want %s", got, want)
+		}
+	})
+	t.Run("a save of the progress", func(t *testing.T) {
+		dir, spec := prepare(t)
+		for _, want := range []string{"progress.json 0644", "progress.json 0644"} {
+			if err := spec.SaveProgress(dir); err != nil {
+				t.Fatal(err)
+			}
+			if got := modes(t, dir, ProgressFileName); got != want {
+				t.Errorf("mode after the save: %s; want %s", got, want)
+			}
+		}
+	})
 }
 
 // LoadSpec reads the artifacts and nothing else: whatever spec.md holds, the

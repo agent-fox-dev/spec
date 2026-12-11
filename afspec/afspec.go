@@ -332,15 +332,7 @@ func (s *Spec) SaveProgress(dir string) error {
 		return saveFailure("cannot marshal %s: %s", ProgressFileName, err)
 	}
 	return s.writeUnchanged(dir, func() error {
-		tmpPath, err := writeTempFile(dir, ProgressFileName, data)
-		if err != nil {
-			return saveFailure("cannot write temp file for %s: %s", ProgressFileName, err)
-		}
-		if err := os.Rename(tmpPath, filepath.Join(dir, ProgressFileName)); err != nil {
-			os.Remove(tmpPath) //nolint:errcheck // best-effort cleanup
-			return saveFailure("cannot rename temp file to %s: %s", ProgressFileName, err)
-		}
-		return nil
+		return replaceFiles(dir, []fileWrite{{ProgressFileName, data}})
 	})
 }
 
@@ -452,63 +444,20 @@ func (s *Spec) writeArtifacts(dir string) error {
 		return saveFailure("cannot marshal %s: %s", ProgressFileName, err)
 	}
 
-	// Build the list of (name, data) pairs to persist.
-	type artifact struct {
-		name    string
-		data    []byte
-		tmpPath string
+	// The render is written in the same save, and last, so it never falls
+	// behind the artifacts it is derived from (ADR 14) and a save cut short
+	// between two renames shows in rule rendered (ADR 38).
+	files := []fileWrite{
+		{"prd.md", prdContent},
+		{RequirementsFileName, reqData},
+		{TasksFileName, tasksData},
+		{ProgressFileName, progressData},
 	}
-
-	artifacts := []artifact{
-		{name: "prd.md", data: prdContent},
-		{name: RequirementsFileName, data: reqData},
-		{name: TasksFileName, data: tasksData},
-		{name: ProgressFileName, data: progressData},
-	}
-
 	if s.Architecture != "" {
-		artifacts = append(artifacts, artifact{name: "architecture.md", data: []byte(s.Architecture)})
+		files = append(files, fileWrite{"architecture.md", []byte(s.Architecture)})
 	}
-	// The render goes through the same two phases, so it never falls behind
-	// the artifacts it is derived from (ADR 14).
-	artifacts = append(artifacts, artifact{name: RenderedFileName, data: s.RenderedBytes()})
-
-	// tmpPaths accumulates paths of temp files that need cleanup on failure.
-	// The deferred function removes any paths still in the slice, so callers
-	// must clear the slice before returning nil to suppress cleanup on success.
-	var tmpPaths []string
-	defer func() {
-		for _, p := range tmpPaths {
-			os.Remove(p) //nolint:errcheck // best-effort cleanup
-		}
-	}()
-
-	// Phase 1: write all artifact data to temp files, fsyncing each before
-	// closing. If any write fails, the deferred cleanup removes all temp files
-	// and no final artifact file has been modified.
-	for i := range artifacts {
-		tmpPath, err := writeTempFile(dir, artifacts[i].name, artifacts[i].data)
-		if err != nil {
-			return saveFailure("cannot write temp file for %s: %s", artifacts[i].name, err)
-		}
-		artifacts[i].tmpPath = tmpPath
-		tmpPaths = append(tmpPaths, tmpPath)
-	}
-
-	// Phase 2: rename all temp files to their final names. Renames on the
-	// same filesystem are atomic metadata operations; sequencing them all
-	// after a fully-successful write phase minimises the inconsistency window
-	// to near-zero.
-	for _, a := range artifacts {
-		finalPath := filepath.Join(dir, a.name)
-		if err := os.Rename(a.tmpPath, finalPath); err != nil {
-			return saveFailure("cannot rename temp file to %s: %s", a.name, err)
-		}
-	}
-
-	// All renames succeeded; clear the cleanup list — temp paths no longer exist.
-	tmpPaths = tmpPaths[:0]
-	return nil
+	files = append(files, fileWrite{RenderedFileName, s.RenderedBytes()})
+	return replaceFiles(dir, files)
 }
 
 // progressArtifact is the progress file as a save writes it: the package's
@@ -531,32 +480,4 @@ func (s *Spec) progressArtifact() *ProgressV3Json {
 			Touched: s.TaskTouched(t.Id), Forced: s.TaskForced(t.Id)})
 	}
 	return p
-}
-
-// writeTempFile writes data to a new temporary file inside dir (named
-// "<name>.tmp.<random>"), fsyncs it, and returns the path. The caller is
-// responsible for either renaming the file to its final destination or
-// removing it on failure.
-func writeTempFile(dir, name string, data []byte) (string, error) {
-	tmp, err := os.CreateTemp(dir, name+".tmp.*")
-	if err != nil {
-		return "", err
-	}
-	tmpPath := tmp.Name()
-
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath) //nolint:errcheck
-		return "", err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath) //nolint:errcheck
-		return "", err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpPath) //nolint:errcheck
-		return "", err
-	}
-	return tmpPath, nil
 }

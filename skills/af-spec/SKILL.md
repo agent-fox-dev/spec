@@ -392,9 +392,7 @@ hash, and one that fails the package's **own** rules (`--force` overrides the
 second; this run does not use it). It does **not** apply the rules across
 packages, so it will activate a package with an unknown dependency that
 `speca --validate` rejects — which is why the verdict comes first, always. And
-the files it writes are left with mode `0600`, because it writes them through
-private temporary files; `chmod` them to the repository's usual mode before
-committing where that matters.
+the files it writes keep the mode they had.
 
 After activation the `## Intent` section is closed: every write of the
 package is refused while its text no longer hashes to `intent_hash`. Changing
