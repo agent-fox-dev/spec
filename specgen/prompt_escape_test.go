@@ -6,7 +6,7 @@ import (
 )
 
 // The PRD system prompt is embedded and sent as-is: shell-escape residue in it
-// reaches the model and every prompt built from it (agent-fox-dev/spec#200).
+// reaches the model and every prompt built from it.
 func TestPRDSystemPromptHasNoShellEscapeResidue(t *testing.T) {
 	prompt := prdSystemPrompt()
 	if strings.Contains(prompt, `'"'"'`) {
