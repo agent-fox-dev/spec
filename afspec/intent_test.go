@@ -96,3 +96,51 @@ func TestComputeIntentHash_AcceptsAFinalHeadingWithoutNewline(t *testing.T) {
 		t.Errorf("hash = %q; want the hash of the empty intent %q", got, want)
 	}
 }
+
+// A fence is read as Markdown reads it: the line that closes one has the
+// character that opened it, at least as many times, and nothing after it.
+func TestIntentSection_EndsAtTheFirstHeadingOutsideAFence(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body string
+		want string
+	}{
+		"a line that starts with an inline code span": {
+			body: "## Intent\n\nA.\n\n```go test``` runs it.\n\n## Goals\n\nG\n",
+			want: "A.\n\n```go test``` runs it.",
+		},
+		"backticks inside a tilde fence": {
+			body: "## Intent\n\nA.\n\n~~~\n```\n## X\n~~~\n\nTail.\n\n## Goals\nG\n",
+			want: "A.\n\n~~~\n```\n## X\n~~~\n\nTail.",
+		},
+		"a shorter fence inside a longer one": {
+			body: "## Intent\n\nA.\n\n````md\n```\n## X\n```\n````\n\nTail.\n\n## Goals\nG\n",
+			want: "A.\n\n````md\n```\n## X\n```\n````\n\nTail.",
+		},
+		"a closing line with text after it closes nothing": {
+			body: "## Intent\n\n```\n``` not the end\n## X\n```\n\nTail.\n\n## Goals\nG\n",
+			want: "```\n``` not the end\n## X\n```\n\nTail.",
+		},
+		"tildes inside a backtick fence before the heading": {
+			body: "# T\n\n```\n~~~\n```\n\n## Intent\n\nA.\n\n## Goals\nG\n",
+			want: "A.",
+		},
+		"a fenced example of the heading before it": {
+			body: "# T\n\n```\n## Intent\nexample\n```\n\n## Intent\nreal\n\n## Goals\nG\n",
+			want: "real",
+		},
+		"a fence left open runs to the end": {
+			body: "## Intent\n\nA.\n\n```\n## X\n",
+			want: "A.\n\n```\n## X",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, ok := intentSection(tc.body)
+			if !ok {
+				t.Fatal("no intent section found")
+			}
+			if strings.TrimSpace(got) != tc.want {
+				t.Errorf("section = %q; want %q", strings.TrimSpace(got), tc.want)
+			}
+		})
+	}
+}
