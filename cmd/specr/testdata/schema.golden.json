@@ -225,7 +225,7 @@
               },
               "depends_on": {
                 "type": "array",
-                "description": "the tasks that must be done first",
+                "description": "the tasks that must be done first, as tasks.json states them: [] for a task that waits for nothing, absent for one that states none and so waits for the task before it",
                 "items": {
                   "type": "integer"
                 }
@@ -392,7 +392,7 @@
                 },
                 "depends_on": {
                   "type": "array",
-                  "description": "the tasks that must be done first",
+                  "description": "the tasks that must be done first, as tasks.json states them: [] for a task that waits for nothing, absent for one that states none and so waits for the task before it",
                   "items": {
                     "type": "integer"
                   }

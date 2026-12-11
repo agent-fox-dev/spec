@@ -265,6 +265,32 @@ func TestReport_ListsAndCountsTheTasks(t *testing.T) {
 	}
 }
 
+// A task that waits for nothing is told from one that waits for the task
+// before it: the first is written with an empty depends_on, the second with
+// none.
+func TestReport_TellsNoDependenciesFromThePreviousTask(t *testing.T) {
+	root := newRepo(t)
+	setTasks(t, pkgDir(root, "09_agent_mode"),
+		planTask(1, "pending", nil),
+		planTask(2, "pending", []int{}),
+		planTask(3, "pending", nil),
+	)
+	_, raw := rawRun(t, "--dir", root, "09")
+	var tasks []map[string]json.RawMessage
+	if err := json.Unmarshal(raw["tasks"], &tasks); err != nil || len(tasks) < 3 {
+		t.Fatalf("tasks = %s (%v)", raw["tasks"], err)
+	}
+	if got := string(tasks[1]["depends_on"]); got != "[]" {
+		t.Errorf("a task that waits for nothing writes depends_on = %q; want []", got)
+	}
+	if got, ok := tasks[2]["depends_on"]; ok {
+		t.Errorf("a task that waits for the one before it writes depends_on = %s; want none", got)
+	}
+	if string(tasks[1]["ready"]) != "true" || tasks[2]["ready"] != nil {
+		t.Errorf("ready = %s and %s; want the second task ready and the third not", tasks[1]["ready"], tasks[2]["ready"])
+	}
+}
+
 // For any plan, the counts add up to the tasks listed: the tasks of
 // tasks.json and, when there is one, their integration task.
 func TestReport_TaskCountsAddUp(t *testing.T) {
