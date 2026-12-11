@@ -977,6 +977,85 @@ func (s *Spec) checkC8() []ValidationEntry {
 	return errors
 }
 
+// sequenceWarning is one list whose ids do not count up from 1.
+type sequenceWarning struct{ artifact, entity, msg string }
+
+// idSequenceWarnings names, for each list of the package whose ids are not
+// 1, 2, 3 … in array order, its first entry out of place: the requirements,
+// each requirement's criteria, the execution paths and the tasks. An id that
+// does not have the family's form is C2's to report, and ends the look at
+// its list.
+func (s *Spec) idSequenceWarnings() []sequenceWarning {
+	var out []sequenceWarning
+	// first is the position, from 1, of the first number that is not its
+	// position, or 0.
+	first := func(numbers []int) int {
+		for i, n := range numbers {
+			if n != i+1 {
+				return i + 1
+			}
+		}
+		return 0
+	}
+	suffix := func(id, prefix string) int {
+		n, err := strconv.Atoi(strings.TrimPrefix(id, prefix))
+		if err != nil || !strings.HasPrefix(id, prefix) {
+			return -1
+		}
+		return n
+	}
+	numbered := func(ids []string, prefix string) []int {
+		var numbers []int
+		for _, id := range ids {
+			n := suffix(id, prefix)
+			if n < 0 {
+				break
+			}
+			numbers = append(numbers, n)
+		}
+		return numbers
+	}
+	const advice = "ids count up from 1 in array order; renumber, or reorder the entries"
+
+	reqs := requirementsOf(s)
+	reqIDs := make([]string, len(reqs))
+	for i, r := range reqs {
+		reqIDs[i] = r.Id
+		ids := make([]string, len(r.Criteria))
+		for j, c := range r.Criteria {
+			ids[j] = c.Id
+		}
+		if at := first(numbered(ids, r.Id+".")); at > 0 {
+			out = append(out, sequenceWarning{RequirementsFileName, ids[at-1],
+				fmt.Sprintf("criterion %s is at position %d of %s: %s", ids[at-1], at, r.Id, advice)})
+		}
+	}
+	if at := first(numbered(reqIDs, "REQ-")); at > 0 {
+		out = append(out, sequenceWarning{RequirementsFileName, reqIDs[at-1],
+			fmt.Sprintf("requirement %s is at position %d: %s", reqIDs[at-1], at, advice)})
+	}
+	if s.Requirements != nil {
+		ids := make([]string, len(s.Requirements.ExecutionPaths))
+		for i, p := range s.Requirements.ExecutionPaths {
+			ids[i] = p.Id
+		}
+		if at := first(numbered(ids, "PATH-")); at > 0 {
+			out = append(out, sequenceWarning{RequirementsFileName, ids[at-1],
+				fmt.Sprintf("path %s is at position %d: %s", ids[at-1], at, advice)})
+		}
+	}
+	tasks := tasksOf(s)
+	taskIDs := make([]int, len(tasks))
+	for i, t := range tasks {
+		taskIDs[i] = t.Id
+	}
+	if at := first(taskIDs); at > 0 {
+		out = append(out, sequenceWarning{TasksFileName, strconv.Itoa(taskIDs[at-1]),
+			fmt.Sprintf("task %d is at position %d: %s", taskIDs[at-1], at, advice)})
+	}
+	return out
+}
+
 // crossFileWarnings collects the never-blocking warnings of §10.2: scope
 // limits, and criteria that describe an error outcome without a contract.
 func (s *Spec) crossFileWarnings() []ValidationEntry {
@@ -997,6 +1076,15 @@ func (s *Spec) crossFileWarnings() []ValidationEntry {
 			warn("scope_limit", RequirementsFileName, r.Id,
 				fmt.Sprintf("requirement %s has %d criteria (limit %d); consider splitting it", r.Id, n, maxCriteriaPerReq))
 		}
+	}
+
+	// Ids count up from 1 in the order of their arrays (§6.2, §7.2). The
+	// tools read a plan by position (the task before, the next task) and its
+	// dependencies by id, so the two orders are one; an id a removal left
+	// out, or an entry moved, is named once per list, by the first entry out
+	// of place.
+	for _, w := range s.idSequenceWarnings() {
+		warn("id_sequence", w.artifact, w.entity, w.msg)
 	}
 
 	// The contract hint of §10.2. Vague wording is not the validator's: no

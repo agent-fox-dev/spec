@@ -714,7 +714,12 @@ All rules are errors.
 | `affected_tests_base` | `test_commands.affected_tests`, when present, holds `{base}` exactly once. | tasks |
 
 Warnings (never block): scope limits (§6.5.4, §7.3.3), criteria without a
-`contract` whose action mentions an error outcome. Vague wording and line
+`contract` whose action mentions an error outcome, and `id_sequence`, for a
+list whose ids do not count up from 1 in array order (the requirements, a
+requirement's criteria, the execution paths, the tasks), naming its first
+entry out of place. The tools read a plan by position and its dependencies
+by id, so the two orders are meant to be one; an id that a removal from a
+draft left out is the usual cause. Vague wording and line
 references are the generator's hints, not the validator's.
 
 Rule `rendered` is as in v2 §10.2: `spec.md` must be the package's render,

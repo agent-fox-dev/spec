@@ -53,7 +53,8 @@ warnings: they never block, and these are worth acting on anyway.
 no contract; give it one. `scope_limit` means the work wanted a split (§4).
 `cross_spec_dependency_order` names a dependency on a package with a higher
 number, one that is implemented after this one; depend on earlier packages
-only (§7).
+only (§7). `id_sequence` names the first id of a list that is not at its
+position: ids count up from 1 in array order, so renumber or reorder.
 Say in the report which warnings you left, and why.
 
 The verdict matches no words, so `speca` reports the checks `spec` makes as it
