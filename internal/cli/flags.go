@@ -135,7 +135,7 @@ func (c *Common) Register(fs *flag.FlagSet) {
 	fs.IntVar(&c.MaxTokens, "max-tokens", 0, "output token cap of one model response in every phase, thinking included; 0 keeps each phase's own; the model's own output ceiling still applies")
 	fs.Float64Var(&c.Budget, "budget", 0, "per-phase spend ceiling, in dollars")
 	fs.DurationVar(&c.Timeout, "phase-timeout", 0, "wall-clock ceiling on one phase")
-	fs.Float64Var(&c.TotalBudgetUSD, "total-budget", 0, "spend ceiling for the whole run across every phase, in dollars; 0 means only the per-phase --budget")
+	fs.Float64Var(&c.TotalBudgetUSD, "total-budget", 0, "spend ceiling for the whole run across every phase, in dollars: no phase starts once it is spent, and a phase may spend what is left of it at most; 0 means only the per-phase --budget")
 	fs.BoolVar(&c.TrustProject, "trust-project", false, "admit the repository's AGENTS.md and CLAUDE.md into the system prompt")
 	fs.BoolVar(&c.Verbose, "verbose", false, "trace tool calls and timings on stderr")
 	fs.BoolVar(&c.Quiet, "quiet", false, "print nothing on stderr")

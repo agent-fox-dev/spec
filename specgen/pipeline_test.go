@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -657,16 +658,93 @@ func TestRun_AnUnreadableSpecDirDoesNotHideTheOthers(t *testing.T) {
 	}
 }
 
-// An undivided input has no interior boundary: --total-budget does not stop
-// it between phases, and the one phase's ceiling bounds it.
-func TestRun_TotalBudgetDoesNotStopAnUndividedInput(t *testing.T) {
-	a := newAuthor(t, "01", "test_feature")
-	a.prdCost = 0.30
-	o := newOptions(newWorkspace(t), a)
-	o.TotalBudgetUSD = 0.01
-	got, err := Run(context.Background(), o)
-	if err != nil || got.SpecID != "01" || !got.Validation.Valid {
-		t.Errorf("err %v, result %+v; want the package written", err, got)
+// --total-budget bounds an input that does not split too: no phase starts
+// once the run has spent it. A generation phase that cannot start fails the
+// run at stage budget and writes no package; the architecture, which is
+// optional, is left out with a warning.
+func TestRun_TotalBudgetStopsAnUndividedInputBetweenPhases(t *testing.T) {
+	t.Run("before a generation phase", func(t *testing.T) {
+		ws := newWorkspace(t)
+		a := newAuthor(t, "01", "test_feature")
+		a.prdCost = 0.30
+		o := newOptions(ws, a)
+		o.TotalBudgetUSD = 0.25
+		_, err := Run(context.Background(), o)
+		f := asFailure(t, err)
+		if f.Category != agentrun.CategoryBudget || f.Stage != "budget" || f.TotalBudgetUSD() != 0.25 ||
+			!strings.Contains(err.Error(), "$0.30 of its $0.25") || !strings.Contains(err.Error(), "requirements.json") {
+			t.Errorf("failure %s/%s %q; want a budget stop before requirements.json", f.Stage, f.Category, err)
+		}
+		if len(a.steps) != 0 {
+			t.Errorf("generation phases ran past the budget: %v", a.steps)
+		}
+		if dirs := specDirs(t, ws); dirs != "" {
+			t.Errorf("the spec root holds %s; want nothing written", dirs)
+		}
+	})
+	t.Run("before the architecture", func(t *testing.T) {
+		a := newAuthor(t, "01", "test_feature")
+		a.arch = "# Architecture\n\nOne component.\n"
+		a.artifactCost = map[afspec.GenerationStep]float64{afspec.StepTasks: 0.30}
+		o := newOptions(newWorkspace(t), a)
+		o.TotalBudgetUSD, o.Architecture = 0.25, true
+		got, err := Run(context.Background(), o)
+		if err != nil || got.SpecID != "01" || !got.Validation.Valid {
+			t.Fatalf("err %v, result %+v; want the package written", err, got)
+		}
+		if len(a.archReqs) != 0 || slices.Contains(got.Package.Artifacts, "architecture.md") {
+			t.Errorf("the architecture phase ran past the budget: %d call(s), artifacts %v", len(a.archReqs), got.Package.Artifacts)
+		}
+		if w, ok := warning(o.Run, cli.WarnArchitectureNotWritten); !ok || !strings.Contains(w.Message, "total budget") {
+			t.Errorf("warning %+v; want architecture_not_written naming the total budget", w)
+		}
+	})
+	t.Run("a phase that spends the rest of it", func(t *testing.T) {
+		a := newAuthor(t, "01", "test_feature")
+		a.artifactCost = map[afspec.GenerationStep]float64{afspec.StepRequirements: 0.25}
+		a.artifactErr = map[afspec.GenerationStep]error{afspec.StepRequirements: phaseErr("requirements", agentrun.CategoryBudget)}
+		o := newOptions(newWorkspace(t), a)
+		o.TotalBudgetUSD = 0.25
+		_, err := Run(context.Background(), o)
+		if f := asFailure(t, err); f.Category != agentrun.CategoryBudget || f.Stage != "budget" || f.TotalBudgetUSD() != 0.25 {
+			t.Errorf("failure %s/%s %q; want the total budget named, not the phase's", f.Stage, f.Category, err)
+		}
+	})
+	t.Run("a run within it", func(t *testing.T) {
+		a := newAuthor(t, "01", "test_feature")
+		a.prdCost = 0.10
+		o := newOptions(newWorkspace(t), a)
+		o.TotalBudgetUSD = 0.25
+		if got, err := Run(context.Background(), o); err != nil || got.SpecID != "01" || !got.Validation.Valid {
+			t.Errorf("err %v, result %+v; want the package written", err, got)
+		}
+	})
+}
+
+// A phase's own ceiling is what is left of --total-budget when it starts, so
+// the phases of a run together stay under it.
+func TestBudgetLeft_IsTheTotalLessWhatTheRunHasSpent(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		total, spent float64
+		want         float64
+	}{
+		{"no total", 0, 3, 0},
+		{"nothing spent", 10, 0, 10},
+		{"part spent", 10, 4, 6},
+		{"all spent", 10, 12, math.SmallestNonzeroFloat64},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := newOptions(newWorkspace(t), newAuthor(t, "01", "test_feature"))
+			o.TotalBudgetUSD = tc.total
+			res := agentrun.Result{Name: "prd"}
+			res.Usage.CostUSD = tc.spent
+			recordPhase(o.Run, res, "test_feature")
+			e := &runEnv{o: o}
+			if got := e.budgetLeft(); math.Abs(got-tc.want) > 1e-9 || (got == 0) != (tc.want == 0) {
+				t.Errorf("budgetLeft = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

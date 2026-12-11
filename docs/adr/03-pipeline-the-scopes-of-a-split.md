@@ -46,8 +46,10 @@ owned by no task.
   instead of N of each, when `--max-parallel` covers the scopes in flight.
 - Up to `--max-parallel` + 1 agents call the model at once; an account with a
   low rate limit lowers it.
-- `--total-budget` counts finished phases, so packages in flight can take a
-  run past it by up to their per-phase ceilings.
+- `--total-budget` counts finished phases. It is checked before every phase,
+  and a phase's ceiling is what is left of it, so packages in flight can
+  together take a run past it, each by no more than what was left when its
+  phase started.
 - A run that fails may leave a later scope written and an earlier one not.
   The resumed run writes the earlier one against the packages on disk, later
   ones included, as the split table shows.

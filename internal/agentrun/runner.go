@@ -198,6 +198,10 @@ type Phase struct {
 	// LoadProjectContext admits the project context files under
 	// Config.TrustProject.
 	LoadProjectContext bool
+	// MaxBudgetUSD is a spend ceiling for this phase alone, for a caller
+	// that knows what is left of a run's total. It can only lower the
+	// runner's: zero, or a value above Bounds.MaxBudgetUSD, leaves that one.
+	MaxBudgetUSD float64
 }
 
 // Result is what a finished phase reports.
@@ -262,6 +266,16 @@ func (r *Runner) ResolvedBounds() (maxTurns int, maxBudgetUSD float64) {
 	return r.cfg.Bounds.ResolvedMaxTurns(), r.cfg.Bounds.ResolvedMaxBudget()
 }
 
+// budgetFor is the spend ceiling of one phase: the runner's, or the phase's
+// own where that is lower.
+func (r *Runner) budgetFor(p Phase) float64 {
+	budget := r.cfg.Bounds.ResolvedMaxBudget()
+	if p.MaxBudgetUSD > 0 && p.MaxBudgetUSD < budget {
+		return p.MaxBudgetUSD
+	}
+	return budget
+}
+
 // Run drives one phase to its terminating tool.
 //
 // The (Result, error) pair is the honest return: a run can end without a
@@ -271,7 +285,7 @@ func (r *Runner) ResolvedBounds() (maxTurns int, maxBudgetUSD float64) {
 // names a stop the phase could not get past.
 func (r *Runner) Run(ctx context.Context, p Phase) (Result, error) {
 	if o := r.cfg.Observer; o != nil {
-		o.PhaseStart(p.Name, r.ModelFor(p.Kind).String(), r.cfg.Bounds.ResolvedMaxTurns(), r.cfg.Bounds.ResolvedMaxBudget())
+		o.PhaseStart(p.Name, r.ModelFor(p.Kind).String(), r.cfg.Bounds.ResolvedMaxTurns(), r.budgetFor(p))
 	}
 	out, err := r.run(ctx, p)
 	out.Model = r.ModelFor(p.Kind)
@@ -342,7 +356,7 @@ func (r *Runner) newAgent(p Phase) (*agentkit.Agent, error) {
 		Toolset:    agentkit.Toolset{Tools: granted},
 		Prefix:     prefixMessages(p.Prefix),
 		MaxTurns:   r.cfg.Bounds.ResolvedMaxTurns(),
-		MaxCostUSD: r.cfg.Bounds.ResolvedMaxBudget(),
+		MaxCostUSD: r.budgetFor(p),
 		Timeout:    r.cfg.Bounds.Timeout,
 		Prune:      agentkit.PruneOptions{Threshold: pruneThreshold, KeepTurns: pruneKeepTurns},
 		MaxTokens:  r.cfg.Bounds.ResolvedMaxTokens(p.MaxTokens),

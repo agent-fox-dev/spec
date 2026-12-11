@@ -55,10 +55,11 @@ type Options struct {
 	// DryRun writes nothing to disk and nothing to the forge. The generated
 	// artifacts are still produced and reported.
 	DryRun bool
-	// TotalBudgetUSD caps the spend of the whole run. It is checked before
-	// each scope's PRD phase after the first; an input that does not split has no interior boundary and is
-	// bound by the one phase's ceiling alone. Zero means no cap beyond the
-	// per-phase bound.
+	// TotalBudgetUSD caps the spend of the whole run. No phase starts once
+	// the run has spent it, and a phase that starts may spend what is left of
+	// it at most. The spend is that of the phases that have finished, so the
+	// packages of a split that are generated at the same time can together
+	// take the run past it. Zero means no cap beyond the per-phase bound.
 	TotalBudgetUSD float64
 
 	// Adversarial reviews every PRD the run writes before its package is
@@ -533,7 +534,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 	env := &runEnv{o: o, root: root, specsDir: specsDir, author: o.author, reviewer: o.reviewer,
 		doc: readDocument(o, specsDir)}
 	if env.author == nil || (env.reviewer == nil && (o.Adversarial || o.AdversarialPlan)) {
-		phases := &agentAuthor{runner: o.Runner, ws: o.Workspace, codeSearch: o.Index != nil}
+		phases := &agentAuthor{runner: o.Runner, ws: o.Workspace, codeSearch: o.Index != nil, left: env.budgetLeft}
 		if env.author == nil {
 			env.author = phases
 		}
@@ -752,6 +753,9 @@ func (e *runEnv) writePRD(ctx context.Context, split *splitContext, label string
 	recordPhase(o.Run, stats, scope)
 	done(cli.PhaseSummary(stats))
 	if err != nil {
+		if bf := e.totalSpentBy(err, "the PRD was not finished"); bf != nil {
+			return PRD{}, bf
+		}
 		return PRD{}, fail("prd", agentrun.CategoryOf(err), err)
 	}
 	return prd, nil
@@ -971,11 +975,17 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 			e.awaitRequirements(ctx, specID)
 			req.Actors = e.actorsNow(specID)
 		}
+		if bf := e.budgetStop("%s was not generated", afspec.ArtifactFileName(step)); bf != nil {
+			return unwritten(pkg), wrap(bf)
+		}
 		done := o.Progress.Begin("%sgenerating %s", prefixed(label), afspec.ArtifactFileName(step))
 		_, stats, err := e.author.GenerateArtifact(ctx, req)
 		recordPhase(o.Run, stats, prd.SpecName)
 		done(cli.PhaseSummary(stats))
 		if err != nil {
+			if bf := e.totalSpentBy(err, afspec.ArtifactFileName(step)+" was not finished"); bf != nil {
+				return unwritten(pkg), wrap(bf)
+			}
 			return unwritten(pkg), wrap(fail(string(step), agentrun.CategoryOf(err), err))
 		}
 		if step == afspec.StepRequirements {
@@ -993,7 +1003,10 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 	spec.Requirements = partial.Requirements
 	spec.Tasks = partial.Tasks
 
-	if o.Architecture {
+	if reason, spent := e.overTotalBudget(); o.Architecture && spent {
+		// Optional, like one that fails: the package is written without it.
+		o.Run.Warn(cli.WarnArchitectureNotWritten, "low", "architecture.md was not written: %s", reason)
+	} else if o.Architecture {
 		done := o.Progress.Begin("%swriting architecture.md", prefixed(label))
 		doc, stats, err := e.author.WriteArchitecture(ctx, architectureRequest{
 			SpecID: specID, SpecName: prd.SpecName, Root: e.root, PRD: spec.PRDBody, Partial: &partial,

@@ -48,10 +48,10 @@ Output is one JSON object on stdout; progress goes to stderr.
 
 --dry-run changes nothing: it writes no files under the spec root, posts no
 comment on the issue, and reports the package that would have been written. --total-budget is
-checked before each scope of a split begins its PRD phase (and a split that
-stops there keeps its plan to resume from); an input that is one spec's worth
-of work has no interior boundary, so there it lowers the one phase's ceiling
-like --budget.
+checked before every phase: no phase starts once the run has spent it, and a
+phase that starts may spend what is left of it at most. A split that stops
+there keeps its plan to resume from; an input that is one spec's worth of
+work writes no package.
 
 The run is unattended: nobody is waiting to answer questions, so the PRD phase
 resolves every open question itself, records each in a '## Design Decisions'
@@ -218,8 +218,8 @@ func newApp() cli.App {
 		// budget, and 60 is enough for a model that is converging and a stop
 		// for one that is not.
 		DefaultBounds: agentrun.Bounds{MaxTurns: 60, MaxBudgetUSD: 5.00},
-		// An input that does not split has one phase, so --total-budget lowers
-		// its ceiling; a split also checks it between scopes.
+		// No phase may spend more than the whole run, so --total-budget also
+		// lowers the per-phase ceiling; the run checks it before every phase.
 		SinglePhase: true,
 
 		PreCheck: func(c *cli.Common) error {

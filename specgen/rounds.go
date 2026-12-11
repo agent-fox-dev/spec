@@ -3,6 +3,7 @@ package specgen
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -168,9 +169,47 @@ func (e *runEnv) warnIncomplete(prd PRD, round int, phase, reason string) {
 			"the last complete PRD", prd.SpecName, round, phase, reason)
 }
 
+// budgetLeft is what a phase that starts now may spend of the run's
+// --total-budget: the total less what the finished phases spent. Zero means
+// no such limit. A run past its total starts no phase (overTotalBudget); one
+// that a phase finishing at the same moment took past it gets the smallest
+// ceiling there is, which stops it at its first response.
+func (e *runEnv) budgetLeft() float64 {
+	o := e.o
+	if o.TotalBudgetUSD <= 0 {
+		return 0
+	}
+	return max(o.TotalBudgetUSD-o.Run.CostUSD(), math.SmallestNonzeroFloat64)
+}
+
+// budgetStop is the failure of a phase that is not started because the run
+// has spent its --total-budget, at stage "budget" as a split's stop between
+// scopes is, or nil while there is budget left. The format says what the
+// phase would have produced.
+func (e *runEnv) budgetStop(format string, args ...any) *Failure {
+	reason, spent := e.overTotalBudget()
+	if !spent {
+		return nil
+	}
+	f := failf("budget", agentrun.CategoryBudget, "%s; %s", reason, fmt.Sprintf(format, args...))
+	f.TotalBudget = e.o.TotalBudgetUSD
+	return f
+}
+
+// totalSpentBy is budgetStop for a phase that started and stopped at its
+// spend ceiling: when the run's total is spent with it, the total was the
+// ceiling it stopped at, and the failure names that one and not --budget.
+// Nil for any other error, and while there is budget left.
+func (e *runEnv) totalSpentBy(err error, what string) *Failure {
+	if agentrun.CategoryOf(err) != agentrun.CategoryBudget {
+		return nil
+	}
+	return e.budgetStop("%s", what)
+}
+
 // overTotalBudget reports whether the run has spent its --total-budget, and
-// the reason to give. A review is never started past the ceiling: the
-// rounds stop instead, and the package is still generated.
+// the reason to give. No phase is started past the ceiling: a review stops
+// its rounds instead, and the package is still generated.
 func (e *runEnv) overTotalBudget() (string, bool) {
 	o := e.o
 	spent := o.Run.CostUSD()

@@ -604,19 +604,21 @@ func TestRun_APackageFailingDuringTheNextPRDStopsTheSplit(t *testing.T) {
 	}
 }
 
-// --total-budget is checked before each scope's PRD phase after the first: a
-// run already over it stops there with the plan in place, at stage budget,
-// with or without the review, and the next run resumes.
+// --total-budget is checked before every phase, a scope's PRD phase among
+// them: a run that the first package took over it stops there with the plan
+// in place, at stage budget, with or without the review, and the next run
+// resumes.
 func TestRun_ASplitStopsBetweenScopesAtTheTotalBudget(t *testing.T) {
 	for _, adversarial := range []bool{false, true} {
 		t.Run(map[bool]string{false: "plain", true: "with --adversarial"}[adversarial], func(t *testing.T) {
 			ws := newWorkspace(t)
 			a := splitAuthor(t)
-			a.prdCost = 0.30
+			a.artifactCost = map[afspec.GenerationStep]float64{afspec.StepTasks: 0.30}
 			o := fileOptions(ws, a)
 			o.TotalBudgetUSD = 0.25
 			if adversarial {
-				o.Adversarial, o.AdversarialRounds, o.reviewer = true, 1, &scriptedReviewer{t: t}
+				// The first scope's PRD is reviewed, with nothing found.
+				o.Adversarial, o.AdversarialRounds, o.reviewer = true, 1, &scriptedReviewer{t: t, reviews: []reviewOutcome{{}}}
 			}
 			got, err := Run(context.Background(), o)
 			f := asFailure(t, err)
