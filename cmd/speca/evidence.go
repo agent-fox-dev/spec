@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -33,6 +34,7 @@ const (
 	maxFilesPerEntry     = 20
 	maxFilePathChars     = 500
 	maxChangedChars      = 500
+	maxTouchedFiles      = 200
 )
 
 // fileEntry is one entry of an evidence file as it is read: a criterion (for
@@ -165,6 +167,77 @@ func fileFaults(at string, e fileEntry) []string {
 	return faults
 }
 
+// touchedFiles are the files the touches name under top, sorted by path: a
+// file with its hash, a path that names nothing as absent, and a directory
+// as the files in it that git lists as tracked or as untracked and not
+// ignored. Past maxTouchedFiles it hashes nothing and returns none, with the
+// count.
+func touchedFiles(top string, touches []string) ([]afspec.TouchedFile, int) {
+	absent := map[string]bool{}
+	for _, touch := range touches {
+		path := cleanFile(touch)
+		if touch == "" || filepath.IsAbs(filepath.FromSlash(touch)) || path == ".." || strings.HasPrefix(path, "../") {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(top, filepath.FromSlash(path)))
+		switch {
+		case err != nil:
+			absent[path] = true
+		case info.Mode().IsRegular():
+			absent[path] = false
+		case info.IsDir():
+			listed, _ := gate.ListFiles(top, path)
+			for _, f := range listed {
+				if in, err := os.Stat(filepath.Join(top, filepath.FromSlash(f))); err == nil && in.Mode().IsRegular() {
+					absent[f] = false
+				}
+			}
+		}
+	}
+	if len(absent) > maxTouchedFiles {
+		return nil, len(absent)
+	}
+	var out []afspec.TouchedFile
+	for _, path := range slices.Sorted(maps.Keys(absent)) {
+		file := afspec.TouchedFile{Path: path}
+		if sum := fileNow(top, path); !absent[path] && sum != "" {
+			file.Sha256 = &sum
+		} else {
+			gone := true
+			file.Absent = &gone
+		}
+		out = append(out, file)
+	}
+	return out, len(out)
+}
+
+// touchedAtEvidence are the files an implement task touches as they are at
+// its evidence call, in a git work tree; none for the integration task and
+// outside one. Too many to hash are none as well, with the warning that says
+// so.
+func (c *call) touchedAtEvidence(task *afspec.PlannedTask, ran testRun) ([]afspec.TouchedFile, *plannedWarning) {
+	if task.Kind != afspec.TaskKindImplement || ran.tree == nil {
+		return nil, nil
+	}
+	touched, n := touchedFiles(c.repoTop(), task.Touches)
+	if n > maxTouchedFiles {
+		return nil, &plannedWarning{cli.WarnEvidenceTouchesUnhashed, "low", fmt.Sprintf(
+			"the touches of task %d name %d files, and speca hashes %d at most: none was recorded, so its close will not tell "+
+				"whether anything but tests changed", task.Id, n, maxTouchedFiles)}
+	}
+	return touched, nil
+}
+
+// setTouched sets the touched files of the task with the given id in p, nil
+// for none.
+func setTouched(p *afspec.ProgressV3Json, id int, touched []afspec.TouchedFile) {
+	for i := range p.Tasks {
+		if p.Tasks[i].Id == id {
+			p.Tasks[i].Touched = touched
+		}
+	}
+}
+
 // repoTop is the directory the files of an evidence file are named from: the
 // top level of the git work tree that holds the root, or the root outside
 // one.
@@ -280,11 +353,20 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 		return c.refused(dir, spec, failure)
 	}
 
-	recorded, refusal := judgeFirstRun(name, spec, task, entries, ran, hashes)
+	recorded, kept, refusal := judgeFirstRun(name, spec, task, entries, ran, hashes)
 	if refusal != nil {
 		return c.refused(dir, spec, refusal)
 	}
 	spec.Progress = spec.WithTaskEvidence(id, recorded)
+	// The files the task touches are recorded as they are when its tests are
+	// first seen failing: a call that keeps a failing run keeps them too.
+	if !kept {
+		touched, warning := c.touchedAtEvidence(task, ran)
+		setTouched(spec.Progress, id, touched)
+		if warning != nil {
+			ran.warnings = append(ran.warnings, *warning)
+		}
+	}
 	spec.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	spec.Progress.UpdatedAt = spec.UpdatedAt
 	validity := validateWritten(spec, afspec.ProgressFileName)
@@ -361,11 +443,12 @@ type testRun struct {
 // runEvidenceTests runs the tests once through the package's evidence command,
 // or the built-in Go runner, in --dir, under --timeout, with its log in the
 // gate's state directory. It reads the tree id first, since the tests may
-// change the tree. A run that could not reach its end is the failure.
+// change the tree, and leaves the package's progress.json out of it: speca
+// writes that file between the failing run and the passing one (ADR 35). A run that could not reach its end is the failure.
 func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) (testRun, *cli.ErrorInfo) {
 	run := testRun{at: time.Now().UTC().Format(time.RFC3339)}
 	repo := c.root
-	if tree, err := gate.ReadTree(c.root); err == nil {
+	if tree, err := gate.ReadTreeWithout(c.root, filepath.Join(spec.Dir, afspec.ProgressFileName)); err == nil {
 		repo, run.tree = tree.Top, &tree.ID
 	}
 	runner := evidence.Runner{Dir: c.root, Timeout: c.opts.timeout.value}
@@ -398,7 +481,7 @@ func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) 
 // must pass or fail and gets no failing run. Every other test must fail, and
 // the run is recorded as its failing run. Every test that breaks its rule is
 // named in the refusal.
-func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, entries []fileEntry, ran testRun, hashes map[string]string) ([]afspec.EvidenceEntry, *cli.ErrorInfo) {
+func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, entries []fileEntry, ran testRun, hashes map[string]string) (recorded []afspec.EvidenceEntry, kept bool, refusal *cli.ErrorInfo) {
 	failedBefore := map[string]*afspec.EvidenceRun{}
 	redBefore := map[string]string{}
 	for _, e := range spec.TaskEvidence(task.Id) {
@@ -448,7 +531,7 @@ func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, ent
 			status := ran.status[t]
 			switch {
 			case failedBefore[t] != nil:
-				failed[t] = failedBefore[t]
+				failed[t], kept = failedBefore[t], true
 			case exempt[t] || integration:
 				if status != evidence.Pass && status != evidence.Fail {
 					faults = append(faults, statusFault(t, status)+" (a test that need not fail first must still pass or fail)")
@@ -461,7 +544,7 @@ func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, ent
 		}
 	}
 	if len(faults) > 0 {
-		return nil, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
+		return nil, false, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
 			Message: fmt.Sprintf("%s: the evidence of task %d is refused, and nothing was written: %s", name, task.Id, strings.Join(faults, "; "))}
 	}
 	out := make([]afspec.EvidenceEntry, len(entries))
@@ -478,7 +561,7 @@ func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, ent
 			out[i].Tests = append(out[i].Tests, afspec.EvidenceTest{Test: t, Failed: failed[t]})
 		}
 	}
-	return out, nil
+	return out, kept, nil
 }
 
 // statusFault says what is wrong with a test that should have failed and has

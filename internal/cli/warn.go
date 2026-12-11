@@ -53,6 +53,8 @@ const (
 	WarnEvidenceNoRed            = envelope.WarnEvidenceNoRed
 	WarnEvidenceTestChanged      = envelope.WarnEvidenceTestChanged
 	WarnEvidenceFilesUnnamed     = envelope.WarnEvidenceFilesUnnamed
+	WarnEvidenceTouchesUnhashed  = envelope.WarnEvidenceTouchesUnhashed
+	WarnEvidenceNoTree           = envelope.WarnEvidenceNoTree
 	WarnTaskEvidenceForced       = envelope.WarnTaskEvidenceForced
 )
 
@@ -102,6 +104,8 @@ var warnStages = map[WarnCode]string{
 	WarnEvidenceNoRed:            "task",
 	WarnEvidenceTestChanged:      "task",
 	WarnEvidenceFilesUnnamed:     "task",
+	WarnEvidenceTouchesUnhashed:  "task",
+	WarnEvidenceNoTree:           "task",
 	WarnTaskEvidenceForced:       "task",
 }
 

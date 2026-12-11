@@ -41,8 +41,8 @@ type EvidenceRun struct {
 	// When the run was, RFC 3339.
 	At string `json:"at" yaml:"at" mapstructure:"at"`
 
-	// The git tree id of the working tree the run was on, as the gate computes it;
-	// absent outside a git work tree.
+	// The git tree id of the working tree the run was on, as the gate computes it,
+	// with the package's own progress.json left out; absent outside a git work tree.
 	Tree *string `json:"tree,omitempty,omitzero" yaml:"tree,omitempty" mapstructure:"tree,omitempty"`
 }
 

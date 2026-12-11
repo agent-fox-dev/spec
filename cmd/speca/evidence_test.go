@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -38,6 +39,12 @@ type evidenceRepo struct {
 // run's log, so its tests run serially.
 func newEvidenceRepo(t *testing.T, inGit bool, states ...string) *evidenceRepo {
 	t.Helper()
+	return newEvidenceRepoTouching(t, inGit, nil, states...)
+}
+
+// newEvidenceRepoTouching is newEvidenceRepo with the touches of task 1.
+func newEvidenceRepoTouching(t *testing.T, inGit bool, touches []string, states ...string) *evidenceRepo {
+	t.Helper()
 	r := &evidenceRepo{root: t.TempDir(), bin: t.TempDir()}
 	t.Setenv(gate.StateEnv, t.TempDir())
 	r.answers, r.asked = filepath.Join(r.bin, "answers"), filepath.Join(r.bin, "asked")
@@ -49,6 +56,9 @@ func newEvidenceRepo(t *testing.T, inGit bool, states ...string) *evidenceRepo {
 	task := func(id int, criteria string, deps []int) map[string]any {
 		m := planTask(id, states[id-1], deps)
 		m["criteria"] = []any{criteria}
+		if id == 1 && touches != nil {
+			m["touches"] = touches
+		}
 		return m
 	}
 	setTasks(t, r.dir, task(1, "REQ-1", nil), task(2, "REQ-2", []int{}), integrationTask(states[2]))
@@ -78,8 +88,18 @@ done
 	return path
 }
 
-// answer sets the status the stub gives each test.
+// answer sets the status the stub gives each test, and writes the statuses to
+// a file of the repository as well: a test answers differently because the
+// code changed, and that file stands for the code.
 func (r *evidenceRepo) answer(t *testing.T, statuses map[string]string) {
+	t.Helper()
+	r.answerAlone(t, statuses)
+	r.write(t, "impl/behaviour", readFile(t, r.answers))
+}
+
+// answerAlone sets the status the stub gives each test and leaves the
+// repository as it is.
+func (r *evidenceRepo) answerAlone(t *testing.T, statuses map[string]string) {
 	t.Helper()
 	var b strings.Builder
 	for _, test := range slices.Sorted(maps.Keys(statuses)) {
@@ -268,12 +288,13 @@ func refusedAtEvidence(t *testing.T, env envelope.AdminEnvelope, code int, befor
 }
 
 // A first call records, for every test, the failing run with its time and the
-// tree it ran on, and writes progress.json alone; a second call keeps the
+// tree it ran on, which leaves progress.json out, since speca writes that
+// file between the two runs it compares; it writes progress.json alone; a second call keeps the
 // failing run of a test still listed and drops the tests no longer listed.
 func TestEvidence_RecordsTheFailingRunOfEachTest(t *testing.T) {
 	r := newEvidenceRepo(t, true)
 	r.answer(t, map[string]string{"T1": "fail", "T2": "fail"})
-	tree, err := gate.ReadTree(r.root)
+	tree, err := gate.ReadTreeWithout(r.root, filepath.Join(r.dir, afspec.ProgressFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -874,5 +895,74 @@ func TestEvidence_KeepsTheFailingRunOfADeclaredChange(t *testing.T) {
 	}
 	if files := rawFiles(got); len(files) != 1 || files[0]["red"] != sha256Of("one") {
 		t.Errorf("the files are %v; want the hash the file had at the failing run", files)
+	}
+}
+
+// touchedOf are the files progress.json records for the task, each as
+// "path sha256" or "path absent", and nil when it records none.
+func (r *evidenceRepo) touchedOf(t *testing.T, id int) []string {
+	t.Helper()
+	list, _ := r.rawTask(t, id)["touched"].([]any)
+	var out []string
+	for _, e := range list {
+		f := e.(map[string]any)
+		switch {
+		case f["absent"] == true && f["sha256"] == nil:
+			out = append(out, f["path"].(string)+" absent")
+		default:
+			out = append(out, fmt.Sprintf("%v %v", f["path"], f["sha256"]))
+		}
+	}
+	return out
+}
+
+// The evidence call of an implement task records what the task's touches
+// name: a file with its hash, a path that names nothing as absent, and a
+// directory as the files in it that git does not ignore.
+func TestEvidence_RecordsTheFilesATaskTouches(t *testing.T) {
+	r := newEvidenceRepoTouching(t, true, []string{"b", "a/new.go", "a/impl.go"})
+	r.write(t, ".gitignore", "*.log\n")
+	r.write(t, "a/impl.go", "impl")
+	r.write(t, "b/one.go", "one")
+	git(t, r.root, "add", "-A")
+	r.write(t, "b/two.go", "two")
+	r.write(t, "b/x.log", "ignored")
+	r.answer(t, map[string]string{"T1": "fail"})
+	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}})); code != cli.ExitOK {
+		t.Fatalf("code %d, error %+v", code, env.Error)
+	}
+	want := []string{"a/impl.go " + sha256Of("impl"), "a/new.go absent", "b/one.go " + sha256Of("one"), "b/two.go " + sha256Of("two")}
+	if got := r.touchedOf(t, 1); !slices.Equal(got, want) {
+		t.Errorf("touched is %v; want %v", got, want)
+	}
+}
+
+// Up to 200 files are hashed for a task; past that none is, with a warning
+// that gives the count and the limit.
+func TestEvidence_HashesAtMostTwoHundredTouchedFiles(t *testing.T) {
+	for _, n := range []int{200, 201} {
+		t.Run(strconv.Itoa(n)+" files", func(t *testing.T) {
+			r := newEvidenceRepoTouching(t, true, []string{"b"})
+			for i := range n {
+				r.write(t, fmt.Sprintf("b/f%03d.go", i), "x")
+			}
+			r.answer(t, map[string]string{"T1": "fail"})
+			env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}}))
+			if code != cli.ExitOK {
+				t.Fatalf("code %d, error %+v", code, env.Error)
+			}
+			got, warned := r.touchedOf(t, 1), warningsOf(env, "evidence_touches_unhashed")
+			if n == 200 {
+				if len(got) != 200 || len(warned) != 0 {
+					t.Errorf("%d files recorded, warnings %+v; want 200 and no warning", len(got), warned)
+				}
+				return
+			}
+			if got != nil {
+				t.Errorf("%d files recorded; want none", len(got))
+			}
+			w := oneWarning(t, env, "evidence_touches_unhashed", "low")
+			saysAll(t, []string{"evidence_touches_unhashed"}, w.Message, "201", "200")
+		})
 	}
 }

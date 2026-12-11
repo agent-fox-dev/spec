@@ -59,7 +59,7 @@
       "type": "object",
       "properties": {
         "at": { "type": "string", "minLength": 1, "description": "When the run was, RFC 3339." },
-        "tree": { "type": "string", "minLength": 1, "description": "The git tree id of the working tree the run was on, as the gate computes it; absent outside a git work tree." }
+        "tree": { "type": "string", "minLength": 1, "description": "The git tree id of the working tree the run was on, as the gate computes it, with the package's own progress.json left out; absent outside a git work tree." }
       },
       "required": ["at"],
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
