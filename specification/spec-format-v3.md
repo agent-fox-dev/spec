@@ -603,6 +603,12 @@ kind `integration`; the stored tasks have kind `implement`. Every tool that
 lists, renders, counts or moves tasks includes it under that id. Its state is
 its entry in `progress.json`.
 
+Because its id follows the plan, a task added to or removed from a draft
+moves it. Its progress entry does not move with it and is not another task's:
+a tool that changes the plan reads neither the entry at the id the
+integration task had nor the one at the id it has now, so the integration
+task is `pending` again and a task added at its old id starts `pending`.
+
 Its content is computed from the package:
 
 - title: "Verify every execution path end to end";

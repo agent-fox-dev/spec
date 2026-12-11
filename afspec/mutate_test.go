@@ -166,3 +166,68 @@ func TestLoadDependentInterfaces_SummarisesTheUpstreamSpecs(t *testing.T) {
 		t.Errorf("an unreadable root should degrade to an empty slice, got %v", got)
 	}
 }
+
+// The integration task is one past the highest task id, so adding or removing
+// a task moves it. Its progress entry does not pass to the task that takes
+// its old id, nor does it take the entry of the task whose id it moves to:
+// after either change the integration task is pending again.
+func TestPlan_AChangedPlanDropsTheIntegrationTasksEntry(t *testing.T) {
+	done := func(t *testing.T) (string, *Spec) {
+		t.Helper()
+		dir := copyFixture(t, fixtureValidSpec)
+		spec := loadFixture(t, dir)
+		spec.Progress = spec.CompleteTaskStates([]int{1, 2, 3})
+		if err := spec.SaveProgress(dir); err != nil {
+			t.Fatal(err)
+		}
+		return dir, loadFixture(t, dir)
+	}
+	states := func(spec *Spec) map[int]TaskState {
+		out := map[int]TaskState{}
+		for _, task := range spec.Plan() {
+			out[task.Id] = task.State
+		}
+		return out
+	}
+
+	t.Run("a task added at its id", func(t *testing.T) {
+		dir, spec := done(t)
+		added, err := AddTask(*spec.Tasks, Task{Id: 3, Title: "Another", Criteria: []string{"REQ-1.1"}, Steps: []string{"do it"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec.Tasks = &added
+		if got := states(spec); got[3] != TaskStatePending || got[4] != TaskStatePending || got[1] != TaskStateDone {
+			t.Errorf("states %v; want the new task 3 and the integration task 4 pending", got)
+		}
+		if spec.TaskEvidence(3) != nil || spec.TaskForced(3) != nil {
+			t.Error("the new task took the integration task's record")
+		}
+		// A move of the new task is the new task's.
+		progress, err := spec.TransitionTask(3, string(TaskStateInProgress))
+		if err != nil {
+			t.Fatalf("TransitionTask = %v", err)
+		}
+		spec.Progress = progress
+		if err := spec.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		if got := states(loadFixture(t, dir)); got[3] != TaskStateInProgress || got[4] != TaskStatePending {
+			t.Errorf("read back: states %v; want task 3 in progress and the integration task pending", got)
+		}
+	})
+
+	t.Run("a task removed below it", func(t *testing.T) {
+		dir, spec := done(t)
+		spec.Tasks.Tasks = spec.Tasks.Tasks[:1]
+		if got := states(spec); len(got) != 2 || got[2] != TaskStatePending {
+			t.Errorf("states %v; want the integration task, now 2, pending", got)
+		}
+		if err := spec.Save(dir); err != nil {
+			t.Fatal(err)
+		}
+		if got := states(loadFixture(t, dir)); got[2] != TaskStatePending || got[1] != TaskStateDone {
+			t.Errorf("read back: states %v", got)
+		}
+	})
+}

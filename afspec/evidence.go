@@ -49,7 +49,7 @@ func (s *Spec) WithTaskEvidence(id int, entries []EvidenceEntry) *ProgressV3Json
 // cover it and the runs speca recorded of them. It is nil for a task with
 // none.
 func (s *Spec) TaskEvidence(id int) []EvidenceEntry {
-	if s == nil || s.Progress == nil {
+	if s == nil || s.Progress == nil || s.staleEntry(id) {
 		return nil
 	}
 	for _, e := range s.Progress.Tasks {
@@ -88,7 +88,7 @@ func (s *Spec) TaskForced(id int) *string {
 // progressEntry is the entry progress.json holds for the task with the given
 // id, nil when it holds none.
 func (s *Spec) progressEntry(id int) *TaskProgress {
-	if s == nil || s.Progress == nil {
+	if s == nil || s.Progress == nil || s.staleEntry(id) {
 		return nil
 	}
 	for i := range s.Progress.Tasks {

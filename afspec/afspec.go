@@ -99,6 +99,14 @@ type Spec struct {
 	// on a package it never wrote.
 	fromDisk bool
 
+	// readProgress is the progress LoadSpec read and readIntegration the id
+	// the integration task had then, 0 for a package without one. While
+	// Progress is still that object and the plan has changed so that the
+	// integration task has another id, the entries at both ids are not read
+	// (staleEntry in task.go).
+	readProgress    *ProgressV3Json
+	readIntegration int
+
 	// seen is the progress file as LoadSpec read it, or as the last save of
 	// this Spec or a copy of it wrote it; nil for a Spec not read from disk.
 	// A save compares the file with it before it writes (stale.go).
@@ -233,6 +241,8 @@ func LoadSpec(dir string) (*Spec, error) {
 	if progress != nil {
 		spec.UpdatedAt = progress.UpdatedAt
 		spec.Activation = progress.Activation.clone()
+		spec.readProgress = progress
+		spec.readIntegration, _ = spec.IntegrationTaskID()
 	}
 
 	// Capture immutable snapshot for active specs so Save can detect mutations
