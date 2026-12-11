@@ -172,7 +172,8 @@ empty, except where the table says the empty list is written.
 | `contract_hash` | from the frontmatter: `{"requirements.json": …, "tasks.json": …}`, the SHA-256 of each contract file recorded at activation; absent for a draft and for a package activated before it was recorded |
 | `contract_drift` | for a package with a `contract_hash`: `true` when `requirements.json` or `tasks.json` no longer hashes to it, `false` when both match; absent for a package without one. See [the contract hash](#the-contract-hash) |
 | `evidence_required` | `true` when the package is active and has a `contract_hash`, so that its tasks close on evidence; absent otherwise |
-| `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on`, `ready`, and `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)). `[]` when the plan has none |
+| `evidence_summary` | for a package that requires evidence, six counts of its record: `done_tasks`; `forced`, the tasks closed with `--force`; `no_red`, the exempt entries; `changed_after_red`, the entries that declare a changed test file; `files_unnamed`, the entries of implement tasks that name no `files`; `tests_without_failing_run`, the distinct tests of implement tasks never recorded failing. Absent otherwise |
+| `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on`, `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, and `forced`, the time of a close with `--force`, when the task was closed so. `[]` when the plan has none |
 | `task_counts` | `pending`, `in_progress`, `done`, `dropped` and `total`, the number of tasks, the integration task among them. A task whose state is none of the four (the package then does not validate) is in the total and in no count |
 | `next_task` | the task to work on now, as the entries of `tasks`: the first task in progress, otherwise the first ready task; absent when there is none |
 | `allowed_status` | the lifecycle states the package may move to from its status, in the order `draft`, `active`, `sealed`, `superseded`, `archived`. `[]` for a terminal status |
@@ -330,6 +331,7 @@ such a package must be listed, with the reason.
 | `spec_id`, `spec_name`, `title`, `status` | from the PRD frontmatter |
 | `valid` | the package's own verdict from `Validate`. `false` is written |
 | `task_counts` | as in the report |
+| `evidence_summary` | as in the report; absent for a package that requires no evidence |
 | `next_task` | as in the report; absent when there is none |
 | `archived` | `true` for a package listed from `archive/`, whatever its status: a superseded package under `archive/` is `archived: true` with `status: superseded`. Absent otherwise |
 | `load_error` | why the package did not load, in the library's words. Such an entry holds `spec_dir` and `load_error` and nothing else, and the call goes on with the next package |
@@ -535,7 +537,8 @@ tests are written and before it is implemented. The file is at most 1 MiB:
 ```json
 {
   "evidence": [
-    { "covers": "REQ-1.1", "tests": ["./cmd/speca:TestGate/full"] },
+    { "covers": "REQ-1.1", "tests": ["./cmd/speca:TestGate/full"],
+      "files": ["cmd/speca/gate_test.go"] },
     { "covers": "REQ-1.2", "tests": ["./cmd/speca:TestGate/task"],
       "no_red": "the level is reported by code REQ-1.1 already added" }
   ]
@@ -550,6 +553,16 @@ test may appear under several entries, and one `covers` under one. `no_red` is
 an exemption, a reason of 1 to 500 characters for a criterion whose behaviour
 existed before the task. A test is **exempt** when every entry that lists it
 carries `no_red`.
+
+`files` names the files that hold the entry's tests: 1 to 20 paths of 1 to
+500 characters, from the repository's top level (the top of the git work tree
+that holds `--dir`, or `--dir` outside one), each an existing file named once
+in its entry. `speca` records the SHA-256 of each beside the entry, as
+`{"path", "red"}`, and holds the close to it ([ADR
+35](adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md)).
+`changed_after_red`, a reason of 1 to 500 characters on an entry that has
+`files`, declares that one of them changed after its failing run. An entry
+may leave `files` out; the close then warns.
 
 **The tests run** through the package's `evidence_tests` command (format v3
 §7.1): split as the gate splits a command, with no shell, `{tests}` replaced by
@@ -574,11 +587,25 @@ directory cannot be written there is no log, and a low
 whatever its status now; an exempt test, and every test of the integration
 task, must be `pass` or `fail` and gets no failing run; every other test must
 be `fail`, and the run is recorded as its failing run, `{"at", "tree"}`, the
-time and the gate's tree id of the working tree (no `tree` outside a git work
-tree). When every test meets its rule, the task's evidence in `progress.json`
-is replaced by the file's entries with their runs (the runs of a test no
-longer listed are dropped), `updated_at` is set, and no other file is
-written. The result is the report, with the task's `evidence`, one change
+time and the gate's tree id of the working tree with the package's own
+`progress.json` left out, since `speca` writes that file between the two runs
+it compares (no `tree` outside a git work tree). A second call does not keep
+the failing run of a test whose entry names a file that is no longer the file
+recorded, unless the entry carries `changed_after_red`: the test is judged
+again, on the file as it is, and the file's `red` is the new hash. With
+`changed_after_red` the failing run and the `red` recorded are kept, and the
+reason is stored. When every test meets its rule, the task's evidence in
+`progress.json` is replaced by the file's entries with their runs (the runs
+of a test no longer listed are dropped), `updated_at` is set, and no other
+file is written.
+
+**The files the task touches are recorded** with the evidence of an implement
+task in a git work tree, as the task's `touched`: for each entry of its
+`touches`, a file with its SHA-256, a path that names nothing as `absent`, and
+a directory as every file in it that git lists as tracked or as untracked and
+not ignored, sorted by path. A call that keeps a failing run keeps the
+`touched` recorded with it. More than 200 files are not hashed: none is
+recorded, and a low `evidence_touches_unhashed` warning gives the count. The result is the report, with the task's `evidence`, one change
 `{"kind": "evidence", "id": N}` and `evidence_log`. `--dry-run` runs the tests
 and every check and writes nothing.
 
@@ -593,7 +620,11 @@ and every check and writes nothing.
 `--evidence` without `--task`, with `--state` or `--force`, with more than one
 task id, `next` or `all`, and a file that does not exist, is over 1 MiB, is not
 an evidence file or breaks one of its limits, are usage errors, refused before
-the package is read.
+the package is read. So is an entry whose `files` names a path that is not
+there, a directory, an absolute path or one that leaves the repository through
+`..`, the same file twice, none or more than 20, and a `changed_after_red`
+that is empty, over 500 characters or on an entry without `files`; the message
+names the entry by its number, `entry 1` being the first.
 
 ### Closing a task on its evidence
 
@@ -604,20 +635,43 @@ close, after the state machine's own checks:
    task, every execution path);
 2. every test of those entries has a recorded failing run or is exempt (not
    for the integration task, whose paths the tasks before it made live);
-3. every test, run now through the evidence command, is `pass`.
+3. every test, run now through the evidence command, is `pass`;
+4. every file an entry names in `files` still has the hash recorded as its
+   `red`, unless the entry carries `changed_after_red`. The refusal names
+   each file that changed or is gone, and the two ways on: record the
+   evidence again with `--evidence`, or declare the change with
+   `changed_after_red`;
+5. in a git work tree, no test passes on the tree its failing run was on:
+   the message names the test and says `nothing changed`, a test that passes
+   on the tree it failed on being not deterministic;
+6. in a git work tree, for an implement task every entry of which names
+   `files` and whose `touched` holds a file that is none of them: one of
+   those other files changed, appeared or disappeared since the evidence was
+   recorded. Otherwise `only tests changed`, with the number of files
+   compared. The check is skipped when an entry names no `files`, when the
+   task has no `touched`, and when every touched file is a test file.
 
 When every task of the call passes, each test's passing run is recorded with
 its time and tree id, and the states and the evidence are written to
-`progress.json` in one write; each exempt entry is a low `evidence_no_red`
-warning naming the task, the criterion and the reason, and `evidence_log` names
-the run's log. Otherwise the whole call is refused at stage `evidence`, exit
-code 1, nothing written for any task, naming each criterion without an entry,
-each test without a failing run and each test whose status is not `pass`, with
-`fix_hint.flag` `--force`. `--state done --force` closes without the checks and
-without running a test, keeps the evidence as it is, sets `forced: true` on the
-change and raises a high `task_evidence_forced` warning. A move to `pending`
-removes the task's evidence; a move to `dropped` needs none. `--dry-run` runs
-the tests and the checks and writes nothing.
+`progress.json` in one write, with `evidence_log` naming the run's log. The
+close warns of what weakens the evidence it accepted:
+
+| Warning | Severity | When |
+|---|---|---|
+| `evidence_no_red` | low | an exempt entry: the task, the criterion and the reason |
+| `evidence_test_changed` | medium | an entry with `changed_after_red` whose file is no longer the file of the failing run: the criterion, the file and the reason. The file's hash at the close is stored as its `green` |
+| `evidence_files_unnamed` | low | an entry of an implement task that names no `files`: one per entry |
+| `evidence_no_tree` | low | no git tree could be read, so checks 5 and 6 were not made: one per call |
+
+Otherwise the whole call is refused at stage `evidence`, exit code 1, nothing
+written for any task, naming each fault of each task, with `fix_hint.flag`
+`--force`. `--state done --force` closes without the checks and without
+running a test, keeps the evidence as it is, sets `forced: true` on the
+change, stores the time of the close as the task's `forced` in
+`progress.json`, which the report shows on the task, and raises a high
+`task_evidence_forced` warning. A move to `pending` removes the task's
+evidence, its `touched` and its `forced`; a move to `dropped` needs none.
+`--dry-run` runs the tests and the checks and writes nothing.
 
 ## The verify form: `speca <spec> --verify-evidence`
 
@@ -629,9 +683,9 @@ when the package cannot be loaded.
 
 | Field | Meaning |
 |---|---|
-| `verdict` | `pass` when every test is `pass`; `fail` when one is not; `not_run` when no done task has evidence or the tests could not be run |
+| `verdict` | `pass` when every test is `pass`; `fail` when one is not, or a task is unverified; `not_run` when no done task has evidence or the tests could not be run |
 | `reason` | with `not_run`, why |
-| `tasks` | each done task with evidence, in plan order: `id`, and `evidence`, each `covers` with its `tests`, each `{test, status}`. `[]` when none was checked |
+| `tasks` | each done task with evidence, in plan order: `id`, and `evidence`, each `covers` with its `tests`, each `{test, status}`. In a package that requires evidence, also each done task that cannot be verified, with `unverified` (`forced` for a task closed with `--force`, `no evidence` for one without any) and `evidence` `[]`; none of its tests is run. `[]` when none was checked |
 | `log` | the run's log, as for the evidence form |
 
 ## The status form: `speca <spec> --status S`
@@ -738,9 +792,12 @@ the call: nothing is written, and the envelope has no `result`.
   `archive/`, with `--by`) skips `Supersede`, records the id if it is missing, and
   moves the package.
 
-**`--force`** skips three checks and nothing else: that a package being activated
+**`--force`** skips four checks and nothing else: that a package being activated
 validates (a high `spec_invalid` warning names the rules), that no task is open
-when sealing (a high `tasks_open` warning lists them), and that no key the schema
+when sealing (a high `tasks_open` warning lists them), that no task of a package
+being sealed was closed with `--force` (a high `task_evidence_forced` warning
+lists them; without `--force` the refusal, at stage `status`, names each such
+task), and that no key the schema
 does not allow would be dropped (a high `spec_invalid` warning names the keys). It
 does not reach a usage error, the version check, the lifecycle, a missing intent,
 a drifted intent, the status of the replacing package, a taken destination, or
@@ -1495,7 +1552,11 @@ else.
 | `evidence_command_missing` | low | validate | `--validate` only: a draft, or a package that requires evidence, names no `evidence_tests` and `--dir` holds no `go.mod`, so nothing could run its tests. `valid` is as it would be without it |
 | `evidence_log_not_written` | low | evidence | the evidence form, a close on evidence or the verify form ran the tests, but the state directory could not be written, so no log was kept |
 | `evidence_no_red` | low | task | a task closed on its evidence with an exempt entry: one per entry, naming the task, the criterion and the reason |
-| `task_evidence_forced` | high | task | `--state done --force` closed a task of a package that requires evidence without the checks of its evidence. One for each such task |
+| `evidence_test_changed` | medium | task | a task closed with an entry that declares, with `changed_after_red`, a test file changed after its failing run: one per entry, naming the criterion, the file and the reason |
+| `evidence_files_unnamed` | low | task | a task closed with an entry of an implement task that names no `files`: one per entry |
+| `evidence_touches_unhashed` | low | task | the evidence form found more than 200 files under the task's `touches` and recorded none, giving the count |
+| `evidence_no_tree` | low | task | a task closed on its evidence where no git tree could be read, so neither the tree nor the touched files were compared: one per call |
+| `task_evidence_forced` | high | task | `--state done --force` closed a task of a package that requires evidence without the checks of its evidence, one for each such task; or `--status sealed --force` sealed a package with such tasks, one naming them |
 | `gate_not_recorded` | low | gate | the gate ran and answered, but its result is not recorded for reuse: there is no tree id (`--dir` is not in a git work tree, or git is not installed), or the state directory cannot be written (the message names the path, or says that neither `$XDG_STATE_HOME` nor the home directory is set; the commands ran without a `log`), or the pass or the run could not be written |
 
 The warnings of the task and status forms are raised when the call goes ahead: a

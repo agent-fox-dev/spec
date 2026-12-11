@@ -366,7 +366,7 @@ chosen by the flags in `forms.go`:
 | the list, `speca --list` | `list.go` | every package directory of the spec root, and `archive/` with `--all` | nothing |
 | the next package, `speca --next` | `next.go`; it goes through the spec root with `list.go`'s `packageDirs` and `archiveDirs` | every package of the spec root, ordered by the dependencies of their `tasks.json`, and the spec ids of `archive/` | nothing |
 | the task form, `speca <spec> --task T --state S` | `task.go`, `plan.go`, `taskflags.go`, and `close.go` for a close on evidence | the package; in a package that requires evidence, the results of its tests for a close, through `internal/evidence` | `progress.json` alone, through `Spec.SaveProgress`; the content that changes is the task states, their evidence and its `updated_at` |
-| the evidence form, `speca <spec> --task N --evidence <file>` | `evidence.go`, through `internal/evidence` | the evidence file, then the package, the results of the tests and the tree id | `progress.json` alone, through `task.go`'s `writeProgress`; in the state directory, the run's log ([ADR 26](adr/26-close-a-task-on-evidence.md)) |
+| the evidence form, `speca <spec> --task N --evidence <file>` | `evidence.go`, through `internal/evidence` | the evidence file, then the package, the results of the tests, the tree id, and the hashes of the files the entries name and the task touches | `progress.json` alone, through `task.go`'s `writeProgress`; in the state directory, the run's log ([ADR 26](adr/26-close-a-task-on-evidence.md)) |
 | the verify form, `speca <spec> --verify-evidence` | `verify.go`, through `internal/evidence` | the package and the results of its recorded tests | nothing in the package; in the state directory, the run's log |
 | the status form, `speca <spec> --status S` | `status.go`, `status_checks.go`, `status_supersede.go` | the package, and the replacing package with `--by` | every artifact of the package (`progress.json` and `spec.md` included), through `Transition` or `Supersede`, and of the replacing package, through `Save`; then the directory, renamed under `archive/` by `MoveUnderArchive`, which rewrites no file |
 | the render form, `speca <spec> --render`, and the sweep, `speca --render [--all]` | `render.go`; the sweep goes through the spec root with `list.go`'s `packageDirs` | the package, or every package of the spec root (and `archive/` with `--all`) | `spec.md` alone, through `cli.WriteAtomic`, when it is not the render already; never an artifact ([ADR 14](adr/14-commit-the-rendered-package-beside-its-json.md)) |
@@ -529,7 +529,9 @@ which checks out and pulls the base branch before every step and chooses the
 next package; `session.go` starts `claude -p` in a process group of its own
 (`proc_unix.go`), reads its stream line by line into `<step>.jsonl`, keeps the
 stream's `session_id`, and ends the session when it stalls; `land.go` makes the
-four landing checks; `diagnose.go` explains a stopped step from git, says how
+four landing checks and then, for a package that requires evidence, calls
+`speca <package> --verify-evidence` and reads its verdict
+([ADR 35](adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md)); `diagnose.go` explains a stopped step from git, says how
 to continue, and watches the base branch while a session runs
 ([ADR 27](adr/27-diagnose-a-stopped-step-and-say-how-to-continue.md)); `ledger.go`, `logdir.go`, `state.go` and `versions.go`
 keep the ledger, the log directory with one directory per run (its run ID,

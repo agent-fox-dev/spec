@@ -74,16 +74,24 @@ Both commands use the same three:
 - `speca <package> --task N --evidence <file> [--dry-run]` — in a package
   that requires evidence (`evidence_required: true`: active, with a
   `contract_hash`), runs the tests the file maps to each criterion task N owns
-  (`{"evidence": [{"covers", "tests", "no_red"}]}`) through the package's
+  (`{"evidence": [{"covers", "tests", "no_red", "files",
+  "changed_after_red"}]}`) through the package's
   `evidence_tests` or, in a Go module, `go test`, and records in
   `progress.json` the run in which each failed. A test that does not fail is
-  refused unless its entry carries `no_red`, the reason it need not.
+  refused unless its entry carries `no_red`, the reason it need not. `files`
+  names the files that hold the entry's tests, from the repository's top
+  level; their hashes are recorded.
   `--state done` in such a package then runs the tests again and closes the
-  task only when every criterion has an entry and every test passes.
+  task only when every criterion has an entry and every test passes, each
+  named file is as it was (or its entry says why not, in
+  `changed_after_red`), and something other than tests changed since the
+  failing run.
 - `speca <package> --verify-evidence` — runs every recorded test of every
   done task once on the tree as it is and answers in `result.evidence_check`:
   `verdict` (`pass`, `fail` or `not_run`, with `reason`) and each test's
-  status. It writes nothing to the package and exits 0 for every verdict.
+  status. A done task that was closed with `--force`, or has no evidence, is
+  listed with `unverified` (`forced` or `no evidence`) and makes the verdict
+  `fail`. It writes nothing to the package and exits 0 for every verdict.
 - `speca <package> --gate-report [--since <commit>]` — sums the package's
   gates since the commit in `result.gate_report`: `full` and `task` (`runs`,
   `seconds`, `reused`), `baseline_full_seconds`, `last_full_seconds` and

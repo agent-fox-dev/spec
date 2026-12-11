@@ -161,11 +161,20 @@ Forms:
                            path) has an evidence entry, every test of it has a
                            failing run or is exempt (not for the integration
                            task), and every test, run now, passes; the passing
-                           runs are written with the state. Otherwise the call
-                           is refused at stage evidence; --force closes without
-                           the checks (a high task_evidence_forced warning).
-                           Each exempt entry of a task that closes is a low
-                           evidence_no_red warning. A move to pending removes
+                           runs are written with the state. A file an entry
+                           names must be the file of the failing run, unless
+                           the entry declares the change (changed_after_red);
+                           in a git work tree no test may pass on the tree it
+                           failed on, and a task whose entries all name their
+                           files must have changed another file it touches.
+                           Otherwise the call is refused at stage evidence;
+                           --force closes without the checks (a high
+                           task_evidence_forced warning) and the task records
+                           it as forced. Each exempt entry of a task that
+                           closes is a low evidence_no_red warning, each
+                           declared change a medium evidence_test_changed, each
+                           entry that names no files a low
+                           evidence_files_unnamed. A move to pending removes
                            the task's evidence. While the package's contract
                            files no longer match its contract_hash, every call
                            of the task form is refused (stage status)
@@ -180,8 +189,14 @@ Forms:
                            of the integration task, must pass or fail and gets
                            no failing run; any other test must fail, or already
                            have failed. The file is {"evidence": [{"covers",
-                           "tests", "no_red"}]}, at most 1 MiB, each covers a
-                           criterion (or path) task N owns. A refusal (stage
+                           "tests", "no_red", "files", "changed_after_red"}]},
+                           at most 1 MiB, each covers a criterion (or path)
+                           task N owns. files names the files that hold the
+                           entry's tests, from the repository's top level:
+                           their hashes are recorded, with the hashes of the
+                           files the task touches, and the close is held to
+                           them; changed_after_red, a reason, declares that
+                           one changed after its failing run. A refusal (stage
                            evidence) names every offending test or covers; the
                            run's log goes to the state directory (a low
                            evidence_log_not_written warning when it cannot)
@@ -282,8 +297,11 @@ Forms:
                            answer in evidence_check with one verdict, pass,
                            fail or not_run (no done task has evidence, or the
                            tests could not be run), and each test's status,
-                           whatever the package's status; it writes nothing to
-                           the package
+                           whatever the package's status. In a package that
+                           requires evidence, a done task closed with --force
+                           or without evidence is listed as unverified, and
+                           the verdict is fail. It writes nothing to the
+                           package
     --dry-run              with the task, evidence, status, render or migrate
                            form, run every check (and the tests the call
                            runs) and report what would change; write nothing
@@ -294,9 +312,11 @@ Forms:
                            does not know. With the status form, skip the check
                            that an activation validates (a high spec_invalid
                            warning), that no task is open when sealing (a high
-                           tasks_open warning) and that no key the schema does
-                           not know would be dropped (a high spec_invalid
-                           warning). It skips nothing else, and cannot set
+                           tasks_open warning), that no task of a package
+                           being sealed was closed with --force (a high
+                           task_evidence_forced warning) and that no key the
+                           schema does not know would be dropped (a high
+                           spec_invalid warning). It skips nothing else, and cannot set
                            in_progress or dropped. In a package that requires
                            evidence, with done it also closes without the
                            checks of the evidence (a high task_evidence_forced

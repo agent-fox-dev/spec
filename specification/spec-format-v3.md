@@ -531,7 +531,13 @@ task is the first `in_progress` task in id order, else the first ready one.
         { "covers": "REQ-1.1", "tests": [
           { "test": "./cmd/x:TestA",
             "failed": { "at": "2026-05-19T09:10:00Z", "tree": "4b825dc6…" },
-            "passed": { "at": "2026-05-19T09:25:00Z", "tree": "9c2f1e0a…" } } ] }
+            "passed": { "at": "2026-05-19T09:25:00Z", "tree": "9c2f1e0a…" } } ],
+          "files": [ { "path": "cmd/x/a_test.go", "red": "5f2c…", "green": "a91e…" } ],
+          "changed_after_red": "the assertion compared the wrong field" }
+      ],
+      "touched": [
+        { "path": "cmd/x/a.go", "sha256": "0c7d…" },
+        { "path": "cmd/x/new.go", "absent": true }
       ] },
     { "id": 2, "state": "in_progress" },
     { "id": 3, "state": "pending" }
@@ -544,7 +550,11 @@ task is the first `in_progress` task in id order, else the first ready one.
 | `$schema`, `spec_id`, `spec_name`, `schema_version` | | yes | As the other artifacts. |
 | `updated_at` | string | yes | When a task last changed state, RFC 3339. The empty string when none has. |
 | `tasks` | array | yes | One `{id, state}` per task of the plan and one for the integration task, in id order. A task with no entry is `pending`. Every entry names a task of the plan or the integration task, each at most once (C8). |
-| `tasks[].evidence` | array | no | In a package that requires evidence (§4.1), the tests that cover each criterion the task owns (for the integration task, each execution path): entries of `covers` (the id), `tests` (1 to 50, each `{test, failed?, passed?}`, a run being `{at, tree?}`, `tree` the git tree id of the working tree the run was on) and an optional `no_red` (1 to 500 characters), the reason its tests need not be seen failing first. Written by the tools: the failing runs before the task is implemented, the passing runs when it closes. A move to `pending` removes it. |
+| `tasks[].evidence` | array | no | In a package that requires evidence (§4.1), the tests that cover each criterion the task owns (for the integration task, each execution path): entries of `covers` (the id), `tests` (1 to 50, each `{test, failed?, passed?}`, a run being `{at, tree?}`, `tree` the git tree id of the working tree the run was on, with the package's own `progress.json` left out) and an optional `no_red` (1 to 500 characters), the reason its tests need not be seen failing first. Written by the tools: the failing runs before the task is implemented, the passing runs when it closes. A move to `pending` removes it. |
+| `tasks[].evidence[].files` | array | no | The files that hold the entry's tests, 1 to 20, as the caller named them: each `{path, red, green?}`, `path` from the repository's top level, `red` the SHA-256 of the file when the failing run was recorded and `green` its SHA-256 at the close, written only for a file that changed under a declared `changed_after_red`. Hashes are 64 lowercase hex digits. |
+| `tasks[].evidence[].changed_after_red` | string | no | 1 to 500 characters: the declaration that a file of the entry changed after its failing run, with the reason. |
+| `tasks[].touched` | array | no | At most 200: the files the task's `touches` (§7.2) name, as they were when its evidence was recorded, sorted by path. Each is `{path, sha256}` or, for a path that named nothing, `{path, absent: true}`. A move to `pending` removes it. |
+| `tasks[].forced` | string | no | When the task was closed without the checks of its evidence, RFC 3339. A move to `pending` removes it. |
 
 The file is written by every save of the package, and `Spec.SaveProgress`
 writes it alone. A package without it loads with every task `pending`. It is
@@ -559,7 +569,24 @@ recorded failing run or is exempt (every entry that lists it carries
 failing runs in a call of their own while the task is `in_progress`, before
 its implementation exists, and the close records the passing runs with the
 state. A tool may close a task without these checks only when asked to
-explicitly, and says so.
+explicitly, says so, and records it as the task's `forced`.
+
+**What changed between the two runs.** The close also looks at what lies
+between a test's failing run and its passing one:
+
+- a file an entry names in `files` must be the file of the failing run, or
+  the entry declares the change with `changed_after_red`; the close then
+  stores the file's hash as `green` and says so;
+- a test must not pass on the tree its failing run was on: nothing changed,
+  and such a test is not deterministic;
+- where every entry of an implement task names its `files` and the task's
+  `touched` holds a file that is none of them, one of those other files
+  changed, appeared or disappeared since the evidence was recorded: a task
+  that changed only tests does not close.
+
+The second and third need a git work tree; outside one a tool applies
+neither and says so. An entry that names no `files` is allowed, and a tool
+says so too.
 
 ### 8.4 The integration task
 
@@ -624,7 +651,8 @@ Unchanged from v2 §9: `draft → active → sealed`, optional `superseded` and
 `archived`; intent hash computed at `draft → active` and enforced afterwards;
 superseding adds a deprecation banner and moves the old spec to `archive/`.
 Sealing a package with an open task, the integration task included, is
-refused without `--force`.
+refused without `--force`, and so is sealing one with a task that holds
+`forced` (§8.3).
 
 ---
 

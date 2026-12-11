@@ -275,6 +275,7 @@ type AdminResult struct {
 	ContractHash     map[string]string `json:"contract_hash,omitempty" description:"the SHA-256 of each contract file, keyed requirements.json and tasks.json, over its canonical encoding without extension keys, recorded when the package was activated; absent for a draft and for a package activated without it; the report and the verdict"`
 	ContractDrift    *bool             `json:"contract_drift,omitempty" description:"for a package with a contract_hash, true when requirements.json or tasks.json no longer hashes to it, so that every task change, every evidence call and sealing are refused, and false when both match; absent for a package without a contract_hash; the report and the verdict"`
 	EvidenceRequired bool              `json:"evidence_required,omitempty" description:"true when the package is active and has a contract_hash, so that each task closes on evidence: a test per criterion seen failing, then passing; absent otherwise; the report and the verdict"`
+	EvidenceSummary  *EvidenceSummary  `json:"evidence_summary,omitempty" description:"for a package that requires evidence, what its record of evidence holds, counted: the done tasks, the forced closes, the exemptions, the declared changes, the entries that name no files and the tests never seen failing; absent otherwise; the report only"`
 	Supersedes       []string          `json:"supersedes,omitempty" description:"the spec ids this package supersedes; absent when it supersedes none"`
 
 	Valid        *bool    `json:"valid,omitempty" description:"whether the package validates. In the report, its own verdict, from the schemas and the cross-file rules C1 to C8; with --validate, the combined verdict: true exactly when no error was kept from the package's own rules or the cross-spec rules. Absent under --list, where each entry holds its own"`
@@ -445,9 +446,9 @@ type Estimate struct {
     Estimate bounds what the real run would spend at most.
 
 type EvidenceCheck struct {
-	Verdict string              `json:"verdict" description:"pass when every test is pass, fail when one is not, not_run when no done task has evidence or the tests could not be run"`
+	Verdict string              `json:"verdict" description:"pass when every test is pass, fail when one is not or a task is unverified, not_run when no done task has evidence or the tests could not be run"`
 	Reason  string              `json:"reason,omitempty" description:"not_run: why no test was checked; absent otherwise"`
-	Tasks   []EvidenceCheckTask `json:"tasks" description:"each done task that has evidence, in plan order, with its tests' statuses; [] when none was checked"`
+	Tasks   []EvidenceCheckTask `json:"tasks" description:"each done task that has evidence, in plan order, with its tests' statuses, and in a package that requires evidence each done task that cannot be verified; [] when none was checked"`
 	Log     string              `json:"log,omitempty" description:"the log of the run, under the gate's state directory; absent when no test ran or the log could not be written"`
 }
     EvidenceCheck is the answer of speca's verify form: every test recorded as
@@ -460,8 +461,9 @@ type EvidenceCheckEntry struct {
     EvidenceCheckEntry is one entry of a task's evidence, checked.
 
 type EvidenceCheckTask struct {
-	ID       int                  `json:"id" description:"the task id"`
-	Evidence []EvidenceCheckEntry `json:"evidence" description:"each entry of its evidence"`
+	ID         int                  `json:"id" description:"the task id"`
+	Unverified string               `json:"unverified,omitempty" description:"in a package that requires evidence, why the task cannot be verified: forced for a task closed with --force, no evidence for a done task without any; absent for a task whose tests ran"`
+	Evidence   []EvidenceCheckEntry `json:"evidence" description:"each entry of its evidence; [] for an unverified task"`
 }
     EvidenceCheckTask is one done task of an evidence check.
 
@@ -471,11 +473,32 @@ type EvidenceCheckTest struct {
 }
     EvidenceCheckTest is one test of an evidence check and its status.
 
+type EvidenceFile struct {
+	Path  string `json:"path" description:"the file's path from the repository's top level"`
+	Red   string `json:"red" description:"the SHA-256 of the file when the failing run was recorded"`
+	Green string `json:"green,omitempty" description:"the SHA-256 of the file at the close, for a file that changed under a declared change; absent otherwise"`
+}
+    EvidenceFile is one file that holds tests of an evidence entry, with the
+    SHA-256 of its bytes when the failing run was recorded and, for a file that
+    changed under a declared change, at the close.
+
 type EvidenceRun struct {
 	At   string `json:"at" description:"when the run was, RFC 3339"`
 	Tree string `json:"tree,omitempty" description:"the git tree id of the working tree the run was on, as the gate computes it; absent outside a git work tree"`
 }
     EvidenceRun is when a run of a test was, and on which tree.
+
+type EvidenceSummary struct {
+	DoneTasks              int `json:"done_tasks" description:"the tasks that are done"`
+	Forced                 int `json:"forced" description:"the tasks closed with --force, without the checks of their evidence"`
+	NoRed                  int `json:"no_red" description:"the evidence entries exempt from a failing run"`
+	ChangedAfterRed        int `json:"changed_after_red" description:"the evidence entries that declare a test file changed after its failing run"`
+	FilesUnnamed           int `json:"files_unnamed" description:"the evidence entries of implement tasks that name no test files"`
+	TestsWithoutFailingRun int `json:"tests_without_failing_run" description:"the distinct tests of implement tasks that were never recorded failing"`
+}
+    EvidenceSummary counts, for a package that requires evidence, what its
+    record of evidence holds and what weakens it, so that a reader sees how much
+    of the package closed on a test that was seen failing.
 
 type EvidenceTest struct {
 	Test   string       `json:"test" description:"the test identifier, as the evidence command takes it"`
@@ -729,16 +752,17 @@ func (p *Package) SetDetail(d string)
     SetDetail records which view of the result is emitted.
 
 type PackageInfo struct {
-	SpecDir    string      `json:"spec_dir" description:"the package directory, relative to --dir when inside it, absolute otherwise; runnable as the input of specr and speca"`
-	SpecID     string      `json:"spec_id,omitempty" description:"the spec id, from the PRD frontmatter; absent when the package did not load"`
-	SpecName   string      `json:"spec_name,omitempty" description:"the spec name, from the PRD frontmatter; absent when the package did not load"`
-	Title      string      `json:"title,omitempty" description:"the spec title, from the PRD frontmatter; absent when the package did not load"`
-	Status     string      `json:"status,omitempty" description:"the package's lifecycle status; absent when the package did not load"`
-	Valid      *bool       `json:"valid,omitempty" description:"whether the package validates on its own rules; absent when the package did not load"`
-	TaskCounts *TaskCounts `json:"task_counts,omitempty" description:"the tasks counted by state, the integration task among them; absent when the package did not load"`
-	NextTask   *TaskInfo   `json:"next_task,omitempty" description:"the task to work on now: the first in_progress task, else the first ready one; absent when there is none"`
-	Archived   bool        `json:"archived,omitempty" description:"true for a package listed from archive/, whatever its status (a superseded package there is archived: true with status superseded); absent otherwise"`
-	LoadError  string      `json:"load_error,omitempty" description:"why the package did not load, in the library's words; present exactly when it did not, and then the only field besides spec_dir"`
+	SpecDir         string           `json:"spec_dir" description:"the package directory, relative to --dir when inside it, absolute otherwise; runnable as the input of specr and speca"`
+	SpecID          string           `json:"spec_id,omitempty" description:"the spec id, from the PRD frontmatter; absent when the package did not load"`
+	SpecName        string           `json:"spec_name,omitempty" description:"the spec name, from the PRD frontmatter; absent when the package did not load"`
+	Title           string           `json:"title,omitempty" description:"the spec title, from the PRD frontmatter; absent when the package did not load"`
+	Status          string           `json:"status,omitempty" description:"the package's lifecycle status; absent when the package did not load"`
+	Valid           *bool            `json:"valid,omitempty" description:"whether the package validates on its own rules; absent when the package did not load"`
+	TaskCounts      *TaskCounts      `json:"task_counts,omitempty" description:"the tasks counted by state, the integration task among them; absent when the package did not load"`
+	NextTask        *TaskInfo        `json:"next_task,omitempty" description:"the task to work on now: the first in_progress task, else the first ready one; absent when there is none"`
+	EvidenceSummary *EvidenceSummary `json:"evidence_summary,omitempty" description:"for a package that requires evidence, the evidence_summary of its report; absent otherwise"`
+	Archived        bool             `json:"archived,omitempty" description:"true for a package listed from archive/, whatever its status (a superseded package there is archived: true with status superseded); absent otherwise"`
+	LoadError       string           `json:"load_error,omitempty" description:"why the package did not load, in the library's words; present exactly when it did not, and then the only field besides spec_dir"`
 }
     PackageInfo is one entry of AdminResult.Packages. A package that did not
     load holds spec_dir and load_error and nothing else.
@@ -983,6 +1007,10 @@ type TaskEvidence struct {
 	Covers string         `json:"covers" description:"the id of a criterion the task owns, or for the integration task of an execution path"`
 	NoRed  string         `json:"no_red,omitempty" description:"the exemption: why the entry's tests need not be seen failing first; absent when there is none"`
 	Tests  []EvidenceTest `json:"tests" description:"the tests that cover it, each with the runs recorded of it"`
+	// ChangedAfterRed and Files are what the entry records of the files that
+	// hold its tests.
+	ChangedAfterRed string         `json:"changed_after_red,omitempty" description:"the declaration that a file of the entry changed after its failing run, with the reason; absent when there is none"`
+	Files           []EvidenceFile `json:"files,omitempty" description:"the files that hold the entry's tests, each with its hash at the failing run; absent when the evidence file named none"`
 }
     TaskEvidence is one entry of a task's evidence in speca's report:
     a criterion the task owns (for the integration task, an execution path),
@@ -996,6 +1024,7 @@ type TaskInfo struct {
 	DependsOn []int          `json:"depends_on,omitempty" description:"the tasks that must be done first"`
 	Ready     bool           `json:"ready,omitempty" description:"true for a pending task whose dependencies are all done; absent otherwise"`
 	Evidence  []TaskEvidence `json:"evidence,omitempty" description:"speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none"`
+	Forced    string         `json:"forced,omitempty" description:"speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"`
 }
     TaskInfo is one task of the plan, by id, without its body: a task of
     tasks.json, or the derived integration task.
@@ -1097,8 +1126,12 @@ const (
 	// speca's evidence form and the close of a task on evidence.
 	WarnEvidenceLogNotWritten WarnCode = "evidence_log_not_written"
 	// speca's close of a task on evidence.
-	WarnEvidenceNoRed      WarnCode = "evidence_no_red"
-	WarnTaskEvidenceForced WarnCode = "task_evidence_forced"
+	WarnEvidenceNoRed           WarnCode = "evidence_no_red"
+	WarnEvidenceTestChanged     WarnCode = "evidence_test_changed"
+	WarnEvidenceFilesUnnamed    WarnCode = "evidence_files_unnamed"
+	WarnEvidenceTouchesUnhashed WarnCode = "evidence_touches_unhashed"
+	WarnEvidenceNoTree          WarnCode = "evidence_no_tree"
+	WarnTaskEvidenceForced      WarnCode = "task_evidence_forced"
 	// specr's codes.
 	WarnSpecInvalid   WarnCode = "spec_invalid"
 	WarnSectionAbsent WarnCode = "section_absent"
