@@ -59,6 +59,49 @@ func TestTransition_ToActiveHashesTheIntentAndPersists(t *testing.T) {
 	}
 }
 
+// An empty depends_on says the task waits for nothing, and a missing one that
+// it waits for the task before it: a lifecycle move keeps the two apart, in
+// the spec it returns and in the file it writes.
+func TestTransition_KeepsATaskThatDependsOnNothingReady(t *testing.T) {
+	dir := copyFixture(t, fixtureValidSpec)
+	tasksPath := filepath.Join(dir, "tasks.json")
+	var second int
+	editTasks(t, tasksPath, func(tasks *TasksV3Json) {
+		if len(tasks.Tasks) < 2 {
+			t.Fatalf("the fixture has %d tasks; the test needs two", len(tasks.Tasks))
+		}
+		tasks.Tasks[1].DependsOn = []int{}
+		tasks.Tasks[1].Touches = []string{}
+		second = tasks.Tasks[1].Id
+	})
+	before, err := os.ReadFile(tasksPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := loadFixture(t, dir)
+	if !spec.IsReady(second) {
+		t.Fatalf("task %d depends on nothing and is not ready in the draft", second)
+	}
+
+	activated, err := spec.Transition("active", dir)
+	if err != nil {
+		t.Fatalf("Transition = %v", err)
+	}
+	if !activated.IsReady(second) {
+		t.Errorf("task %d is not ready in the activated spec: its empty depends_on was lost", second)
+	}
+	if !loadFixture(t, dir).IsReady(second) {
+		t.Errorf("task %d is not ready in the package read back", second)
+	}
+	after, err := os.ReadFile(tasksPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Errorf("activation rewrote tasks.json: %s", firstDifference(string(before), string(after)))
+	}
+}
+
 func TestTransition_RefusesAndWritesNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

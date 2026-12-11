@@ -9,14 +9,18 @@ import (
 	"path/filepath"
 )
 
-// deepCopyJSON returns a deep copy of v by round-tripping through JSON.
-// It returns nil if v is nil. Panics only if T is not JSON-serialisable,
-// which cannot happen for the generated artifact types.
+// deepCopyJSON returns a deep copy of v by round-tripping through JSON. It
+// encodes with MarshalJSON, the encoder a save uses, and not with
+// encoding/json: the generated types tag their optional lists omitempty, so
+// encoding/json drops an empty one, and an empty depends_on (the task waits
+// for nothing) would come back missing (it waits for the task before it).
+// It returns nil if v is nil, and panics only if T cannot be encoded, which
+// cannot happen for the generated artifact types.
 func deepCopyJSON[T any](v *T) *T {
 	if v == nil {
 		return nil
 	}
-	b, err := json.Marshal(v)
+	b, err := MarshalJSON(v)
 	if err != nil {
 		panic(fmt.Sprintf("deepCopyJSON: marshal failed: %v", err))
 	}
