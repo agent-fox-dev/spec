@@ -510,6 +510,12 @@ func TestGate_RunsAgainWhenThePartsOfItsKeyChange(t *testing.T) {
 		"a clean environment": {func(t *testing.T, g *gateRepo) ([]string, string) {
 			return []string{"full", "--clean-env"}, ""
 		}, false},
+		"another version of the toolchain": {func(t *testing.T, g *gateRepo) ([]string, string) {
+			old := gateToolchain
+			gateToolchain = func(...string) string { return "go version go9.9.9 test/arch" }
+			t.Cleanup(func() { gateToolchain = old })
+			return nil, ""
+		}, false},
 		"an ignored file added": {func(t *testing.T, g *gateRepo) ([]string, string) {
 			writeFile(t, filepath.Join(g.root, "x.log"), "ignored")
 			return nil, git(t, g.root, "rev-parse", "HEAD")
@@ -560,6 +566,39 @@ func TestGate_RunsAgainWhenThePartsOfItsKeyChange(t *testing.T) {
 				t.Errorf("reused.commit %s; want %s", r.Reused.Commit, commit)
 			}
 		})
+	}
+}
+
+// A pass is of the tree its commands ran on. When the tree is another one
+// after the run, edited meanwhile or changed by a command, the pass is
+// reported and not recorded, so no later gate is answered from it.
+func TestGate_RecordsNoPassOfATreeThatChangedWhileItRan(t *testing.T) {
+	g := newGateRepo(t)
+	tracked := filepath.Join(g.root, "generated.txt")
+	writeFile(t, tracked, "v1\n")
+	git(t, g.root, "add", "-A")
+	git(t, g.root, "commit", "-q", "-m", "a tracked file")
+	// all_tests rewrites the tracked file on its first run only.
+	once := filepath.Join(t.TempDir(), "done")
+	g.setCommands(t, filepath.Join(g.bin, "linter"),
+		g.script(t, "all_tests", `[ -e '`+once+`' ] || { echo v2 > '`+tracked+`'; : > '`+once+`'; }`))
+
+	first, _ := g.gate(t, "full")
+	if v := first.Result.Gate; v.Verdict != "pass" || v.Reused != nil {
+		t.Fatalf("first gate %+v; want a pass that ran", v)
+	}
+	if w := oneWarning(t, first, "gate_not_recorded", "low"); !strings.Contains(w.Message, "changed while the gate ran") {
+		t.Errorf("warning %+v; want one saying the tree changed while the gate ran", w)
+	}
+	// The tree is now the one the run left. Nothing was recorded for it, nor
+	// for the one before: the gate runs again, and this pass is recorded.
+	second, _ := g.gate(t, "full")
+	if v := second.Result.Gate; v.Verdict != "pass" || v.Reused != nil || len(warningsOf(second, "gate_not_recorded")) != 0 {
+		t.Fatalf("second gate %+v, warnings %v; want a pass that ran and was recorded", v, warningCodes(second))
+	}
+	third, _ := g.gate(t, "full")
+	if third.Result.Gate.Reused == nil || g.allTestsRuns(t) != 2 {
+		t.Errorf("third gate %+v after %d runs of all_tests; want the second pass reused", third.Result.Gate, g.allTestsRuns(t))
 	}
 }
 

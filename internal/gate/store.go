@@ -11,8 +11,9 @@ import (
 )
 
 // Key is what makes two gates the same gate: the same tree, the same
-// directory of it the commands run in, the same level, commands and
-// environment. A pass is reused by tree, never by commit (ADR 22).
+// directory of it the commands run in, the same level, commands,
+// environment and toolchain. A pass is reused by tree, never by commit
+// (ADR 22).
 type Key struct {
 	Tree     string `json:"tree"`
 	Dir      string `json:"dir"`
@@ -24,6 +25,10 @@ type Key struct {
 	// place, so that two bases are two keys; empty, and left out of the
 	// record's name, for a gate that ran all_tests.
 	AffectedTests string `json:"affected_tests,omitempty"`
+	// Toolchain is the version of the project's compiler or interpreter
+	// (Toolchain); empty, and left out of the record's name, for a project
+	// with none the gate knows.
+	Toolchain string `json:"toolchain,omitempty"`
 }
 
 // name is the file name of the key's record.
