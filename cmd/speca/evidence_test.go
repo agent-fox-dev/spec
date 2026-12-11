@@ -523,10 +523,12 @@ func TestEvidence_RefusesAPackageOrTaskThatTakesNoEvidence(t *testing.T) {
 	}{
 		"a draft": {func(t *testing.T, r *evidenceRepo) {
 			editFile(t, filepath.Join(r.dir, "prd.md"), `status: "active"`, `status: "draft"`)
+			editJSON(t, filepath.Join(r.dir, afspec.ProgressFileName), func(m map[string]any) { delete(m, "activation") })
 		}, "draft"},
 		"an active package without contract_hash": {func(t *testing.T, r *evidenceRepo) {
 			spec := loadSpec(t, r.dir)
 			spec.ContractHash = nil
+			asActivatedNow(spec)
 			if err := spec.Save(r.dir); err != nil {
 				t.Fatal(err)
 			}
@@ -652,6 +654,7 @@ func TestEvidence_EndsACommandAndItsProcessesAtTheTimeout(t *testing.T) {
 	cmd := slow + " {tests}"
 	spec.Tasks.TestCommands.EvidenceTests = &cmd
 	spec.ContractHash, _ = spec.ComputeContractHash()
+	asActivatedNow(spec)
 	if err := spec.Save(r.dir); err != nil {
 		t.Fatal(err)
 	}
@@ -693,6 +696,7 @@ func (r *evidenceRepo) setCommand(t *testing.T, command *string) {
 	spec := loadSpec(t, r.dir)
 	spec.Tasks.TestCommands.EvidenceTests = command
 	spec.ContractHash, _ = spec.ComputeContractHash()
+	asActivatedNow(spec)
 	if err := spec.Save(r.dir); err != nil {
 		t.Fatal(err)
 	}

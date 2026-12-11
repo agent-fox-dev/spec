@@ -186,6 +186,8 @@ func unwritable(name string, spec *afspec.Spec) *cli.ErrorInfo {
 				"the library refuses every write until the intent matches its hash again", name)}
 	case len(specpkg.ContractDrift(spec)) > 0:
 		return contractDriftRefusal(name, specpkg.ContractDrift(spec), "its tasks can change")
+	case len(specpkg.ActivationDrift(spec)) > 0:
+		return activationDriftRefusal(name, specpkg.ActivationDrift(spec), "its tasks can change")
 	}
 	switch spec.Status {
 	case string(afspec.PrdFrontmatterV3JsonStatusSealed),
@@ -196,6 +198,18 @@ func unwritable(name string, spec *afspec.Spec) *cli.ErrorInfo {
 	}
 	return &cli.ErrorInfo{Stage: "status", Category: envelope.CategoryLifecycle,
 		Message: fmt.Sprintf("%s has the status %q, which the format does not define: only a draft, or an active package whose intent has not drifted, takes a change", name, spec.Status)}
+}
+
+// activationDriftRefusal is the refusal of a call on a package whose
+// frontmatter no longer says what the package was activated with, naming the
+// fields that differ. Each of them switches a check off (the integration
+// task, the evidence, the intent, the contract), so no call accepts the edit:
+// it has no fix_hint, and --force does not override it (ADR 36).
+func activationDriftRefusal(name string, fields []string, what string) *cli.ErrorInfo {
+	return &cli.ErrorInfo{Stage: "status", Category: envelope.CategoryLifecycle,
+		Message: fmt.Sprintf("%s was activated, and the frontmatter of its prd.md no longer says what it was activated with: %s changed "+
+			"since then, against the record in its %s; restore the frontmatter the activation wrote before %s, "+
+			"or write a package that supersedes this one", name, strings.Join(fields, ", "), afspec.ProgressFileName, what)}
 }
 
 // contractDriftRefusal is the refusal of a call on an active package whose

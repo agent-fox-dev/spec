@@ -169,6 +169,7 @@ empty, except where the table says the empty list is written.
 | `valid` | the package's own verdict from `(*Spec).Validate`: the schemas and the cross-file rules C1 to C8. It is always written, so a `false` is not mistaken for an absent field |
 | `failing_rules` | the rules the package's errors break (`C3`, `C7`, `json_schema`, …), each once, in the order they first appear; present only when `valid` is `false` |
 | `intent_drift` | `true` when the package is `active`, has an `intent_hash`, and its PRD's `## Intent` section no longer hashes to it, or is gone. The library refuses every save of such a package, so a caller learns here why; absent otherwise |
+| `activation_drift` | the fields of the frontmatter that no longer say what the package was activated with, as the `activation` record of its `progress.json` has it, among `status` (set back to `draft`), `profile`, `intent_hash` and `contract_hash` (gone, or another), in that order. Every task change, every evidence call and every `--status` call that would write the status are refused while it is there, `--force` or not, and no lifecycle move is suggested; the frontmatter the activation wrote is restored, or a package that supersedes this one is written (ADR 36). Absent for a package with no record (a draft, or one activated before the record was kept) and for one that agrees with it |
 | `contract_hash` | from the frontmatter: `{"requirements.json": …, "tasks.json": …}`, the SHA-256 of each contract file recorded at activation; absent for a draft and for a package activated before it was recorded |
 | `contract_drift` | for a package with a `contract_hash`: `true` when `requirements.json` or `tasks.json` no longer hashes to it, `false` when both match; absent for a package without one. See [the contract hash](#the-contract-hash) |
 | `evidence_required` | `true` when the package is active and has a `contract_hash`, so that its tasks close on evidence; absent otherwise |
@@ -527,6 +528,15 @@ refused at stage `status`, with nothing written, `--force` or not; the report,
 `--validate`, `--gate`, `--gate-report`, `--render` and `--verify-evidence`
 still answer. There is no call that accepts a changed contract: the files are
 restored, or a package that supersedes this one is written (ADR 26).
+
+The hash itself, the `intent_hash`, the `profile` and the `status` are in the
+frontmatter, and an edit of one of them would switch a check off: a package
+without a `contract_hash` requires no evidence, and a `lite` one has no
+integration task. Activation therefore records all four in `progress.json`
+(`activation`), and while the frontmatter no longer agrees with the record
+the same calls are refused the same way, by the name of the field, and so is
+every other `--status` call that would write the status. The report names the
+fields in `activation_drift` (ADR 36).
 
 ## The evidence form: `speca <spec> --task N --evidence <file>`
 

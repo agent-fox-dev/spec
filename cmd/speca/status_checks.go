@@ -43,6 +43,17 @@ func (sc *statusCall) unknownKeys() []string {
 	return append(unknownKeys(sc.spec.Validate().Errors), frontmatterUnknownKeys(sc.dir)...)
 }
 
+// checkActivationRecord refuses a call that would write the status of a
+// package whose frontmatter drifted from its activation record, which --force
+// does not override: the move would make the edit permanent. A call that only
+// moves the package writes no file and goes ahead.
+func checkActivationRecord(sc *statusCall) *cli.ErrorInfo {
+	if fields := specpkg.ActivationDrift(sc.spec); len(fields) > 0 && !sc.moveOnly {
+		return activationDriftRefusal(sc.name, fields, "its status can change")
+	}
+	return nil
+}
+
 // checkTarget makes the checks that belong to the status asked for. Activation
 // needs an intent and, unless --force, a package that validates; sealing needs
 // an intent that has not drifted and, unless --force, no open task; superseding

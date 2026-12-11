@@ -121,6 +121,7 @@ func (c *call) identityOf(dir string, spec *afspec.Spec) envelope.AdminResult {
 		drift := len(spec.ContractDrift()) > 0
 		r.ContractDrift = &drift
 	}
+	r.ActivationDrift = specpkg.ActivationDrift(spec)
 	r.EvidenceRequired = spec.RequiresEvidence()
 	if len(spec.Supersedes) > 0 {
 		r.Supersedes = slices.Clone(spec.Supersedes)

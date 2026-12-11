@@ -555,6 +555,7 @@ task is the first `in_progress` task in id order, else the first ready one.
 |---|---|---|---|
 | `$schema`, `spec_id`, `spec_name`, `schema_version` | | yes | As the other artifacts. |
 | `updated_at` | string | yes | When a task last changed state, RFC 3339. The empty string when none has. |
+| `activation` | object | no | What the package was activated with: `profile` (`full` or `lite`; `full` for a frontmatter that names none), `intent_hash` and `contract_hash`, as the activation wrote them into the frontmatter. Written by the activation and kept by every save. Absent for a draft, and for a package activated before the record was kept. While the frontmatter's `status` is `draft`, or its `profile`, `intent_hash` or `contract_hash` is not the record's, the tools refuse every write of the package and every lifecycle move (§8.7). |
 | `tasks` | array | yes | One `{id, state}` per task of the plan and one for the integration task, in id order. A task with no entry is `pending`. Every entry names a task of the plan or the integration task, each at most once (C8). |
 | `tasks[].evidence` | array | no | In a package that requires evidence (§4.1), the tests that cover each criterion the task owns (for the integration task, each execution path): entries of `covers` (the id), `tests` (1 to 50, each `{test, failed?, passed?}`, a run being `{at, tree?}`, `tree` the git tree id of the working tree the run was on, with the package's own `progress.json` left out) and an optional `no_red` (1 to 500 characters), the reason its tests need not be seen failing first. Written by the tools: the failing runs before the task is implemented, the passing runs when it closes. A move to `pending` removes it. |
 | `tasks[].evidence[].files` | array | no | The files that hold the entry's tests, 1 to 20, as the caller named them: each `{path, red, green?}`, `path` from the repository's top level, `red` the SHA-256 of the file when the failing run was recorded and `green` its SHA-256 at the close, written only for a file that changed under a declared `changed_after_red`. Hashes are 64 lowercase hex digits. |
@@ -648,6 +649,16 @@ writes `intent_hash` and `status`, sealing and archiving write `status`,
 superseding writes `status` and the banner. A task move writes
 `progress.json` alone. `spec.md` changes with the contract and never with
 the progress.
+
+What activation writes into the frontmatter (`status`, `intent_hash`,
+`contract_hash`) and the `profile` it found there do not change afterwards
+either, except the `status` by a later lifecycle move. Activation records
+them as `activation` in `progress.json` (§8.3), and while the frontmatter
+disagrees with the record (a `status` of `draft`, another `profile`, a hash
+that is gone or another) the tools refuse every write of the package and
+every lifecycle move: each of these edits would switch off a check that the
+contract files themselves do not carry. A package without the record is not
+held to it.
 
 ---
 

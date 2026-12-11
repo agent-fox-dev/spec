@@ -384,6 +384,13 @@
               "type": "string"
             }
           },
+          "activation_drift": {
+            "type": "array",
+            "description": "the fields of the PRD frontmatter that no longer say what the package was activated with, as its progress.json records it, among status, profile, intent_hash and contract_hash, in that order, so that every task change, every save and every lifecycle move are refused; absent for a package with no record or one that agrees with it; the report and the verdict",
+            "items": {
+              "type": "string"
+            }
+          },
           "intent_drift": {
             "type": "boolean",
             "description": "true when the package is active, has an intent_hash, and its PRD's ## Intent section no longer hashes to it or is gone, so that every save is refused; absent otherwise; the report and the verdict"

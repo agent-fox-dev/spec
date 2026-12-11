@@ -3,10 +3,12 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/agent-fox-dev/spec/afspec"
+	"github.com/agent-fox-dev/spec/envelope"
 )
 
 // Each target has checks of its own. Activation needs an intent, which --force
@@ -145,4 +147,59 @@ func forceTask(t *testing.T, dir string, id int) {
 	editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) {
 		m["tasks"].([]any)[id-1].(map[string]any)["forced"] = "2026-12-11T10:00:00Z"
 	})
+}
+
+// An edit of the frontmatter that switches a check off without touching a
+// contract file is refused by name, at a task change and at a lifecycle move,
+// --force or not, and the report names the field. Nothing is written.
+func TestActivationDrift_RefusesTaskChangesAndLifecycleMoves(t *testing.T) {
+	for name, tc := range map[string]struct {
+		old, new string
+		field    string
+	}{
+		"the status set back to draft": {`status: "active"`, `status: "draft"`, "status"},
+		"a lite profile added":         {"schema_version: 3", "schema_version: 3\nprofile: \"lite\"", "profile"},
+		"the contract hash renamed":    {"contract_hash:", "x-contract_hash:", "contract_hash"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := newRepo(t)
+			dir := contractPackage(t, root, "11_edited", "11", "edited", planTask(1, "pending", nil))
+			editFile(t, filepath.Join(dir, "prd.md"), tc.old, tc.new)
+			before := readFile(t, filepath.Join(dir, afspec.ProgressFileName))
+
+			env, _, _ := run(t, "--dir", root, "11")
+			if got := result(t, env).ActivationDrift; !slices.Equal(got, []string{tc.field}) {
+				t.Errorf("activation_drift = %v; want [%s]", got, tc.field)
+			}
+			target := "sealed"
+			if tc.field == "status" {
+				target = "active"
+			}
+			for _, argv := range [][]string{
+				{"11", "--task", "1", "--state", "in_progress"},
+				{"11", "--task", "1", "--state", "in_progress", "--force"},
+			} {
+				e := refusedWithReport(t, root, "status", envelope.CategoryLifecycle, argv...).Error
+				saysAll(t, argv, e.Message, tc.field, "activated", afspec.ProgressFileName)
+			}
+			for _, argv := range [][]string{{"11", "--status", target}, {"11", "--status", target, "--force"}} {
+				e := refusedAt(t, root, "status", envelope.CategoryLifecycle, argv...)
+				saysAll(t, argv, e.Message, tc.field, "activated", afspec.ProgressFileName)
+			}
+			if after := readFile(t, filepath.Join(dir, afspec.ProgressFileName)); after != before {
+				t.Error("a refused call rewrote progress.json")
+			}
+		})
+	}
+}
+
+// A package activated before the record was kept is judged as it was.
+func TestActivationDrift_IsAbsentWithoutARecord(t *testing.T) {
+	root := newRepo(t)
+	activePackage(t, root, "11_old", "11", "old", planTask(1, "pending", nil))
+	_, raw := rawRun(t, "--dir", root, "11")
+	if got, ok := raw["activation_drift"]; ok {
+		t.Errorf("activation_drift = %s; want it absent", got)
+	}
+	succeeds(t, root, "11", "--task", "1", "--state", "in_progress")
 }

@@ -27,7 +27,15 @@ func ContractDrift(spec *afspec.Spec) []string {
 	return spec.ContractDrift()
 }
 
-// Writable reports whether a package can take a write: it is a draft, or it is
+// ActivationDrift names the fields of the package's frontmatter that no longer
+// say what it was activated with, as progress.json records it (status,
+// profile, intent_hash, contract_hash); nil for a package with no record or
+// one that agrees with it. speca refuses the package's task changes and its
+// lifecycle moves while the list is not empty (ADR 36).
+func ActivationDrift(spec *afspec.Spec) []string { return spec.ActivationDrift() }
+
+// Writable reports whether a package can take a write: its frontmatter says
+// what it was activated with, and it is a draft, or it is
 // active and neither its intent nor its contract has drifted. A sealed, superseded or archived package
 // cannot, and neither can an active one whose intent drifted. speca's task form
 // accepts only a writable package, and its report and specr's next suggest a
@@ -35,7 +43,7 @@ func ContractDrift(spec *afspec.Spec) []string {
 // package through the lifecycle, which includes the ones that cannot take a task
 // change.) A nil package cannot.
 func Writable(spec *afspec.Spec) bool {
-	if spec == nil {
+	if spec == nil || len(ActivationDrift(spec)) > 0 {
 		return false
 	}
 	switch spec.Status {

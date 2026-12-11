@@ -33,6 +33,9 @@ func statusSuggestion(r *Result, spec *afspec.Spec) []cli.Next {
 		return nil
 	}
 	holdsKeys := slices.Contains(r.FailingRules, "unknown_field") || len(frontmatterUnknownKeys(spec.Dir)) > 0
+	if len(r.ActivationDrift) > 0 {
+		return nil // no lifecycle move is taken until the frontmatter is restored
+	}
 	switch spec.Status {
 	case string(afspec.PrdFrontmatterV3JsonStatusDraft):
 		if r.Valid != nil && *r.Valid && afspec.HasIntent(spec.PRDBody) && !holdsKeys {

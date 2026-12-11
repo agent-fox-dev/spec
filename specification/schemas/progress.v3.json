@@ -10,6 +10,7 @@
     "spec_name": { "type": "string", "minLength": 1 },
     "schema_version": { "type": "integer", "const": 3 },
     "updated_at": { "type": "string", "description": "When a task last changed state, RFC 3339." },
+    "activation": { "$ref": "#/$defs/activation", "description": "What the package was activated with, written by the activation and kept by every save; absent for a draft, and for a package activated before the record was kept." },
     "tasks": {
       "type": "array",
       "items": { "$ref": "#/$defs/task_progress" },
@@ -20,6 +21,16 @@
   "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
   "additionalProperties": false,
   "$defs": {
+    "activation": {
+      "type": "object",
+      "properties": {
+        "profile": { "type": "string", "enum": ["full", "lite"], "description": "The profile the package was activated with; full for a package whose frontmatter named none." },
+        "intent_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The intent_hash the activation wrote into the frontmatter." },
+        "contract_hash": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "description": "The contract_hash the activation wrote into the frontmatter, by file name." }
+      },
+      "required": ["profile", "intent_hash", "contract_hash"],
+      "additionalProperties": false
+    },
     "evidence_entry": {
       "type": "object",
       "properties": {

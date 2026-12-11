@@ -27,7 +27,7 @@ Both commands use the same three:
 - `speca <package>` — the state: `spec_dir`, `spec_id`, `spec_name`, `title`,
   `status`, `profile`, `created_at`, `updated_at` (when a task last changed
   state, from `progress.json`), `valid` with `failing_rules`, `intent_drift`,
-  `contract_drift` and `evidence_required` (see below), `depends_on`, the
+  `contract_drift`, `activation_drift` and `evidence_required` (see below), `depends_on`, the
   `tasks` list with each task's `kind` (`implement`, or `integration` for the
   derived task N+1 of a `full` package), `state`, `depends_on`, `ready` and
   `evidence`, `task_counts`, and `next_task`, the task to work on now: the one
@@ -162,7 +162,10 @@ with it, and writes `spec.md`, its render, beside them. The contract files
 change by a lifecycle move and by nothing else after activation: activation
 records their `contract_hash`, and while `requirements.json` or `tasks.json`
 no longer matches it (`contract_drift: true`) every task move, every evidence
-call and sealing are refused.
+call and sealing are refused. So are they while the frontmatter of `prd.md`
+no longer says what the package was activated with (`activation_drift` names
+the fields among `status`, `profile`, `intent_hash`, `contract_hash`): never
+edit the frontmatter of an active package.
 
 A refusal names its stage: `task` means the task's state is not what the report
 said, `status` that the package can no longer take a write (sealed, superseded,

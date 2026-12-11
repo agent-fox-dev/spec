@@ -82,5 +82,9 @@ so a spec could be edited to match the code.
 - The refusal of a changed contract is `speca`'s. The library's `Save` still
   takes an active package whose contract changed, so a program that writes a
   package through the library is not held to it.
+- The frontmatter that holds the hash was not itself held: deleting
+  `contract_hash` switched the evidence off.
+  [ADR 36](36-record-what-activation-fixed-in-the-progress-file.md) records
+  what activation fixed and refuses a frontmatter that disagrees.
 - A test helper that edits an active package's contract files activates it
   without the hash, as a package activated before this change.

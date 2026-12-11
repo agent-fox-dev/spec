@@ -68,7 +68,7 @@ type statusCheck func(*statusCall) *cli.ErrorInfo
 // statusChecks are the checks of every --status call, in the order they run,
 // under --dry-run too. The first one that refuses ends the call: it has no
 // result, and nothing was written.
-var statusChecks = []statusCheck{checkLoaded, checkMove, checkTarget, checkUnknownKeys, checkDestination}
+var statusChecks = []statusCheck{checkLoaded, checkMove, checkActivationRecord, checkTarget, checkUnknownKeys, checkDestination}
 
 // The library calls the form makes and the read-back that follows them are
 // variables, so that a test can fail them.

@@ -19,6 +19,14 @@ sync.Mutex or by confining each Spec to a single goroutine).
 CONSTANTS
 
 const (
+	ActivationFieldStatus       = "status"
+	ActivationFieldProfile      = "profile"
+	ActivationFieldIntentHash   = "intent_hash"
+	ActivationFieldContractHash = "contract_hash"
+)
+    The names ActivationDrift gives the frontmatter fields an activation fixes.
+
+const (
 	RequirementsFileName = "requirements.json"
 	TasksFileName        = "tasks.json"
 	// ProgressFileName is the file that holds the state of every task. The
@@ -287,6 +295,25 @@ func ValidTransition(current, target string) bool
 
 TYPES
 
+type Activation struct {
+	// The contract_hash the activation wrote into the frontmatter, by file name.
+	ContractHash ActivationContractHash `json:"contract_hash" yaml:"contract_hash" mapstructure:"contract_hash"`
+
+	// The intent_hash the activation wrote into the frontmatter.
+	IntentHash string `json:"intent_hash" yaml:"intent_hash" mapstructure:"intent_hash"`
+
+	// The profile the package was activated with; full for a package whose
+	// frontmatter named none.
+	Profile ActivationProfile `json:"profile" yaml:"profile" mapstructure:"profile"`
+}
+
+type ActivationContractHash map[string]string
+    The contract_hash the activation wrote into the frontmatter, by file name.
+
+type ActivationProfile string
+
+const ActivationProfileFull ActivationProfile = "full"
+const ActivationProfileLite ActivationProfile = "lite"
 type BootstrapError struct {
 	Msg string
 	Err *SpecError
@@ -912,6 +939,11 @@ type ProgressV3Json struct {
 	// Schema corresponds to the JSON schema field "$schema".
 	Schema string `json:"$schema" yaml:"$schema" mapstructure:"$schema"`
 
+	// What the package was activated with, written by the activation and kept by
+	// every save; absent for a draft, and for a package activated before the record
+	// was kept.
+	Activation *Activation `json:"activation,omitempty,omitzero" yaml:"activation,omitempty" mapstructure:"activation,omitempty"`
+
 	// SchemaVersion corresponds to the JSON schema field "schema_version".
 	SchemaVersion int `json:"schema_version" yaml:"schema_version" mapstructure:"schema_version"`
 
@@ -1098,6 +1130,10 @@ type Spec struct {
 	// Progress is the state of every task, from progress.json, or nil when
 	// the package has no progress file yet: every task is then pending.
 	Progress *ProgressV3Json
+	// Activation is what the package was activated with, from progress.json,
+	// or nil for a draft and for a package activated before the record was
+	// kept. Transition sets it and every save writes it back (ADR 36).
+	Activation *Activation
 
 	// Optional architecture document
 	Architecture string
@@ -1131,6 +1167,18 @@ func LoadV2(dir string) (*Spec, error)
     when it cannot be read, or when a criterion is verified by no test or a path
     by no smoke test, which version 2 forbade and which has no deterministic
     conversion.
+
+func (s *Spec) ActivationDrift() []string
+    ActivationDrift names, in the order status, profile, intent_hash,
+    contract_hash, each field of the PRD frontmatter that no longer says what
+    the package was activated with, as progress.json records it: a status
+    set back to draft, another profile, and a hash that is gone or another.
+    Each of them switches a check off without touching a contract file: a lite
+    package has no integration task, a package without a contract hash closes
+    its tasks without evidence, one without an intent hash takes any intent,
+    and a draft takes any edit (ADR 36). It is nil for a package with no record,
+    which is a draft or was activated before the record was kept, and for one
+    that agrees with it.
 
 func (s *Spec) CompleteTaskStates(taskIDs []int) *ProgressV3Json
     CompleteTaskStates sets the named tasks to done, bypassing the state
