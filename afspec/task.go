@@ -161,7 +161,7 @@ func (s *Spec) Plan() []PlannedTask {
 // progress, or pending when it has none (format v3 §8.3). The id is not
 // checked against the plan.
 func (s *Spec) TaskState(id int) TaskState {
-	if s == nil || s.Progress == nil {
+	if s == nil || s.Progress == nil || s.staleEntry(id) {
 		return TaskStatePending
 	}
 	for _, e := range s.Progress.Tasks {
@@ -170,6 +170,23 @@ func (s *Spec) TaskState(id int) TaskState {
 		}
 	}
 	return TaskStatePending
+}
+
+// staleEntry reports whether the progress entry with the given id was written
+// for another task than the one that has the id now. The integration task is
+// one past the highest task id, so a task added or removed since the progress
+// was read moves it: the entry at its old id was the integration task's and
+// is not the state of a task added there, and the entry at its new id was
+// another task's and is not the integration task's. Both read as no entry,
+// which is pending with no evidence, and a save writes them so. It holds only
+// while Progress is the object that was read: one derived from the plan since
+// (by TransitionTask and the like) already says what the plan says.
+func (s *Spec) staleEntry(id int) bool {
+	if s.readProgress == nil || s.Progress != s.readProgress {
+		return false
+	}
+	now, _ := s.IntegrationTaskID()
+	return now != s.readIntegration && id != 0 && (id == s.readIntegration || id == now)
 }
 
 // GetTask returns a copy of the planned task with the given id, the

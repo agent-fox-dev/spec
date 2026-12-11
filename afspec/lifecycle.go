@@ -113,6 +113,11 @@ func (s *Spec) Transition(target, dir string) (*Spec, error) {
 	newSpec.Requirements = deepCopyJSON(s.Requirements)
 	newSpec.Tasks = deepCopyJSON(s.Tasks)
 	newSpec.Progress = deepCopyJSON(s.Progress)
+	if s.Progress != nil && s.Progress == s.readProgress {
+		// The copy stands for the progress that was read, with what it does
+		// not say of a changed plan (staleEntry).
+		newSpec.readProgress = newSpec.Progress
+	}
 	newSpec.Status = target
 
 	// When activating a draft spec, compute and store the intent hash.
