@@ -72,7 +72,11 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 	r.Tasks = specpkg.TaskInfos(spec)
 	for i := range r.Tasks {
 		r.Tasks[i].Evidence = evidenceOf(spec.TaskEvidence(r.Tasks[i].ID))
+		if at := spec.TaskForced(r.Tasks[i].ID); at != nil {
+			r.Tasks[i].Forced = *at
+		}
 	}
+	r.EvidenceSummary = evidenceSummary(spec)
 	r.TaskCounts = countTasks(spec)
 	if next, ok := spec.NextTask(); ok {
 		info := specpkg.TaskInfo(spec, *next)
@@ -86,6 +90,46 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 	return r
 }
 
+// evidenceSummary counts what the record of evidence of a package that
+// requires it holds, nil for a package that requires none. The report and
+// the list give the same counts.
+func evidenceSummary(spec *afspec.Spec) *envelope.EvidenceSummary {
+	if !spec.RequiresEvidence() {
+		return nil
+	}
+	sum := &envelope.EvidenceSummary{}
+	unseen := map[string]bool{}
+	for _, task := range spec.Plan() {
+		if task.State == afspec.TaskStateDone {
+			sum.DoneTasks++
+		}
+		if spec.TaskForced(task.Id) != nil {
+			sum.Forced++
+		}
+		for _, e := range spec.TaskEvidence(task.Id) {
+			if e.NoRed != nil {
+				sum.NoRed++
+			}
+			if e.ChangedAfterRed != nil {
+				sum.ChangedAfterRed++
+			}
+			if task.Kind != afspec.TaskKindImplement {
+				continue
+			}
+			if len(e.Files) == 0 {
+				sum.FilesUnnamed++
+			}
+			for _, t := range e.Tests {
+				if t.Failed == nil {
+					unseen[t.Test] = true
+				}
+			}
+		}
+	}
+	sum.TestsWithoutFailingRun = len(unseen)
+	return sum
+}
+
 // evidenceOf is a task's evidence as the report writes it, nil for none.
 func evidenceOf(entries []afspec.EvidenceEntry) []envelope.TaskEvidence {
 	var out []envelope.TaskEvidence
@@ -93,6 +137,16 @@ func evidenceOf(entries []afspec.EvidenceEntry) []envelope.TaskEvidence {
 		te := envelope.TaskEvidence{Covers: e.Covers, Tests: []envelope.EvidenceTest{}}
 		if e.NoRed != nil {
 			te.NoRed = *e.NoRed
+		}
+		if e.ChangedAfterRed != nil {
+			te.ChangedAfterRed = *e.ChangedAfterRed
+		}
+		for _, f := range e.Files {
+			file := envelope.EvidenceFile{Path: f.Path, Red: f.Red}
+			if f.Green != nil {
+				file.Green = *f.Green
+			}
+			te.Files = append(te.Files, file)
 		}
 		for _, t := range e.Tests {
 			te.Tests = append(te.Tests, envelope.EvidenceTest{Test: t.Test, Failed: runOf(t.Failed), Passed: runOf(t.Passed)})

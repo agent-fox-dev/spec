@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +31,10 @@ const (
 	maxTestsPerFile      = 500
 	maxIdentifierChars   = 500
 	maxNoRedChars        = 500
+	maxFilesPerEntry     = 20
+	maxFilePathChars     = 500
+	maxChangedChars      = 500
+	maxTouchedFiles      = 200
 )
 
 // fileEntry is one entry of an evidence file as it is read: a criterion (for
@@ -35,7 +43,28 @@ type fileEntry struct {
 	Covers *string  `json:"covers"`
 	Tests  []string `json:"tests"`
 	NoRed  *string  `json:"no_red"`
+	// Files are the files that hold the entry's tests, from the repository's
+	// top level, and ChangedAfterRed the declaration that one of them changed
+	// after its failing run, with the reason (ADR 35).
+	Files           *[]string `json:"files"`
+	ChangedAfterRed *string   `json:"changed_after_red"`
 }
+
+// files are the files the entry names, cleaned and with forward slashes, as
+// they are recorded.
+func (e fileEntry) files() []string {
+	if e.Files == nil {
+		return nil
+	}
+	out := make([]string, len(*e.Files))
+	for i, f := range *e.Files {
+		out[i] = cleanFile(f)
+	}
+	return out
+}
+
+// cleanFile is a path of an evidence file as it is recorded.
+func cleanFile(f string) string { return filepath.ToSlash(filepath.Clean(filepath.FromSlash(f))) }
 
 // readEvidenceFile reads and checks the evidence file at path before anything
 // of the package is read. Anything wrong with it is a usage error, naming
@@ -63,13 +92,13 @@ func readEvidenceFile(path string) ([]fileEntry, *cli.ErrorInfo) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&file); err != nil {
-		return nil, usage("is not an evidence file, the JSON object {\"evidence\": [{\"covers\", \"tests\", \"no_red\"}]}: %v", err)
+		return nil, usage("is not an evidence file, the JSON object {\"evidence\": [{\"covers\", \"tests\", \"no_red\", \"files\", \"changed_after_red\"}]}: %v", err)
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		return nil, usage("holds more than the one JSON object of an evidence file")
 	}
 	if file.Evidence == nil {
-		return nil, usage("has no evidence list: an evidence file is {\"evidence\": [{\"covers\", \"tests\", \"no_red\"}]}")
+		return nil, usage("has no evidence list: an evidence file is {\"evidence\": [{\"covers\", \"tests\", \"no_red\", \"files\", \"changed_after_red\"}]}")
 	}
 	var faults []string
 	distinct := map[string]bool{}
@@ -81,6 +110,7 @@ func readEvidenceFile(path string) ([]fileEntry, *cli.ErrorInfo) {
 		if n := len(e.Tests); n < 1 || n > maxTestsPerEntry {
 			faults = append(faults, fmt.Sprintf("%s has %d tests, and an entry has 1 to %d", at, n, maxTestsPerEntry))
 		}
+		faults = append(faults, fileFaults(at, e)...)
 		for _, test := range e.Tests {
 			switch {
 			case test == "" || len([]rune(test)) > maxIdentifierChars:
@@ -103,6 +133,179 @@ func readEvidenceFile(path string) ([]fileEntry, *cli.ErrorInfo) {
 	return *file.Evidence, nil
 }
 
+// fileFaults are what is wrong with the files and the declared change of an
+// entry of an evidence file, as far as the entry itself shows it.
+func fileFaults(at string, e fileEntry) []string {
+	var faults []string
+	if e.ChangedAfterRed != nil {
+		switch n := len([]rune(*e.ChangedAfterRed)); {
+		case n == 0 || n > maxChangedChars:
+			faults = append(faults, fmt.Sprintf("%s has a changed_after_red of %d characters, and one has 1 to %d", at, n, maxChangedChars))
+		case e.Files == nil:
+			faults = append(faults, at+" has a changed_after_red and no files: the declaration is about the files the entry names")
+		}
+	}
+	if e.Files == nil {
+		return faults
+	}
+	if n := len(*e.Files); n == 0 || n > maxFilesPerEntry {
+		faults = append(faults, fmt.Sprintf("%s names %d files, and an entry that has files names 1 to %d", at, n, maxFilesPerEntry))
+	}
+	seen := map[string]bool{}
+	for _, f := range *e.Files {
+		clean := cleanFile(f)
+		switch {
+		case f == "" || len([]rune(f)) > maxFilePathChars:
+			faults = append(faults, fmt.Sprintf("%s has a path of %d characters in files, and one has 1 to %d", at, len([]rune(f)), maxFilePathChars))
+		case filepath.IsAbs(filepath.FromSlash(f)) || clean == ".." || strings.HasPrefix(clean, "../"):
+			faults = append(faults, fmt.Sprintf("%s names %q in files, which is not a path from the repository's top level", at, f))
+		case seen[clean]:
+			faults = append(faults, fmt.Sprintf("%s names %q in files twice", at, f))
+		}
+		seen[clean] = true
+	}
+	return faults
+}
+
+// touchedFiles are the files the touches name under top, sorted by path: a
+// file with its hash, a path that names nothing as absent, and a directory
+// as the files in it that git lists as tracked or as untracked and not
+// ignored. A symbolic link is not followed, and is no file of the task. Past
+// maxTouchedFiles it hashes nothing and returns none, with the count. A
+// directory git cannot list is an error: files left out would read as files
+// that changed.
+func touchedFiles(top string, touches []string) ([]afspec.TouchedFile, int, error) {
+	absent := map[string]bool{}
+	for _, touch := range touches {
+		path := cleanFile(touch)
+		if touch == "" || filepath.IsAbs(filepath.FromSlash(touch)) || path == ".." || strings.HasPrefix(path, "../") {
+			continue
+		}
+		info, err := os.Lstat(filepath.Join(top, filepath.FromSlash(path)))
+		switch {
+		case err != nil:
+			absent[path] = true
+		case info.Mode().IsRegular():
+			absent[path] = false
+		case info.IsDir():
+			listed, err := gate.ListFiles(top, path)
+			if err != nil {
+				return nil, 0, fmt.Errorf("the files under %s could not be listed: %w", path, err)
+			}
+			for _, f := range listed {
+				if in, err := os.Lstat(filepath.Join(top, filepath.FromSlash(f))); err == nil && in.Mode().IsRegular() {
+					absent[f] = false
+				}
+			}
+		}
+	}
+	if len(absent) > maxTouchedFiles {
+		return nil, len(absent), nil
+	}
+	var out []afspec.TouchedFile
+	for _, path := range slices.Sorted(maps.Keys(absent)) {
+		file := afspec.TouchedFile{Path: path}
+		if sum := fileNow(top, path); !absent[path] && sum != "" {
+			file.Sha256 = &sum
+		} else {
+			gone := true
+			file.Absent = &gone
+		}
+		out = append(out, file)
+	}
+	return out, len(out), nil
+}
+
+// touchedAtEvidence are the files an implement task touches as they are at
+// its evidence call, in a git work tree; none for the integration task and
+// outside one. Too many to hash are none as well, with the warning that says
+// so; files that cannot be listed are the error.
+func (c *call) touchedAtEvidence(task *afspec.PlannedTask, ran testRun) ([]afspec.TouchedFile, *plannedWarning, error) {
+	if task.Kind != afspec.TaskKindImplement || ran.tree == nil {
+		return nil, nil, nil
+	}
+	touched, n, err := touchedFiles(c.repoTop(), task.Touches)
+	if err != nil {
+		return nil, nil, err
+	}
+	if n > maxTouchedFiles {
+		return nil, &plannedWarning{cli.WarnEvidenceTouchesUnhashed, "low", fmt.Sprintf(
+			"the touches of task %d name %d files, and speca hashes %d at most: none was recorded, so its close will not tell "+
+				"whether anything but tests changed", task.Id, n, maxTouchedFiles)}, nil
+	}
+	return touched, nil, nil
+}
+
+// setTouched sets the touched files of the task with the given id in p, nil
+// for none.
+func setTouched(p *afspec.ProgressV3Json, id int, touched []afspec.TouchedFile) {
+	for i := range p.Tasks {
+		if p.Tasks[i].Id == id {
+			p.Tasks[i].Touched = touched
+		}
+	}
+}
+
+// repoTop is the directory the files of an evidence file are named from: the
+// top level of the git work tree that holds the root, or the root outside
+// one.
+func (c *call) repoTop() string {
+	if top, err := gate.Top(c.root); err == nil {
+		return top
+	}
+	return c.root
+}
+
+// hashFile is the SHA-256 of the file's bytes, in lowercase hex.
+func hashFile(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// hashNamedFiles hashes every file the entries name, under top. A file that
+// is not there, is no regular file (a symbolic link is none: it could name a
+// file outside the repository) or cannot be read is a usage error that
+// names its entry: the call was given a file speca cannot hold the close to.
+func hashNamedFiles(path, top string, entries []fileEntry) (map[string]string, *cli.ErrorInfo) {
+	hashes := map[string]string{}
+	var faults []string
+	for i, e := range entries {
+		for _, f := range e.files() {
+			if _, done := hashes[f]; done {
+				continue
+			}
+			full := filepath.Join(top, filepath.FromSlash(f))
+			info, err := os.Lstat(full)
+			switch {
+			case err != nil:
+				faults = append(faults, fmt.Sprintf("entry %d names %q in files, which cannot be read under %s: %v", i+1, f, top, err))
+				continue
+			case !info.Mode().IsRegular():
+				faults = append(faults, fmt.Sprintf("entry %d names %q in files, which is not a file", i+1, f))
+				continue
+			}
+			sum, err := hashFile(full)
+			if err != nil {
+				faults = append(faults, fmt.Sprintf("entry %d names %q in files, which cannot be read: %v", i+1, f, err))
+				continue
+			}
+			hashes[f] = sum
+		}
+	}
+	if len(faults) > 0 {
+		return nil, cli.UsageFailure(fmt.Errorf("--evidence %s: %s", path, strings.Join(faults, "; ")), nil)
+	}
+	return hashes, nil
+}
+
 // executeEvidence is the evidence form: speca <spec> --task N --evidence
 // <file>. It runs every test of the file once, and records each test's
 // failing run, the one that has to happen before the task's implementation
@@ -110,6 +313,10 @@ func readEvidenceFile(path string) ([]fileEntry, *cli.ErrorInfo) {
 // refused writes nothing.
 func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	entries, failure := readEvidenceFile(c.opts.evidence.value)
+	if failure != nil {
+		return nil, failure
+	}
+	hashes, failure := hashNamedFiles(c.opts.evidence.value, c.repoTop(), entries)
 	if failure != nil {
 		return nil, failure
 	}
@@ -155,11 +362,28 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 		return c.refused(dir, spec, failure)
 	}
 
-	recorded, refusal := judgeFirstRun(name, spec, task, entries, ran)
+	recorded, runs, refusal := judgeFirstRun(name, spec, task, entries, ran, hashes)
 	if refusal != nil {
 		return c.refused(dir, spec, refusal)
 	}
+	// The files the task touches are recorded as they are when its tests are
+	// first seen failing: a call that keeps a failing run keeps them too, and
+	// so does one that records no failing run for a task that has them, or a
+	// second call of a task whose entries are all exempt would take the
+	// implementation for the starting point.
+	rerecord := !runs.kept && (runs.fresh || len(spec.TaskTouched(id)) == 0)
 	spec.Progress = spec.WithTaskEvidence(id, recorded)
+	if rerecord {
+		touched, warning, err := c.touchedAtEvidence(task, ran)
+		if err != nil {
+			return c.refused(dir, spec, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
+				Message: fmt.Sprintf("%s: the files task %d touches could not be recorded, and nothing was written: %v", name, id, err)})
+		}
+		setTouched(spec.Progress, id, touched)
+		if warning != nil {
+			ran.warnings = append(ran.warnings, *warning)
+		}
+	}
 	spec.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	spec.Progress.UpdatedAt = spec.UpdatedAt
 	validity := validateWritten(spec, afspec.ProgressFileName)
@@ -236,11 +460,12 @@ type testRun struct {
 // runEvidenceTests runs the tests once through the package's evidence command,
 // or the built-in Go runner, in --dir, under --timeout, with its log in the
 // gate's state directory. It reads the tree id first, since the tests may
-// change the tree. A run that could not reach its end is the failure.
+// change the tree, and leaves the package's progress.json out of it: speca
+// writes that file between the failing run and the passing one (ADR 35). A run that could not reach its end is the failure.
 func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) (testRun, *cli.ErrorInfo) {
 	run := testRun{at: time.Now().UTC().Format(time.RFC3339)}
 	repo := c.root
-	if tree, err := gate.ReadTree(c.root); err == nil {
+	if tree, err := gate.ReadTreeWithout(c.root, filepath.Join(spec.Dir, afspec.ProgressFileName)); err == nil {
 		repo, run.tree = tree.Top, &tree.ID
 	}
 	runner := evidence.Runner{Dir: c.root, Timeout: c.opts.timeout.value}
@@ -266,19 +491,82 @@ func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) 
 	return run, nil
 }
 
+// failingRuns says what a call of the evidence form did with the failing
+// runs: kept one recorded before, and recorded one anew.
+type failingRuns struct{ kept, fresh bool }
+
+// filesBefore are the files the task's evidence names so far: for each
+// entry, by what it covers, the hash recorded for each path, and for each
+// path every hash an entry holds for it.
+type filesBefore struct {
+	of   map[string]map[string]string
+	reds map[string][]string
+}
+
+func recordedFiles(entries []afspec.EvidenceEntry) filesBefore {
+	b := filesBefore{of: map[string]map[string]string{}, reds: map[string][]string{}}
+	for _, e := range entries {
+		files := map[string]string{}
+		for _, f := range e.Files {
+			files[f.Path] = f.Red
+			b.reds[f.Path] = append(b.reds[f.Path], f.Red)
+		}
+		b.of[e.Covers] = files
+	}
+	return b
+}
+
+// binds reports whether the failing runs recorded before still stand for the
+// entry: it names the files it named then, each as it was or, with a
+// declared change, whatever it is now. An entry for something not covered
+// before may name only files another entry holds as they are. A file named
+// for the first time, or no longer named, binds nothing: the hash recorded
+// with a failing run is the hash the test failed on.
+func (b filesBefore) binds(e fileEntry, hashes map[string]string) bool {
+	named := e.files()
+	before, known := b.of[*e.Covers]
+	if !known {
+		for _, f := range named {
+			if !slices.Contains(b.reds[f], hashes[f]) {
+				return false
+			}
+		}
+		return true
+	}
+	if len(named) != len(before) {
+		return false
+	}
+	for _, f := range named {
+		if red, ok := before[f]; !ok || red != hashes[f] && e.ChangedAfterRed == nil {
+			return false
+		}
+	}
+	return true
+}
+
 // judgeFirstRun applies the rules of the evidence form to what the run found,
 // and returns the task's evidence as the file and the run make it. A test
-// that already has a failing run keeps it, whatever its status now. A test
+// that already has a failing run keeps it, whatever its status now, while
+// every entry that lists it still binds it to its files. A test
 // every entry of which is exempt, and every test of the integration task,
 // must pass or fail and gets no failing run. Every other test must fail, and
 // the run is recorded as its failing run. Every test that breaks its rule is
 // named in the refusal.
-func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, entries []fileEntry, ran testRun) ([]afspec.EvidenceEntry, *cli.ErrorInfo) {
+func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, entries []fileEntry, ran testRun, hashes map[string]string) (recorded []afspec.EvidenceEntry, runs failingRuns, refusal *cli.ErrorInfo) {
 	failedBefore := map[string]*afspec.EvidenceRun{}
 	for _, e := range spec.TaskEvidence(task.Id) {
 		for _, t := range e.Tests {
 			if t.Failed != nil {
 				failedBefore[t.Test] = t.Failed
+			}
+		}
+	}
+	before := recordedFiles(spec.TaskEvidence(task.Id))
+	bound := make([]bool, len(entries))
+	for i, e := range entries {
+		if bound[i] = before.binds(e, hashes); !bound[i] {
+			for _, t := range e.Tests {
+				delete(failedBefore, t)
 			}
 		}
 	}
@@ -303,30 +591,37 @@ func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, ent
 			status := ran.status[t]
 			switch {
 			case failedBefore[t] != nil:
-				failed[t] = failedBefore[t]
+				failed[t], runs.kept = failedBefore[t], true
 			case exempt[t] || integration:
 				if status != evidence.Pass && status != evidence.Fail {
 					faults = append(faults, statusFault(t, status)+" (a test that need not fail first must still pass or fail)")
 				}
 			case status == evidence.Fail:
-				failed[t] = &afspec.EvidenceRun{At: ran.at, Tree: ran.tree}
+				failed[t], runs.fresh = &afspec.EvidenceRun{At: ran.at, Tree: ran.tree}, true
 			default:
 				faults = append(faults, statusFault(t, status))
 			}
 		}
 	}
 	if len(faults) > 0 {
-		return nil, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
+		return nil, failingRuns{}, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
 			Message: fmt.Sprintf("%s: the evidence of task %d is refused, and nothing was written: %s", name, task.Id, strings.Join(faults, "; "))}
 	}
 	out := make([]afspec.EvidenceEntry, len(entries))
 	for i, e := range entries {
-		out[i] = afspec.EvidenceEntry{Covers: *e.Covers, NoRed: e.NoRed}
+		out[i] = afspec.EvidenceEntry{Covers: *e.Covers, NoRed: e.NoRed, ChangedAfterRed: e.ChangedAfterRed}
+		for _, f := range e.files() {
+			red := hashes[f]
+			if kept, ok := before.of[*e.Covers][f]; ok && bound[i] && e.ChangedAfterRed != nil {
+				red = kept
+			}
+			out[i].Files = append(out[i].Files, afspec.EvidenceFile{Path: f, Red: red})
+		}
 		for _, t := range e.Tests {
 			out[i].Tests = append(out[i].Tests, afspec.EvidenceTest{Test: t, Failed: failed[t]})
 		}
 	}
-	return out, nil
+	return out, runs, nil
 }
 
 // statusFault says what is wrong with a test that should have failed and has

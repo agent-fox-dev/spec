@@ -3,27 +3,541 @@
   "spec_id": "37",
   "spec_name": "evidence_binding",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-11T19:25:30Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-5.1",
+          "tests": [
+            {
+              "test": "./afspec:TestValidate_TakesTheEvidenceAndTheContractHashAsOptional",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-5.2",
+          "tests": [
+            {
+              "test": "./afspec:TestValidate_RefusesAMalformedEvidenceRecord",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-5.3",
+          "tests": [
+            {
+              "test": "./afspec:TestTransitionTask_KeepsEveryTasksEvidence",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestEvidence_RecordsTheHashOfEachNamedFile",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestEvidence_RefusesFilesAndReasonsItCannotTake",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_HoldsTheCloseToTheFilesOfTheFailingRun",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_HoldsTheCloseToTheFilesOfTheFailingRun",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.5",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestEvidence_JudgesATestAgainWhoseFileChanged",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.6",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestEvidence_KeepsTheFailingRunOfADeclaredChange",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.7",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_ClosesADeclaredChangeWithItsTwoHashes",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.8",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_WarnsOfEachEntryThatNamesNoFiles",
+              "failed": {
+                "at": "2026-12-11T18:44:21Z",
+                "tree": "5ff86b705a3954596b50512378637e665b3a0047"
+              },
+              "passed": {
+                "at": "2026-12-11T18:52:13Z",
+                "tree": "e5dd4d9d3932686a8a0a130b0a48e57619b54d0d"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestEvidence_RecordsTheFilesATaskTouches",
+              "failed": {
+                "at": "2026-12-11T18:58:01Z",
+                "tree": "b29f0bb8e185101053fae09b223a7c8d998f5072"
+              },
+              "passed": {
+                "at": "2026-12-11T19:03:20Z",
+                "tree": "9848f1f7b4929a98ef11244141c87fa6ebf09a7e"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestEvidence_HashesAtMostTwoHundredTouchedFiles",
+              "failed": {
+                "at": "2026-12-11T18:58:01Z",
+                "tree": "b29f0bb8e185101053fae09b223a7c8d998f5072"
+              },
+              "passed": {
+                "at": "2026-12-11T19:03:20Z",
+                "tree": "9848f1f7b4929a98ef11244141c87fa6ebf09a7e"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_RefusesACloseOnTheTreeOfTheFailingRun",
+              "failed": {
+                "at": "2026-12-11T18:58:01Z",
+                "tree": "b29f0bb8e185101053fae09b223a7c8d998f5072"
+              },
+              "passed": {
+                "at": "2026-12-11T19:03:20Z",
+                "tree": "9848f1f7b4929a98ef11244141c87fa6ebf09a7e"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_RefusesACloseThatChangedOnlyTests",
+              "failed": {
+                "at": "2026-12-11T18:58:01Z",
+                "tree": "b29f0bb8e185101053fae09b223a7c8d998f5072"
+              },
+              "passed": {
+                "at": "2026-12-11T19:03:20Z",
+                "tree": "9848f1f7b4929a98ef11244141c87fa6ebf09a7e"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_RefusesACloseThatChangedOnlyTests",
+              "failed": {
+                "at": "2026-12-11T18:58:01Z",
+                "tree": "b29f0bb8e185101053fae09b223a7c8d998f5072"
+              },
+              "passed": {
+                "at": "2026-12-11T19:03:20Z",
+                "tree": "9848f1f7b4929a98ef11244141c87fa6ebf09a7e"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_ClosesOutsideAGitWorkTreeWithAWarning",
+              "failed": {
+                "at": "2026-12-11T18:58:01Z",
+                "tree": "b29f0bb8e185101053fae09b223a7c8d998f5072"
+              },
+              "passed": {
+                "at": "2026-12-11T19:03:20Z",
+                "tree": "9848f1f7b4929a98ef11244141c87fa6ebf09a7e"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_ForceClosesWithoutTheChecks",
+              "failed": {
+                "at": "2026-12-11T19:07:18Z",
+                "tree": "387577e65ee35d780ea50b2b2715276337037354"
+              },
+              "passed": {
+                "at": "2026-12-11T19:11:53Z",
+                "tree": "e181fb7ef5fd742aaaf1fa12e3b0a932e91f34eb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestReport_SummarisesThePackagesEvidence",
+              "failed": {
+                "at": "2026-12-11T19:07:18Z",
+                "tree": "387577e65ee35d780ea50b2b2715276337037354"
+              },
+              "passed": {
+                "at": "2026-12-11T19:11:53Z",
+                "tree": "e181fb7ef5fd742aaaf1fa12e3b0a932e91f34eb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestList_GivesTheEvidenceSummaryOfTheReport",
+              "failed": {
+                "at": "2026-12-11T19:07:18Z",
+                "tree": "387577e65ee35d780ea50b2b2715276337037354"
+              },
+              "passed": {
+                "at": "2026-12-11T19:11:53Z",
+                "tree": "e181fb7ef5fd742aaaf1fa12e3b0a932e91f34eb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_ListsTheTasksItCannotVerify",
+              "failed": {
+                "at": "2026-12-11T19:07:18Z",
+                "tree": "387577e65ee35d780ea50b2b2715276337037354"
+              },
+              "passed": {
+                "at": "2026-12-11T19:11:53Z",
+                "tree": "e181fb7ef5fd742aaaf1fa12e3b0a932e91f34eb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.5",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_ListsTheTasksItCannotVerify",
+              "failed": {
+                "at": "2026-12-11T19:07:18Z",
+                "tree": "387577e65ee35d780ea50b2b2715276337037354"
+              },
+              "passed": {
+                "at": "2026-12-11T19:11:53Z",
+                "tree": "e181fb7ef5fd742aaaf1fa12e3b0a932e91f34eb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.6",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestStatus_RefusesWhatTheChecksOfTheTargetRefuse",
+              "failed": {
+                "at": "2026-12-11T19:07:18Z",
+                "tree": "387577e65ee35d780ea50b2b2715276337037354"
+              },
+              "passed": {
+                "at": "2026-12-11T19:11:53Z",
+                "tree": "e181fb7ef5fd742aaaf1fa12e3b0a932e91f34eb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.7",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestStatus_ForceGoesPastTheChecksItOverrides",
+              "failed": {
+                "at": "2026-12-11T19:07:18Z",
+                "tree": "387577e65ee35d780ea50b2b2715276337037354"
+              },
+              "passed": {
+                "at": "2026-12-11T19:11:53Z",
+                "tree": "e181fb7ef5fd742aaaf1fa12e3b0a932e91f34eb"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.2",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceDoesNotHold",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.3",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceCannotBeChecked",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.4",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.5",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestState_VerifiesTheEvidenceOfALandingItFinds",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.6",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_DryRunNamesTheEvidenceCheck",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 5,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestAnImplementerWhoChangesATestAfterItFailedIsHeldToSayIt",
+              "passed": {
+                "at": "2026-12-11T19:24:50Z",
+                "tree": "c06b862c9586e21e98baa70e921d57e42b2a1ac4"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "PATH-2",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestMain_RefusesALandingWhoseEvidenceDoesNotHold",
+              "passed": {
+                "at": "2026-12-11T19:24:50Z",
+                "tree": "c06b862c9586e21e98baa70e921d57e42b2a1ac4"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

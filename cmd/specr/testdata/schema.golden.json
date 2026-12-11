@@ -297,6 +297,35 @@
                           "test"
                         ]
                       }
+                    },
+                    "changed_after_red": {
+                      "type": "string",
+                      "description": "the declaration that a file of the entry changed after its failing run, with the reason; absent when there is none"
+                    },
+                    "files": {
+                      "type": "array",
+                      "description": "the files that hold the entry's tests, each with its hash at the failing run; absent when the evidence file named none",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "the file's path from the repository's top level"
+                          },
+                          "red": {
+                            "type": "string",
+                            "description": "the SHA-256 of the file when the failing run was recorded"
+                          },
+                          "green": {
+                            "type": "string",
+                            "description": "the SHA-256 of the file at the close, for a file that changed under a declared change; absent otherwise"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "red"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -304,6 +333,10 @@
                     "tests"
                   ]
                 }
+              },
+              "forced": {
+                "type": "string",
+                "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
               }
             },
             "required": [
@@ -431,6 +464,35 @@
                             "test"
                           ]
                         }
+                      },
+                      "changed_after_red": {
+                        "type": "string",
+                        "description": "the declaration that a file of the entry changed after its failing run, with the reason; absent when there is none"
+                      },
+                      "files": {
+                        "type": "array",
+                        "description": "the files that hold the entry's tests, each with its hash at the failing run; absent when the evidence file named none",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string",
+                              "description": "the file's path from the repository's top level"
+                            },
+                            "red": {
+                              "type": "string",
+                              "description": "the SHA-256 of the file when the failing run was recorded"
+                            },
+                            "green": {
+                              "type": "string",
+                              "description": "the SHA-256 of the file at the close, for a file that changed under a declared change; absent otherwise"
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "red"
+                          ]
+                        }
                       }
                     },
                     "required": [
@@ -438,6 +500,10 @@
                       "tests"
                     ]
                   }
+                },
+                "forced": {
+                  "type": "string",
+                  "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
                 }
               },
               "required": [

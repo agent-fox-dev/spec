@@ -60,6 +60,54 @@ func (s *Spec) TaskEvidence(id int) []EvidenceEntry {
 	return nil
 }
 
+// TaskTouched is a copy of the files progress.json records for the task with
+// the given id: what its touches named when its evidence was recorded, each
+// with its hash or as absent. It is nil for a task with none.
+func (s *Spec) TaskTouched(id int) []TouchedFile {
+	e := s.progressEntry(id)
+	if e == nil || len(e.Touched) == 0 {
+		return nil
+	}
+	out := make([]TouchedFile, len(e.Touched))
+	for i, f := range e.Touched {
+		out[i] = TouchedFile{Path: f.Path, Sha256: cloneOf(f.Sha256), Absent: cloneOf(f.Absent)}
+	}
+	return out
+}
+
+// TaskForced is when the task with the given id was closed without the
+// checks of its evidence, as progress.json records it, and nil for a task
+// that was not.
+func (s *Spec) TaskForced(id int) *string {
+	if e := s.progressEntry(id); e != nil {
+		return cloneOf(e.Forced)
+	}
+	return nil
+}
+
+// progressEntry is the entry progress.json holds for the task with the given
+// id, nil when it holds none.
+func (s *Spec) progressEntry(id int) *TaskProgress {
+	if s == nil || s.Progress == nil {
+		return nil
+	}
+	for i := range s.Progress.Tasks {
+		if s.Progress.Tasks[i].Id == id {
+			return &s.Progress.Tasks[i]
+		}
+	}
+	return nil
+}
+
+// cloneOf is a pointer to a copy of what p points to, nil for nil.
+func cloneOf[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
+}
+
 // cloneEvidence is a copy of entries that shares nothing with them, nil for
 // none.
 func cloneEvidence(entries []EvidenceEntry) []EvidenceEntry {
@@ -68,10 +116,10 @@ func cloneEvidence(entries []EvidenceEntry) []EvidenceEntry {
 	}
 	out := make([]EvidenceEntry, len(entries))
 	for i, e := range entries {
-		out[i] = EvidenceEntry{Covers: e.Covers, Tests: make([]EvidenceTest, len(e.Tests))}
-		if e.NoRed != nil {
-			reason := *e.NoRed
-			out[i].NoRed = &reason
+		out[i] = EvidenceEntry{Covers: e.Covers, Tests: make([]EvidenceTest, len(e.Tests)),
+			NoRed: cloneOf(e.NoRed), ChangedAfterRed: cloneOf(e.ChangedAfterRed)}
+		for _, f := range e.Files {
+			out[i].Files = append(out[i].Files, EvidenceFile{Path: f.Path, Red: f.Red, Green: cloneOf(f.Green)})
 		}
 		for j, t := range e.Tests {
 			out[i].Tests[j] = EvidenceTest{Test: t.Test, Failed: cloneRun(t.Failed), Passed: cloneRun(t.Passed)}

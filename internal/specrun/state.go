@@ -177,20 +177,31 @@ func (r *run) resetState() int {
 // whose base branch moved past the recorded commit landed: its ledger line is
 // written. A package that still exists is run again (af-impl
 // continues its branch when there is one). A package that is gone is dropped.
-// It returns the package to run again, or nil to choose anew.
-func (r *run) resume() *afspec.NextPackage {
+// It returns the package to run again, or nil to choose anew. A landing it
+// finds is held to the check of its evidence first, as a landing of this run
+// is: when that fails, it returns the stop and the step stays the one to
+// take up.
+func (r *run) resume() (*afspec.NextPackage, *Stopped) {
 	run := r.state.Running
 	if run == nil {
-		return nil
+		return nil, nil
 	}
 	dir := filepath.Join(r.root, filepath.FromSlash(run.SpecDir))
 	spec, err := afspec.LoadSpec(dir)
 	if err != nil {
 		r.state.Running = nil
 		r.saveState()
-		return nil
+		return nil, nil
 	}
 	if len(spec.OpenTasks()) == 0 && r.movedPast(run.Head) {
+		evidence, reason, detail := r.verifyEvidence(run.SpecDir)
+		if reason != "" {
+			earlier, _ := readLedger(r.logDir)
+			step := stepName(len(earlier)+1, run.Kind, run.Subject)
+			r.releaseStep()
+			fmt.Fprintf(r.stderr, "%s: %s %s landed before this run, and is not recorded: %s\n", tool, run.Kind, run.Subject, withDetail(reason, detail))
+			return nil, &Stopped{Step: step, Kind: run.Kind, Subject: run.Subject, Reason: reason, Detail: detail}
+		}
 		ended := r.host.now().UTC().Truncate(time.Second)
 		started, perr := time.Parse(time.RFC3339, run.StartedAt)
 		minutes := 0.0
@@ -198,7 +209,7 @@ func (r *run) resume() *afspec.NextPackage {
 			minutes = ended.Sub(started).Minutes()
 		}
 		line := ledgerLine{Kind: run.Kind, Subject: run.Subject, StartedAt: run.StartedAt,
-			EndedAt: ended.Format(time.RFC3339), WallMinutes: minutes, Outcome: outcomeLanded, ResumedFrom: run.RunID}
+			EndedAt: ended.Format(time.RFC3339), WallMinutes: minutes, Outcome: outcomeLanded, ResumedFrom: run.RunID, Evidence: evidence}
 		if t, ok := r.readTrailer(); ok {
 			line.Gate, line.OpenItems = t.Gate, t.OpenItems
 		}
@@ -209,9 +220,9 @@ func (r *run) resume() *afspec.NextPackage {
 		r.state.LabelCheck = run.SpecDir // its issues are checked like any landed package's
 		r.state.LastLanded = run.SpecDir
 		r.finishStep(run.Kind, run.Subject)
-		return nil
+		return nil, nil
 	}
-	return &afspec.NextPackage{Dir: run.SpecDir, Spec: spec}
+	return &afspec.NextPackage{Dir: run.SpecDir, Spec: spec}, nil
 }
 
 // movedPast reports whether HEAD is a descendant of commit and not commit
@@ -295,7 +306,9 @@ func (r *run) stoppedStep() *runningStep {
 
 // wouldResume is the package of the stopped implement step that a start
 // would run again, as resume decides once the base branch is up to date: nil
-// for another kind of step, a package that is gone, or one that landed.
+// for another kind of step, a package that is gone, or one that landed. A
+// landed package that requires evidence is taken up too: resume verifies it
+// before it records the landing.
 func (r *run) wouldResume(step *runningStep) *afspec.Spec {
 	if step.Kind != kindImplement {
 		return nil
@@ -305,7 +318,7 @@ func (r *run) wouldResume(step *runningStep) *afspec.Spec {
 		return nil
 	}
 	base := commitOf(r.root, "refs/heads/"+r.base)
-	if len(spec.OpenTasks()) == 0 && base != "" && base != step.Head && isAncestor(r.root, step.Head, base) {
+	if len(spec.OpenTasks()) == 0 && base != "" && base != step.Head && isAncestor(r.root, step.Head, base) && !spec.RequiresEvidence() {
 		return nil
 	}
 	return spec

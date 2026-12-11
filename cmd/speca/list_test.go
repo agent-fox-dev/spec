@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -204,5 +205,30 @@ func TestList_OfAnEmptySpecRoot(t *testing.T) {
 	}
 	if env.Summary != "speca: 0 packages" || len(env.Next) != 0 {
 		t.Errorf("summary %q next %v", env.Summary, env.Next)
+	}
+}
+
+// The list gives a package that requires evidence the summary its report
+// gives, and a package that requires none no summary.
+func TestList_GivesTheEvidenceSummaryOfTheReport(t *testing.T) {
+	r := summarised(t)
+	addPackage(t, r.root, "01_plain", "01", "plain")
+	_, report := rawRun(t, "--dir", r.root, "05")
+	_, packages := rawPackages(t, "--dir", r.root, "--list")
+	if len(packages) != 2 {
+		t.Fatalf("%d entries; want two", len(packages))
+	}
+	if packages[0]["evidence_summary"] != nil {
+		t.Errorf("the package that requires no evidence has the summary %s; want none", packages[0]["evidence_summary"])
+	}
+	var got, want map[string]int
+	if err := json.Unmarshal(packages[1]["evidence_summary"], &got); err != nil {
+		t.Fatalf("the list gives the summary %s (%v)", packages[1]["evidence_summary"], err)
+	}
+	if err := json.Unmarshal(report["evidence_summary"], &want); err != nil {
+		t.Fatalf("the report gives the summary %s (%v)", report["evidence_summary"], err)
+	}
+	if len(got) != 6 || !maps.Equal(got, want) {
+		t.Errorf("the list gives the summary %v; want the report's, %v", got, want)
 	}
 }

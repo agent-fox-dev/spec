@@ -208,6 +208,16 @@ func act(action, specDir string) {
 				_ = os.WriteFile(os.Getenv("SPECRUN_FAKE_STATE_COPY"), b, 0o644)
 			}
 		}
+	default:
+		// What only an implementer with the real tools does is a script of
+		// the test's own, run with the package's directory.
+		if script, ok := strings.CutPrefix(action, "script:"); ok {
+			cmd := exec.Command("sh", script, specDir)
+			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+			if err := cmd.Run(); err != nil {
+				fmt.Fprintln(os.Stderr, "fakeclaude:", script, err)
+			}
+		}
 	}
 }
 

@@ -30,7 +30,12 @@ type Tree struct {
 // their objects up. Neither the user's index, nor the staged changes, nor
 // anything under .git gains or changes a file, or its time. It fails when dir
 // is not in a git work tree or git is not installed.
-func ReadTree(dir string) (Tree, error) {
+func ReadTree(dir string) (Tree, error) { return ReadTreeWithout(dir) }
+
+// ReadTreeWithout is ReadTree with the named files left out of the tree, each
+// a path to a file in a directory that exists. A caller that compares the
+// tree at two moments leaves out what it writes between them itself.
+func ReadTreeWithout(dir string, without ...string) (Tree, error) {
 	if _, err := exec.LookPath("git"); err != nil {
 		return Tree{}, errors.New("git is not installed")
 	}
@@ -60,6 +65,11 @@ func ReadTree(dir string) (Tree, error) {
 	if _, err := gitOut(top, env, "add", "--all", "--", "."); err != nil {
 		return Tree{}, err
 	}
+	for _, file := range without {
+		if _, err := gitOut(filepath.Dir(file), env, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", filepath.Base(file)); err != nil {
+			return Tree{}, err
+		}
+	}
 	id, err := gitOut(top, env, "write-tree", "--missing-ok")
 	if err != nil {
 		return Tree{}, err
@@ -67,6 +77,22 @@ func ReadTree(dir string) (Tree, error) {
 	// No commit yet is a tree all the same.
 	commit, _ := gitOut(top, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	return Tree{Top: top, ID: id, Commit: commit}, nil
+}
+
+// ListFiles are the files under path, a path from top, that git lists as
+// tracked or as untracked and not ignored, each from top with forward slashes.
+func ListFiles(top, path string) ([]string, error) {
+	out, err := gitOut(top, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", path)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, f := range strings.Split(out, "\x00") {
+		if f != "" {
+			files = append(files, f)
+		}
+	}
+	return files, nil
 }
 
 // gitOut runs git in dir with env added to the environment, taking no

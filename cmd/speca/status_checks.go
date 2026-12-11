@@ -95,7 +95,8 @@ func (sc *statusCall) checkActivation() *cli.ErrorInfo {
 // checkSealing refuses a package whose intent or contract has drifted, which
 // --force does not override: Save refuses every write of such a package, and sealing it
 // would make the drift permanent. A task still open (an optional one too)
-// refuses it unless --force is given.
+// refuses it unless --force is given, and so does a task recorded as closed
+// with --force: its evidence was never checked.
 func (sc *statusCall) checkSealing() *cli.ErrorInfo {
 	if specpkg.IntentDrift(sc.spec) {
 		return lifecycleRefusal(fmt.Sprintf("%s cannot be sealed: its ## Intent has changed since it was activated (or is gone); "+
@@ -104,16 +105,36 @@ func (sc *statusCall) checkSealing() *cli.ErrorInfo {
 	if files := specpkg.ContractDrift(sc.spec); len(files) > 0 {
 		return contractDriftRefusal(sc.name, files, "it can be sealed")
 	}
-	open := openTasks(sc.spec)
-	if len(open) == 0 {
-		return nil
-	}
-	if !sc.opts.force {
+	open, forced := openTasks(sc.spec), forcedTasks(sc.spec)
+	switch {
+	case len(open) > 0 && !sc.opts.force:
 		return lifecycleRefusal(fmt.Sprintf("%s has open tasks: %s; finish or drop each one first, or give --force to seal it anyway",
 			sc.name, strings.Join(open, ", ")), forceHint)
+	case len(forced) > 0 && !sc.opts.force:
+		return lifecycleRefusal(fmt.Sprintf("%s has tasks that were closed with --force, without the checks of their evidence: %s; "+
+			"move each one back to pending and close it on its evidence, or give --force to seal the package anyway",
+			sc.name, strings.Join(forced, ", ")), forceHint)
 	}
-	sc.warn(cli.WarnTasksOpen, "high", "%s is sealed with open tasks: %s", sc.name, strings.Join(open, ", "))
+	if len(open) > 0 {
+		sc.warn(cli.WarnTasksOpen, "high", "%s is sealed with open tasks: %s", sc.name, strings.Join(open, ", "))
+	}
+	if len(forced) > 0 {
+		sc.warn(cli.WarnTaskEvidenceForced, "high", "%s is sealed with tasks that were closed with --force, without the checks of their evidence: %s",
+			sc.name, strings.Join(forced, ", "))
+	}
 	return nil
+}
+
+// forcedTasks lists the tasks recorded as closed with --force, as "task N",
+// in plan order.
+func forcedTasks(spec *afspec.Spec) []string {
+	var out []string
+	for _, t := range spec.Plan() {
+		if spec.TaskForced(t.Id) != nil {
+			out = append(out, fmt.Sprintf("task %d", t.Id))
+		}
+	}
+	return out
 }
 
 // openTasks lists the tasks that are pending or in progress, the derived

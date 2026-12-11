@@ -104,9 +104,11 @@ Each step is **implement the next package**:
    | the working tree is clean | `working tree not clean` |
    | `HEAD` is not the commit it was before the step | `HEAD did not move` |
    | the package has no task `pending` or `in_progress`, read through `afspec` | `tasks still open` |
+   | for a package that requires evidence: `speca <package> --verify-evidence` answers `pass` | `evidence failed`, `evidence not run` |
 
    The first check that fails stops the loop with exit code 1, and
-   `result.stopped.reason` names it. When the session's last `result` event
+   `result.stopped.reason` names it. The last one is made only when the four
+   before it hold ([Verifying the evidence](#verifying-the-evidence)). When the session's last `result` event
    says it ended in an error (`is_error`), the reason is that error instead,
    because the check only says where the error left the work:
    `the session ended with an API error (<status>): <first line>` when the
@@ -356,7 +358,11 @@ running step against the repository before it chooses one:
   commit, landed: its ledger line is written with outcome `landed` and no
   session starts for it (it is not counted in this run's `landed`, nor against
   `--max`); the line carries this run's `run_id` and, as `resumed_from`, the
-  run that started the step, whose directory holds its session's files;
+  run that started the step, whose directory holds its session's files. A
+  package that requires evidence is held to [the check of its
+  evidence](#verifying-the-evidence) first: when it does not pass, the run
+  stops with its reason, nothing is recorded, and the step stays the one to
+  take up;
 - a package that still exists is run again: af-impl continues its branch
   `feature/<NN>-<spec_name>` when there is one;
 - a package that no longer exists is dropped, and the next one is chosen.
@@ -372,6 +378,39 @@ The state file and the default log directory are named after the repository's
 directory, as the spec asks: two clones whose directories have the same name
 share them, and should each be given `--log-dir`, and run one at a time. `specrun --reset-state` removes it and does nothing
 else; with no file it says so.
+
+## Verifying the evidence
+
+A package that requires evidence (it is active and has a `contract_hash`,
+[speca.md](speca.md#the-contract-hash)) is recorded as landed only when its
+evidence holds on the base branch. Once the four landing checks hold,
+`specrun` runs
+
+```
+speca <spec_dir> --verify-evidence
+```
+
+with the `speca` on its `PATH`, in the repository's root, in a process group
+of its own, and reads `result.evidence_check` from the envelope
+([ADR 35](adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md)).
+
+| Answer | What `specrun` does |
+|---|---|
+| `verdict` `pass` | records the package as landed, with `evidence: "pass"` on its ledger line |
+| `verdict` `fail` | stops with the reason `evidence failed`; `result.stopped.detail` names each test that is not `pass` with its status, and each task that is unverified (closed with `--force`, or without evidence) |
+| anything else | stops with the reason `evidence not run` and the cause in `detail`: `speca` is not on the `PATH`, it exited with another code than 0 (its `error.message` when it gave one), its output was no envelope with an `evidence_check`, it answered `not_run` (its `reason`), or it was still running after 30 minutes and was ended with every process it started, the tests `speca` runs in process groups of their own included |
+
+A stop after a session of this run writes the step's ledger line with the
+outcome `stopped`; a stop at a landing found on restart writes none, since no
+step ran. Either keeps the step to take up again: the next run finds the
+package landed in the repository, makes the same call, and records the
+landing once it passes. So
+the way on after `evidence failed` is to repair the evidence on the base
+branch (reopen the task and close it on its evidence), not to run the
+session again. A package that requires no evidence is recorded as before,
+and `speca` is not called. A dry run starts nothing and names the call in
+`next_step.verifies`; for a landing that waits for its evidence it names the
+package as the step to take up again (`resumes: true`).
 
 ## A stopped step explained
 
@@ -558,7 +597,9 @@ after a crash, a kill or a reboot.
   (its `init` event), which `claude --resume` takes to open the session
   again; it is absent when the stream gave none. A line that records what a
   session of an earlier run did, a landing or a repair found on restart,
-  holds that run as `resumed_from`. A landed package's line also holds
+  holds that run as `resumed_from`. The line of a landed package that
+  requires evidence holds `evidence`, `pass`: the verdict the landing waited
+  for. A landed package's line also holds
   `gate` and `open_items`, copied as they are from the `AF-Run:` trailer of
   its merge commit (the tip of the base branch after the landing):
 
@@ -731,15 +772,15 @@ tests; the home directory is written `~` and the hashes are cut short.)
 | `landed` | the packages that landed in this run, by directory name, in order |
 | `all_done` | true when no package is open |
 | `waiting` | the open packages that cannot start, each with `spec_dir`, `spec_id`, `waits_on` and `reason` |
-| `stopped` | the step the loop stopped at: `step` (`0003-implement-19_speca_gate`), `kind`, `subject` and `reason` (a landing check, the error the session ended with, `stalled`, `interrupted`, or `the session could not start`); `session_report`, the first paragraph of the session's final message, and `log`, the file that holds it |
+| `stopped` | the step the loop stopped at: `step` (`0003-implement-19_speca_gate`), `kind`, `subject` and `reason` (a landing check, the error the session ended with, `stalled`, `interrupted`, or `the session could not start`); `detail`, for `evidence failed` and `evidence not run`, what the check found; `session_report`, the first paragraph of the session's final message, and `log`, the file that holds it |
 | `diagnosis`, `recovery` | for a stop of a step kept to take up again, a preflight that found the working tree not clean or could not check out or pull the base branch, or a dry run with such a step: where the repository stands and what to do, in order ([A stopped step explained](#a-stopped-step-explained)) |
-| `dry_run`, `next_step` | under `--dry-run`: `true`, and the step it would take, `kind` and `spec_dir`, with `resumes: true` when it takes up a stopped step |
+| `dry_run`, `next_step` | under `--dry-run`: `true`, and the step it would take, `kind` and `spec_dir`, with `resumes: true` when it takes up a stopped step, and `verifies`, the call the step would end with (`speca <spec_dir> --verify-evidence`), for a package that requires evidence |
 | `versions` | what the run runs: `specrun`, `skill_path`, `skill_sha256`, `built_skill_sha256`, `claude`, `issue` |
 | `stopped_as_asked` | true when an interrupt asked the loop to stop and it stopped between steps, with nothing to take up again |
 | `run_id`, `run_dir` | the run's ID and its directory under the log directory; absent when the run stopped before the log directory was ready, and for a dry run |
 
 A stopped run's `summary` is `specrun: stopped at <step>: <reason>; landed <n>`,
-and its `error` names the stage: `land` for a landing check, `stall`,
+and its `error` names the stage: `land` for a landing check, the check of the evidence included, `stall`,
 `interrupt`, or `session` (the session could not start, or ended with an
 error). Its category is `api`, and `retryable` true, for an API error the
 session ended with, and `input` for every other stop. `resumable` is true

@@ -464,7 +464,9 @@ func TestAdd(t *testing.T) {
 		m["criteria"] = criteria
 		return m
 	}
-	setTasks(t, r.dir, task(1, "REQ-1.1"), task(2, "REQ-1.2", "REQ-1.3", "REQ-2"))
+	first := task(1, "REQ-1.1")
+	first["touches"] = []any{"calc/calc.go", "calc/calc_test.go"}
+	setTasks(t, r.dir, first, task(2, "REQ-1.2", "REQ-1.3", "REQ-2"))
 	gitInit(t, r.root)
 	for _, argv := range [][]string{{"05", "--render"}, {"05", "--status", "active"}, {"05", "--task", "1", "--state", "in_progress"}} {
 		succeeds(t, r.root, argv...)
@@ -528,6 +530,54 @@ func TestAnImplementerClosesATaskOnItsEvidenceAndChecksItAgain(t *testing.T) {
 		if got := readFile(t, filepath.Join(r.dir, f)); got != string(want) {
 			t.Errorf("%s changed after activation", f)
 		}
+	}
+}
+
+// An implementer names the file of a task's test, corrects that test after
+// speca saw it fail, and is refused at the close until the change is
+// declared: the task then closes with a warning, the record holds the file's
+// two hashes and the files the task touched, the report counts the declared
+// change, and the evidence still verifies.
+func TestAnImplementerWhoChangesATestAfterItFailedIsHeldToSayIt(t *testing.T) {
+	r := newCalcRepo(t)
+	record := func(extra string) {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "map.json")
+		writeFile(t, file, `{"evidence": [{"covers": "REQ-1.1", "tests": ["./calc:TestAdd"], "files": ["calc/calc_test.go"]`+extra+`}]}`)
+		succeeds(t, r.root, "05", "--task", "1", "--evidence", file)
+	}
+	record("")
+
+	r.setAdd(t, "a + b")
+	test := filepath.Join(r.root, "calc", "calc_test.go")
+	writeFile(t, test, readFile(t, test)+"\n// TestAdd adds two small numbers.\n")
+	env, code, _ := run(t, "--dir", r.root, "05", "--task", "1", "--state", "done")
+	if code != cli.ExitFailed || env.Error == nil || env.Error.Stage != "evidence" || !strings.Contains(env.Error.Message, "calc/calc_test.go") {
+		t.Fatalf("code %d, error %+v; want the close refused at stage evidence, naming calc/calc_test.go", code, env.Error)
+	}
+
+	record(`, "changed_after_red": "a comment was added to the test"`)
+	closed, _ := succeeds(t, r.root, "05", "--task", "1", "--state", "done")
+	oneWarning(t, closed, "evidence_test_changed", "medium")
+	spec := loadSpec(t, r.dir)
+	ev, touched := spec.TaskEvidence(1), spec.TaskTouched(1)
+	if onDisk(t, r.dir)[1] != "done" || len(ev) != 1 || len(ev[0].Files) != 1 || ev[0].ChangedAfterRed == nil {
+		t.Fatalf("task 1 is %s with evidence %+v; want done, with its file and the declared change", onDisk(t, r.dir)[1], ev)
+	}
+	if f := ev[0].Files[0]; f.Path != "calc/calc_test.go" || f.Green == nil || f.Red == *f.Green {
+		t.Errorf("the file is recorded as %+v; want its hash at the failing run and another at the close", f)
+	}
+	if len(touched) != 2 || touched[0].Path != "calc/calc.go" || touched[0].Sha256 == nil {
+		t.Errorf("touched is %+v; want the two files the task touches, with their hashes", touched)
+	}
+
+	_, report := succeeds(t, r.root, "05")
+	if sum := report.EvidenceSummary; sum == nil || sum.ChangedAfterRed != 1 || sum.Forced != 0 || sum.DoneTasks != 1 {
+		t.Errorf("evidence_summary %+v; want one done task, one declared change and no forced close", sum)
+	}
+	_, verified := succeeds(t, r.root, "05", "--verify-evidence")
+	if c := verified.EvidenceCheck; c == nil || c.Verdict != "pass" {
+		t.Errorf("evidence_check %+v; want pass", c)
 	}
 }
 

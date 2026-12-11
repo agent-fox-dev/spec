@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -1101,7 +1102,25 @@ func TestTask_ForceClosesWithoutTheChecks(t *testing.T) {
 			if got := r.evidenceOnDisk(t, 1); !reflect.DeepEqual(got, kept) {
 				t.Errorf("evidence %+v after the forced close; want it as it was, %+v", got, kept)
 			}
+			// The record keeps that the task was forced, and when.
+			forced, _ := r.rawTask(t, 1)["forced"].(string)
+			if _, err := time.Parse(time.RFC3339, forced); err != nil {
+				t.Errorf("progress.json records forced as %q; want the time of the close", forced)
+			}
+			_, raw := rawRun(t, "--dir", r.root, "05")
+			var tasks []map[string]any
+			if err := json.Unmarshal(raw["tasks"], &tasks); err != nil || len(tasks) == 0 || tasks[0]["forced"] != forced || forced == "" {
+				t.Errorf("the report shows task 1 as %v (%v); want forced %q", tasks, err, forced)
+			}
 		})
+	}
+
+	// A package whose tasks close without evidence has no check to go past.
+	root := newRepo(t)
+	dir := activePackage(t, root, "03_a", "03", "a", planTask(1, "in_progress", nil), integrationTask("pending"))
+	succeeds(t, root, "03_a", "--task", "1", "--state", "done", "--force")
+	if strings.Contains(readFile(t, filepath.Join(dir, afspec.ProgressFileName)), "forced") {
+		t.Errorf("progress.json of a package that needs no evidence records a forced close:\n%s", readFile(t, filepath.Join(dir, afspec.ProgressFileName)))
 	}
 }
 
@@ -1109,19 +1128,25 @@ func TestTask_ForceClosesWithoutTheChecks(t *testing.T) {
 // again; a task dropped needs none.
 func TestTask_ReopeningATaskRemovesItsEvidence(t *testing.T) {
 	for name, tc := range map[string]struct {
-		close bool
-		argv  []string
+		close  bool
+		argv   []string
+		forced bool
 	}{
-		"in progress to pending":        {false, nil},
-		"done to pending":               {true, nil},
-		"done to pending, with --force": {true, []string{"--force"}},
+		"in progress to pending":        {close: false},
+		"done to pending":               {close: true},
+		"done to pending, with --force": {close: true, argv: []string{"--force"}},
+		"forced done to pending":        {close: true, forced: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newEvidenceRepo(t, true)
 			r.recordAll(t)
 			if tc.close {
 				r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
-				if env, code := r.move(t, "1", "done"); code != cli.ExitOK {
+				var how []string
+				if tc.forced {
+					how = []string{"--force"}
+				}
+				if env, code := r.move(t, "1", "done", how...); code != cli.ExitOK {
 					t.Fatalf("closing: %+v", env.Error)
 				}
 			}
@@ -1130,6 +1155,9 @@ func TestTask_ReopeningATaskRemovesItsEvidence(t *testing.T) {
 			}
 			if got := r.evidenceOnDisk(t, 1); got != nil {
 				t.Errorf("evidence %+v; want none", got)
+			}
+			if forced, ok := r.rawTask(t, 1)["forced"]; ok {
+				t.Errorf("forced is still %v; want it removed with the evidence", forced)
 			}
 		})
 	}
@@ -1171,4 +1199,272 @@ func TestTask_ADryRunCloseWritesNothing(t *testing.T) {
 	if dryCode != cli.ExitFailed || realCode != cli.ExitFailed || dry.Error.Message != real.Error.Message {
 		t.Errorf("the dry run's refusal %+v; want the real call's, %+v", dry.Error, real.Error)
 	}
+}
+
+// withFiles are the three entries of task 1, each naming the file of its test.
+func withFiles() []entry {
+	return []entry{
+		{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/x_test.go"}},
+		{Covers: "REQ-1.2", Tests: []string{"T2"}, Files: []string{"a/y_test.go"}},
+		{Covers: "REQ-1.3", Tests: []string{"T3"}, Files: []string{"a/y_test.go"}},
+	}
+}
+
+// recordFiles writes the two test files and the implementation file of task
+// 1, records the failing runs of the entries, which name them, and then
+// changes the implementation, so that the tests may pass.
+func (r *evidenceRepo) recordFiles(t *testing.T, entries ...entry) {
+	t.Helper()
+	r.write(t, "a/x_test.go", "one")
+	r.write(t, "a/y_test.go", "two")
+	r.write(t, "a/impl.go", "before")
+	r.recordAll(t, entries...)
+	r.write(t, "a/impl.go", "after")
+	r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+}
+
+// The close is held to the files of the failing run: with each as it was the
+// task closes, and with one changed or gone it does not, the refusal naming
+// that file and the two ways on.
+func TestTask_HoldsTheCloseToTheFilesOfTheFailingRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change  func(t *testing.T, r *evidenceRepo)
+		refused []string
+		silent  string
+	}{
+		"each file as it was": {change: func(*testing.T, *evidenceRepo) {}},
+		"a byte appended": {change: func(t *testing.T, r *evidenceRepo) { r.write(t, "a/x_test.go", "one!") },
+			refused: []string{"a/x_test.go"}, silent: "a/y_test.go"},
+		"a file gone": {change: func(t *testing.T, r *evidenceRepo) {
+			if err := os.Remove(filepath.Join(r.root, "a", "x_test.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, refused: []string{"a/x_test.go"}, silent: "a/y_test.go"},
+		"the file of the second entry changed": {change: func(t *testing.T, r *evidenceRepo) { r.write(t, "a/y_test.go", "two!") },
+			refused: []string{"a/y_test.go"}, silent: "a/x_test.go"},
+		"a file replaced by a link to its copy": {change: func(t *testing.T, r *evidenceRepo) {
+			copied := filepath.Join(t.TempDir(), "x_test.go")
+			writeFile(t, copied, "one")
+			link := filepath.Join(r.root, "a", "x_test.go")
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(copied, link); err != nil {
+				t.Fatal(err)
+			}
+		}, refused: []string{"a/x_test.go"}, silent: "a/y_test.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newEvidenceRepo(t, true)
+			r.recordFiles(t, withFiles()...)
+			tc.change(t, r)
+			before := treeBytes(t, r.dir)
+			env, code := r.move(t, "1", "done")
+			if tc.refused == nil {
+				if code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+					t.Fatalf("code %d, error %+v; on disk %v", code, env.Error, onDisk(t, r.dir))
+				}
+				if ws := warningsOf(env, "evidence_test_changed"); len(ws) != 0 {
+					t.Errorf("warnings %+v; want none about the files", ws)
+				}
+				return
+			}
+			e := refusedAtEvidence(t, env, code, before, treeBytes(t, r.dir))
+			saysAll(t, []string{name}, e.Message, append(tc.refused, "--evidence", "changed_after_red")...)
+			if strings.Contains(e.Message, tc.silent) {
+				t.Errorf("the refusal names %s, which is as it was: %s", tc.silent, e.Message)
+			}
+		})
+	}
+}
+
+// A task whose entry declares the change of its file closes: the file's hash
+// at the close is stored beside the one of the failing run, and a medium
+// warning names the entry, the file and the reason.
+func TestTask_ClosesADeclaredChangeWithItsTwoHashes(t *testing.T) {
+	r := newEvidenceRepo(t, true)
+	r.recordFiles(t, withFiles()...)
+	r.write(t, "a/x_test.go", "one, corrected")
+	reason := "the assertion compared the wrong field"
+	declared := withFiles()
+	declared[0].ChangedAfterRed = reason
+	if env, code := r.record(t, 1, r.file(t, declared...)); code != cli.ExitOK {
+		t.Fatalf("declaring the change: code %d, error %+v", code, env.Error)
+	}
+	env, code := r.move(t, "1", "done")
+	if code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+		t.Fatalf("code %d, error %+v; on disk %v", code, env.Error, onDisk(t, r.dir))
+	}
+	files := rawFiles(r.rawEntry(t, 1, "REQ-1.1"))
+	if len(files) != 1 || files[0]["red"] != sha256Of("one") || files[0]["green"] != sha256Of("one, corrected") {
+		t.Errorf("the files are %v; want the hash of the failing run as red and the hash at the close as green", files)
+	}
+	if other := rawFiles(r.rawEntry(t, 1, "REQ-1.2")); len(other) != 1 || other[0]["green"] != nil {
+		t.Errorf("the files of an entry whose file is as it was are %v; want no green", other)
+	}
+	w := oneWarning(t, env, "evidence_test_changed", "medium")
+	saysAll(t, []string{"evidence_test_changed"}, w.Message, "REQ-1.1", "a/x_test.go", reason)
+}
+
+// An entry of an implement task that names no files is a low warning at the
+// close, naming the entry; an entry of the integration task is none.
+func TestTask_WarnsOfEachEntryThatNamesNoFiles(t *testing.T) {
+	t.Run("one entry of three names none", func(t *testing.T) {
+		r := newEvidenceRepo(t, true)
+		entries := withFiles()
+		entries[1].Files = nil
+		r.recordFiles(t, entries...)
+		env, code := r.move(t, "1", "done")
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		w := oneWarning(t, env, "evidence_files_unnamed", "low")
+		saysAll(t, []string{"evidence_files_unnamed"}, w.Message, "REQ-1.2")
+	})
+	t.Run("every entry names its files", func(t *testing.T) {
+		r := newEvidenceRepo(t, true)
+		r.recordFiles(t, withFiles()...)
+		env, code := r.move(t, "1", "done")
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		if ws := warningsOf(env, "evidence_files_unnamed"); len(ws) != 0 {
+			t.Errorf("warnings %+v; want none", ws)
+		}
+	})
+	t.Run("the integration task", func(t *testing.T) {
+		r := newEvidenceRepo(t, true, "done", "done", "in_progress")
+		r.answer(t, map[string]string{"S1": "pass"})
+		if env, code := r.record(t, 3, r.file(t, entry{Covers: "PATH-1", Tests: []string{"S1"}})); code != cli.ExitOK {
+			t.Fatalf("recording: %+v", env.Error)
+		}
+		r.write(t, "a/impl.go", "after")
+		env, code := r.move(t, "3", "done")
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		if ws := warningsOf(env, "evidence_files_unnamed"); len(ws) != 0 {
+			t.Errorf("warnings %+v; want none for the integration task", ws)
+		}
+	})
+}
+
+// A test that passes on the very tree it failed on proves nothing about a
+// change: the close is refused, naming the test.
+func TestTask_RefusesACloseOnTheTreeOfTheFailingRun(t *testing.T) {
+	r := newEvidenceRepo(t, true)
+	all := map[string]string{"T1": "fail", "T2": "fail", "T3": "fail"}
+	r.answerAlone(t, all)
+	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}},
+		entry{Covers: "REQ-1.2", Tests: []string{"T2"}}, entry{Covers: "REQ-1.3", Tests: []string{"T3"}})); code != cli.ExitOK {
+		t.Fatalf("recording: code %d, error %+v", code, env.Error)
+	}
+	r.answerAlone(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+	before := treeBytes(t, r.dir)
+	env, code := r.move(t, "1", "done")
+	e := refusedAtEvidence(t, env, code, before, treeBytes(t, r.dir))
+	saysAll(t, []string{"the refusal"}, e.Message, "T1", "nothing changed", "not deterministic")
+
+	r.write(t, "a/impl.go", "the change")
+	if env, code := r.move(t, "1", "done"); code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+		t.Fatalf("with a file changed: code %d, error %+v", code, env.Error)
+	}
+}
+
+// A task whose entries all name their test files, and whose touches name
+// other files too, does not close when none of those other files changed,
+// appeared or disappeared since the evidence was recorded. The rule needs
+// both, so without either the task closes.
+func TestTask_RefusesACloseThatChangedOnlyTests(t *testing.T) {
+	touches := []string{"a/impl.go", "a/new.go", "a/x_test.go"}
+	changeTest := func(t *testing.T, r *evidenceRepo) {
+		r.write(t, "a/x_test.go", "one, corrected")
+		declared := withFiles()
+		declared[0].ChangedAfterRed = "the assertion compared the wrong field"
+		if env, code := r.record(t, 1, r.file(t, declared...)); code != cli.ExitOK {
+			t.Fatalf("declaring the change: code %d, error %+v", code, env.Error)
+		}
+	}
+	changeOther := func(t *testing.T, r *evidenceRepo) { r.write(t, "c/other.go", "changed") }
+	for name, tc := range map[string]struct {
+		touches []string
+		entries func() []entry
+		many    bool
+		change  func(t *testing.T, r *evidenceRepo)
+		refused bool
+	}{
+		"only the test file changed":      {touches: touches, change: changeTest, refused: true},
+		"only a file not touched changed": {touches: touches, change: changeOther, refused: true},
+		"a touched file changed":          {touches: touches, change: func(t *testing.T, r *evidenceRepo) { r.write(t, "a/impl.go", "after") }},
+		"a touched file appeared":         {touches: touches, change: func(t *testing.T, r *evidenceRepo) { r.write(t, "a/new.go", "new") }},
+		"a touched file disappeared": {touches: touches, change: func(t *testing.T, r *evidenceRepo) {
+			if err := os.Remove(filepath.Join(r.root, "a", "impl.go")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"an entry names no files": {touches: touches, change: changeOther, entries: func() []entry {
+			e := withFiles()
+			e[2].Files = nil
+			return e
+		}},
+		"the touches name the test file alone": {touches: []string{"a/x_test.go"}, change: changeTest},
+		"the touches were not hashed":          {touches: []string{"a/impl.go", "big"}, many: true, change: changeOther},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newEvidenceRepoTouching(t, true, tc.touches)
+			r.write(t, "a/x_test.go", "one")
+			r.write(t, "a/y_test.go", "two")
+			r.write(t, "a/impl.go", "before")
+			r.write(t, "c/other.go", "before")
+			if tc.many {
+				for i := range 201 {
+					r.write(t, fmt.Sprintf("big/f%03d.go", i), "x")
+				}
+			}
+			entries := withFiles()
+			if tc.entries != nil {
+				entries = tc.entries()
+			}
+			r.recordAll(t, entries...)
+			r.answerAlone(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+			tc.change(t, r)
+			before := treeBytes(t, r.dir)
+			env, code := r.move(t, "1", "done")
+			if !tc.refused {
+				if code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+					t.Fatalf("code %d, error %+v; want the task closed", code, env.Error)
+				}
+				return
+			}
+			e := refusedAtEvidence(t, env, code, before, treeBytes(t, r.dir))
+			saysAll(t, []string{name}, e.Message, "only tests changed", "2 files")
+			if e.FixHint == nil || e.FixHint.Flag != "--force" {
+				t.Errorf("fix hint %+v; want the flag --force", e.FixHint)
+			}
+		})
+	}
+}
+
+// Outside a git work tree there is no tree to compare and no touched file
+// recorded: the task closes on its tests, with one low warning that says so.
+func TestTask_ClosesOutsideAGitWorkTreeWithAWarning(t *testing.T) {
+	r := newEvidenceRepoTouching(t, false, []string{"a/impl.go"})
+	r.write(t, "a/impl.go", "before")
+	r.recordAll(t)
+	r.answerAlone(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+	env, code := r.move(t, "1", "done")
+	if code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+		t.Fatalf("code %d, error %+v", code, env.Error)
+	}
+	for _, e := range r.evidenceOnDisk(t, 1) {
+		for _, test := range e.Tests {
+			if test.Failed == nil || test.Passed == nil || test.Failed.Tree != nil || test.Passed.Tree != nil {
+				t.Errorf("%s: failed %+v, passed %+v; want both runs, neither with a tree", test.Test, test.Failed, test.Passed)
+			}
+		}
+	}
+	if got := r.touchedOf(t, 1); got != nil {
+		t.Errorf("touched is %v; want none", got)
+	}
+	oneWarning(t, env, "evidence_no_tree", "low")
 }

@@ -161,11 +161,20 @@ Forms:
                            path) has an evidence entry, every test of it has a
                            failing run or is exempt (not for the integration
                            task), and every test, run now, passes; the passing
-                           runs are written with the state. Otherwise the call
-                           is refused at stage evidence; --force closes without
-                           the checks (a high task_evidence_forced warning).
-                           Each exempt entry of a task that closes is a low
-                           evidence_no_red warning. A move to pending removes
+                           runs are written with the state. A file an entry
+                           names must be the file of the failing run, unless
+                           the entry declares the change (changed_after_red);
+                           in a git work tree no test may pass on the tree it
+                           failed on, and a task whose entries all name their
+                           files must have changed another file it touches.
+                           Otherwise the call is refused at stage evidence;
+                           --force closes without the checks (a high
+                           task_evidence_forced warning) and the task records
+                           it as forced. Each exempt entry of a task that
+                           closes is a low evidence_no_red warning, each
+                           declared change a medium evidence_test_changed, each
+                           entry that names no files a low
+                           evidence_files_unnamed. A move to pending removes
                            the task's evidence. While the package's contract
                            files no longer match its contract_hash, every call
                            of the task form is refused (stage status)
@@ -180,8 +189,14 @@ Forms:
                            of the integration task, must pass or fail and gets
                            no failing run; any other test must fail, or already
                            have failed. The file is {"evidence": [{"covers",
-                           "tests", "no_red"}]}, at most 1 MiB, each covers a
-                           criterion (or path) task N owns. A refusal (stage
+                           "tests", "no_red", "files", "changed_after_red"}]},
+                           at most 1 MiB, each covers a criterion (or path)
+                           task N owns. files names the files that hold the
+                           entry's tests, from the repository's top level:
+                           their hashes are recorded, with the hashes of the
+                           files the task touches, and the close is held to
+                           them; changed_after_red, a reason, declares that
+                           one changed after its failing run. A refusal (stage
                            evidence) names every offending test or covers; the
                            run's log goes to the state directory (a low
                            evidence_log_not_written warning when it cannot)
@@ -282,8 +297,11 @@ Forms:
                            answer in evidence_check with one verdict, pass,
                            fail or not_run (no done task has evidence, or the
                            tests could not be run), and each test's status,
-                           whatever the package's status; it writes nothing to
-                           the package
+                           whatever the package's status. In a package that
+                           requires evidence, a done task closed with --force
+                           or without evidence is listed as unverified, and
+                           the verdict is fail. It writes nothing to the
+                           package
     --dry-run              with the task, evidence, status, render or migrate
                            form, run every check (and the tests the call
                            runs) and report what would change; write nothing
@@ -294,9 +312,11 @@ Forms:
                            does not know. With the status form, skip the check
                            that an activation validates (a high spec_invalid
                            warning), that no task is open when sealing (a high
-                           tasks_open warning) and that no key the schema does
-                           not know would be dropped (a high spec_invalid
-                           warning). It skips nothing else, and cannot set
+                           tasks_open warning), that no task of a package
+                           being sealed was closed with --force (a high
+                           task_evidence_forced warning) and that no key the
+                           schema does not know would be dropped (a high
+                           spec_invalid warning). It skips nothing else, and cannot set
                            in_progress or dropped. In a package that requires
                            evidence, with done it also closes without the
                            checks of the evidence (a high task_evidence_forced
@@ -451,7 +471,7 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.StringVar(&o.state, "state", "", "the task form: the state to move the tasks to: pending, in_progress, done or dropped. In a package that requires evidence, done runs each task's tests and closes it only on its evidence (refused at stage evidence otherwise; each exempt entry is a low evidence_no_red warning), and pending removes the task's evidence")
 	fs.Var(&o.status, "status", "the status form: move the package to this lifecycle status: active (computes the intent hash), sealed, archived or superseded (which needs --by); archived and superseded packages are moved under archive/. A move the lifecycle does not allow is refused, with the moves that are allowed")
 	fs.Var(&o.by, "by", "with --status superseded, the package that replaces this one, named as the input is; it must be a draft, active or sealed package, and when it can be saved its supersedes list gets this package's id")
-	fs.BoolVar(&o.force, "force", false, "with the task form and the state done or pending, set a state the task state machine refuses, through the library's own bypasses, and skip the guard on keys the schema does not know; with done in a package that requires evidence, close the task without the checks of its evidence (a high task_evidence_forced warning); with the status form (--status), skip the checks that an activation validates, that no task is open when sealing, and that no key the schema does not know would be dropped; it skips nothing else, and a high task_state_forced, spec_invalid or tasks_open warning says what it skipped")
+	fs.BoolVar(&o.force, "force", false, "with the task form and the state done or pending, set a state the task state machine refuses, through the library's own bypasses, and skip the guard on keys the schema does not know; with done in a package that requires evidence, close the task without the checks of its evidence (a high task_evidence_forced warning); with the status form (--status), skip the checks that an activation validates, that no task is open when sealing, that no task of a package being sealed was closed with --force, and that no key the schema does not know would be dropped; it skips nothing else, and a high task_state_forced, spec_invalid, tasks_open or task_evidence_forced warning says what it skipped")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "with the task form, the evidence form (--evidence), the status form (--status), the render form (--render) or the migrate form (--migrate), run every check, and the tests the call runs, and report what would change, and write nothing")
 	fs.BoolVar(&o.render, "render", false, "the render form: write the package's spec.md, the render every save writes beside its artifacts, whatever its status, and no other file; each package is reported written, unchanged or failed")
 	fs.BoolVar(&o.migrate, "migrate", false, "the migrate form: convert a version 2 package to version 3 in place, whatever its status, by the rules of format v3 §13; a version 3 package is left alone; each package is reported written, unchanged or failed")

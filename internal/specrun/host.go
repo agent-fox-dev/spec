@@ -29,6 +29,9 @@ type host struct {
 	// baseWatch is how often the base branch is checked while a session
 	// runs; never when 0.
 	baseWatch time.Duration
+	// evidenceLimit is how long speca may take to verify a package's
+	// evidence before the call is ended; 30 minutes when 0.
+	evidenceLimit time.Duration
 }
 
 // processHost is the host of the process specrun runs in.

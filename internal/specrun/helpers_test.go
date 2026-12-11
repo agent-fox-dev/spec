@@ -18,6 +18,7 @@ import (
 
 	"github.com/agent-fox-dev/aflib/envelope"
 	"github.com/agent-fox-dev/aflib/issuex"
+	"github.com/agent-fox-dev/spec/afspec"
 )
 
 // example is the worked example of format v3 the fixture's packages copy, by
@@ -27,6 +28,48 @@ var example, _ = filepath.Abs(filepath.Join("..", "..", "afspec", "testdata", "v
 // schemas is the directory of the published JSON Schemas, by an absolute
 // path.
 var schemas, _ = filepath.Abs(filepath.Join("..", "..", "specification", "schemas"))
+
+// moduleDir is this package's directory, goCache the build cache of the go
+// tool and goModCache its module cache, all read before TestMain gives the
+// process a HOME of its own: a build under that HOME would find neither, and
+// compile every dependency again.
+var (
+	moduleDir, _ = os.Getwd()
+	goCache      = goEnv("GOCACHE")
+	goModCache   = goEnv("GOMODCACHE")
+)
+
+// goEnv is the value the go tool gives one of its settings.
+func goEnv(name string) string {
+	out, _ := exec.Command("go", "env", name).Output()
+	return strings.TrimSpace(string(out))
+}
+
+// realSpeca is the speca command, built once for the tests that run it.
+var realSpeca struct {
+	once sync.Once
+	dir  string
+	err  error
+}
+
+// specaBin is the directory that holds the built speca.
+func specaBin(t *testing.T) string {
+	t.Helper()
+	realSpeca.once.Do(func() {
+		if realSpeca.dir, realSpeca.err = os.MkdirTemp("", "specrun-real-speca"); realSpeca.err != nil {
+			return
+		}
+		cmd := exec.Command("go", "build", "-o", filepath.Join(realSpeca.dir, "speca"), "github.com/agent-fox-dev/spec/cmd/speca")
+		cmd.Dir, cmd.Env = moduleDir, append(os.Environ(), "GOCACHE="+goCache, "GOMODCACHE="+goModCache)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			realSpeca.err = fmt.Errorf("building speca: %v\n%s", err, out)
+		}
+	})
+	if realSpeca.err != nil {
+		t.Fatal(realSpeca.err)
+	}
+	return realSpeca.dir
+}
 
 // fakeClaude is the fake claude, built once per run of the package's tests.
 var fakeClaude struct {
@@ -93,7 +136,7 @@ func TestMain(m *testing.M) {
 		}
 		return m.Run()
 	}()
-	for _, dir := range []string{fakeClaude.dir, template.dir} {
+	for _, dir := range []string{fakeClaude.dir, template.dir, realSpeca.dir} {
 		if dir != "" {
 			_ = os.RemoveAll(dir)
 		}
@@ -122,6 +165,9 @@ type fixture struct {
 	// baseWatch is how often its specrun checks the base branch while a
 	// session runs; never when 0, as for every test that does not ask.
 	baseWatch time.Duration
+	// evidenceLimit is how long its specrun waits for speca to verify a
+	// package's evidence; the host's own limit when 0.
+	evidenceLimit time.Duration
 }
 
 // template is a bare origin and its clone on a branch main with one commit
@@ -188,7 +234,8 @@ func (f *fixture) host() host {
 	for k, v := range f.env {
 		env = append(env, k+"="+v)
 	}
-	return host{dir: f.root, env: env, newForge: f.newForge, now: f.now, builtSkill: f.builtSkill, baseWatch: f.baseWatch}
+	return host{dir: f.root, env: env, newForge: f.newForge, now: f.now, builtSkill: f.builtSkill, baseWatch: f.baseWatch,
+		evidenceLimit: f.evidenceLimit}
 }
 
 // newFixture is the fixture of a test that runs side by side with the
@@ -821,5 +868,106 @@ func (f *fixture) realForge(t *testing.T) {
 	for _, v := range []string{"GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN", "GITHUB_API_URL", "GITLAB_API_URL"} {
 		t.Setenv(v, "")
 		_ = os.Unsetenv(v)
+	}
+}
+
+// requireEvidence activates the package in dir with its contract hash, so
+// that its tasks close on evidence, and commits and pushes it.
+func (f *fixture) requireEvidence(t *testing.T, dir string) {
+	t.Helper()
+	spec, err := afspec.LoadSpec(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := spec.Transition("active", dir); err != nil {
+		t.Fatal(err)
+	}
+	f.commit(t, "activate "+filepath.Base(dir))
+	git(t, f.root, "push", "-q")
+}
+
+// fakeSpeca puts a speca first on the PATH of the fixture's specrun. Each
+// call notes its directory, its arguments, whether a session had started by
+// then and whether the ledger was written, on one line; then it does what
+// body, a piece of shell, says.
+func (f *fixture) fakeSpeca(t *testing.T, body string) {
+	t.Helper()
+	bin := filepath.Join(f.scratch, "bin")
+	mustMkdir(t, bin)
+	script := `#!/bin/sh
+[ -s '` + f.record + `' ] && s=after-session || s=before-session
+[ -e '` + filepath.Join(f.logDir(), "ledger.jsonl") + `' ] && l=ledger-written || l=ledger-unwritten
+printf '%s\t%s\t%s %s\n' "$PWD" "$*" "$s" "$l" >> '` + filepath.Join(f.scratch, "speca-calls") + `'
+` + body + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "speca"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// specaCalls are the calls the fake speca noted, one line each.
+func (f *fixture) specaCalls(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(f.scratch, "speca-calls"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+// answering is the body of a fake speca that prints the envelope of a verify
+// call with the evidence check given, and exits 0.
+func (f *fixture) answering(t *testing.T, check map[string]any) string {
+	t.Helper()
+	return f.printing(t, map[string]any{"tool": "speca", "ok": true, "exit_code": 0, "result": map[string]any{"evidence_check": check}}, 0)
+}
+
+// printing is the body of a fake speca that prints the value as JSON and
+// exits with the code.
+func (f *fixture) printing(t *testing.T, value any, code int) string {
+	t.Helper()
+	b, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(f.scratch, "speca-out.json")
+	writeFile(t, out, string(b))
+	return fmt.Sprintf("cat '%s'\nexit %d", out, code)
+}
+
+// passes and fails are evidence checks: every test passing, and one test
+// failing beside a task that cannot be verified.
+var (
+	passes = map[string]any{"verdict": "pass", "tasks": []any{map[string]any{"id": 1, "evidence": []any{
+		map[string]any{"covers": "REQ-1.1", "tests": []any{map[string]any{"test": "./a:TestY", "status": "pass"}}}}}}}
+	fails = map[string]any{"verdict": "fail", "tasks": []any{
+		map[string]any{"id": 1, "evidence": []any{map[string]any{"covers": "REQ-1.1", "tests": []any{
+			map[string]any{"test": "./a:TestX", "status": "fail"}, map[string]any{"test": "./a:TestY", "status": "pass"}}}}},
+		map[string]any{"id": 2, "unverified": "forced", "evidence": []any{}}}}
+)
+
+// landedLines are the ledger's lines of a package that landed.
+func (f *fixture) landedLines(t *testing.T) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, l := range f.ledgerLines(t) {
+		if l["outcome"] == "landed" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// speca runs the built speca in the fixture's repository, with the
+// environment its specrun has, and fails the test when the call fails.
+func (f *fixture) speca(t *testing.T, args ...string) {
+	t.Helper()
+	cmd := exec.Command(filepath.Join(specaBin(t), "speca"), args...)
+	cmd.Dir, cmd.Env = f.root, f.host().env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("speca %v: %v\n%s", args, err, out)
 	}
 }

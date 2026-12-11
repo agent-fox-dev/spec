@@ -149,6 +149,26 @@ func TestTransitionTask_KeepsEveryTasksEvidence(t *testing.T) {
 	if got := loadFixture(t, dir).Progress.Tasks[1].Evidence; !reflect.DeepEqual(got, entry("REQ-2.1")) {
 		t.Errorf("read back %+v; want the evidence written", got)
 	}
+
+	// The record of a close stays with its task through the move of another.
+	recorded := copyFixture(t, fixtureValidSpec)
+	rawProgress(t, recorded, func(tasks []map[string]any) {
+		tasks[0]["state"] = "done"
+		recordedTask(tasks[0])
+	})
+	want := readRawTasks(t, recorded)[0]
+	closed := loadFixture(t, recorded)
+	next, err := closed.TransitionTask(2, string(TaskStateInProgress))
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Progress = next
+	if err := closed.SaveProgress(recorded); err != nil {
+		t.Fatal(err)
+	}
+	if got := readRawTasks(t, recorded)[0]; !reflect.DeepEqual(got, want) {
+		t.Errorf("task 1 read back as %v; want its record kept, %v", got, want)
+	}
 }
 
 func TestTransitionTask_RefusesAnIllegalMove(t *testing.T) {

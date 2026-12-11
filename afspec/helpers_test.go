@@ -602,3 +602,73 @@ func pkgAt(t *testing.T, root, dirName, id string, state TaskState, deps ...stri
 	})
 	return dir
 }
+
+// rawProgress rewrites progress.json of the package in dir through edit, as
+// JSON, so that a test can write a value the artifact's types do not hold;
+// edit is given the list of task entries.
+func rawProgress(t *testing.T, dir string, edit func(tasks []map[string]any)) {
+	t.Helper()
+	path := filepath.Join(dir, ProgressFileName)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	edit(rawTasks(t, m))
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rawTasks are the task entries of a progress artifact read as JSON.
+func rawTasks(t *testing.T, progress map[string]any) []map[string]any {
+	t.Helper()
+	list, _ := progress["tasks"].([]any)
+	out := make([]map[string]any, len(list))
+	for i, e := range list {
+		out[i], _ = e.(map[string]any)
+	}
+	return out
+}
+
+// readRawTasks are the task entries progress.json of the package in dir holds.
+func readRawTasks(t *testing.T, dir string) []map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, ProgressFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	return rawTasks(t, m)
+}
+
+// recordedTask gives a task entry the record of a close: an evidence entry
+// with the hashes of its test files and a declared change, the hashes of the
+// files the task touches, and a forced close.
+func recordedTask(task map[string]any) {
+	hash, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	task["evidence"] = []any{map[string]any{
+		"covers": "REQ-1.1",
+		"tests":  []any{map[string]any{"test": "./p:TestA"}},
+		"files": []any{
+			map[string]any{"path": "p/a_test.go", "red": hash},
+			map[string]any{"path": "p/b_test.go", "red": hash, "green": other},
+		},
+		"changed_after_red": "the assertion compared the wrong field",
+	}}
+	task["touched"] = []any{
+		map[string]any{"path": "p/a.go", "sha256": hash},
+		map[string]any{"path": "p/new.go", "absent": true},
+	}
+	task["forced"] = "2026-12-11T10:00:00Z"
+}

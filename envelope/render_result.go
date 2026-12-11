@@ -58,4 +58,5 @@ type TaskInfo struct {
 	DependsOn []int          `json:"depends_on,omitempty" description:"the tasks that must be done first"`
 	Ready     bool           `json:"ready,omitempty" description:"true for a pending task whose dependencies are all done; absent otherwise"`
 	Evidence  []TaskEvidence `json:"evidence,omitempty" description:"speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none"`
+	Forced    string         `json:"forced,omitempty" description:"speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"`
 }

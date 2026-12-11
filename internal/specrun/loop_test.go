@@ -3,10 +3,12 @@ package specrun
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // With nothing open, specrun starts no package: every package is done. The
@@ -475,4 +477,174 @@ func TestLoop_StopsWithTheErrorASessionEndedWith(t *testing.T) {
 			t.Fatalf("code %d, result %+v, error %+v; want the package landed\n%s", code, env.Result, env.Error, stderr)
 		}
 	})
+}
+
+// A package whose tasks close on evidence lands only once speca has verified
+// that evidence on the base branch: one call, after the session and before
+// the ledger line, whose verdict goes on the line. A package that requires
+// no evidence lands as it always did, with no call.
+func TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands(t *testing.T) {
+	for name, required := range map[string]bool{"evidence required": true, "no evidence required": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			dir := f.addPackage(t, "01_a", "01", "pending")
+			if required {
+				f.requireEvidence(t, dir)
+			}
+			f.fakeSpeca(t, f.answering(t, passes))
+			f.plan(t, land(0))
+			env, code, stderr := runMain(t)
+			if code != 0 || env.Result == nil || strings.Join(env.Result.Landed, ",") != "01_a" {
+				t.Fatalf("code %d, result %+v, error %+v\n%s", code, env.Result, env.Error, stderr)
+			}
+			lines, calls := f.landedLines(t), f.specaCalls(t)
+			if len(lines) != 1 || lines[0]["subject"] != "01_a" {
+				t.Fatalf("landed lines %v; want one, of 01_a", lines)
+			}
+			if !required {
+				if _, has := lines[0]["evidence"]; has || len(calls) != 0 {
+					t.Errorf("line %v, speca calls %v; want no evidence on the line and no call", lines[0], calls)
+				}
+				return
+			}
+			if lines[0]["evidence"] != "pass" {
+				t.Errorf("the line's evidence is %v; want pass", lines[0]["evidence"])
+			}
+			want := realPath(t, f.root) + "\t.specs/01_a --verify-evidence\tafter-session ledger-unwritten"
+			if len(calls) != 1 || calls[0] != want {
+				t.Errorf("speca calls %q; want one, %q", calls, want)
+			}
+		})
+	}
+}
+
+// Evidence that does not hold stops the loop like any landing check that
+// fails: the stop names each test that is not pass and each task that could
+// not be verified, and the package is not recorded as landed.
+func TestLoop_StopsWhenTheEvidenceDoesNotHold(t *testing.T) {
+	f := newFixture(t)
+	f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
+	f.addPackage(t, "02_b", "02", "pending")
+	f.fakeSpeca(t, f.answering(t, fails))
+	f.plan(t, land(0))
+	env, code, _ := runMain(t)
+	r := env.Result
+	if code != 1 || env.OK || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" {
+		t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed", code, r, env.Error)
+	}
+	for _, text := range []string{r.Stopped.Detail, env.Error.Message} {
+		for _, want := range []string{"./a:TestX", "fail", "task 2", "forced"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the stop says %q; want %q in it", text, want)
+			}
+		}
+		if strings.Contains(text, "TestY") {
+			t.Errorf("the stop says %q; want no test that passes in it", text)
+		}
+	}
+	if lines := f.landedLines(t); len(lines) != 0 || len(r.Landed) != 0 {
+		t.Errorf("landed lines %v, landed %v; want none", lines, r.Landed)
+	}
+	if n := len(f.starts(t)); n != 1 {
+		t.Errorf("%d sessions; want one", n)
+	}
+}
+
+// When speca cannot give a verdict, the loop stops too, with what stood in
+// the way, and a call that ran out of time is ended with every process it
+// started.
+func TestLoop_StopsWhenTheEvidenceCannotBeChecked(t *testing.T) {
+	for name, tc := range map[string]struct {
+		speca func(t *testing.T, f *fixture) string
+		says  []string
+	}{
+		"speca is not on the PATH": {nil, []string{"speca", "PATH"}},
+		"speca exits 1 with an error": {func(t *testing.T, f *fixture) string {
+			return f.printing(t, map[string]any{"tool": "speca", "ok": false, "exit_code": 1,
+				"error": map[string]any{"stage": "load", "category": "input", "message": "the package cannot be read"}}, 1)
+		}, []string{"the package cannot be read"}},
+		"speca prints no envelope": {func(*testing.T, *fixture) string { return "echo not json" }, []string{"could not be read"}},
+		"speca answers not_run": {func(t *testing.T, f *fixture) string {
+			return f.answering(t, map[string]any{"verdict": "not_run", "reason": "no runner", "tasks": []any{}})
+		}, []string{"no runner"}},
+		"speca is still running at the limit": {func(t *testing.T, f *fixture) string {
+			f.evidenceLimit = 200 * time.Millisecond
+			return "sleep 60 &\necho $! > '" + filepath.Join(f.scratch, "speca-pids") + "'\nwait"
+		}, []string{"still running"}},
+		// speca runs a package's tests in a process group of their own.
+		"speca's tests are still running at the limit, in a group of their own": {func(t *testing.T, f *fixture) string {
+			f.evidenceLimit = 200 * time.Millisecond
+			return "set -m\nsleep 60 &\necho $! > '" + filepath.Join(f.scratch, "speca-pids") + "'\nwait"
+		}, []string{"still running"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
+			if tc.speca != nil {
+				f.fakeSpeca(t, tc.speca(t, f))
+			} else {
+				gitBin, err := exec.LookPath("git")
+				if err != nil {
+					t.Skip("git is not installed")
+				}
+				f.setenv("PATH", strings.Join([]string{fakeBin(t), filepath.Dir(gitBin), "/usr/bin", "/bin"}, string(os.PathListSeparator)))
+			}
+			f.plan(t, land(0))
+			env, code, _ := runMain(t)
+			r := env.Result
+			if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence not run" {
+				t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence not run", code, r, env.Error)
+			}
+			for _, want := range tc.says {
+				if !strings.Contains(r.Stopped.Detail, want) {
+					t.Errorf("the stop says %q; want %q in it", r.Stopped.Detail, want)
+				}
+			}
+			if lines := f.landedLines(t); len(lines) != 0 {
+				t.Errorf("landed lines %v; want none", lines)
+			}
+			if pids := filepath.Join(f.scratch, "speca-pids"); exists(pids) {
+				if alive := pidsAlive(t, pids); len(alive) != 0 {
+					t.Errorf("processes %v of the call that was ended are still alive", alive)
+				}
+			}
+		})
+	}
+}
+
+// A dry run names the verification a step would end with, for a package
+// that requires evidence, and starts nothing.
+func TestLoop_DryRunNamesTheEvidenceCheck(t *testing.T) {
+	for name, required := range map[string]bool{"evidence required": true, "no evidence required": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			dir := f.addPackage(t, "01_a", "01", "pending")
+			if required {
+				f.requireEvidence(t, dir)
+			}
+			f.fakeSpeca(t, f.answering(t, passes))
+			before := git(t, f.root, "rev-parse", "HEAD") + git(t, f.root, "status", "--porcelain")
+			env, code, _ := runMain(t, "--dry-run")
+			r := env.Result
+			if code != 0 || r == nil || r.NextStep == nil || r.NextStep.SpecDir != ".specs/01_a" {
+				t.Fatalf("code %d, result %+v, error %+v; want the next step to be 01_a", code, r, env.Error)
+			}
+			if after := git(t, f.root, "rev-parse", "HEAD") + git(t, f.root, "status", "--porcelain"); after != before {
+				t.Errorf("the dry run changed the repository: %q, was %q", after, before)
+			}
+			if n := len(f.starts(t)); n != 0 {
+				t.Errorf("the dry run started %d sessions", n)
+			}
+			want := ""
+			if required {
+				want = "speca .specs/01_a --verify-evidence"
+			}
+			if r.NextStep.Verifies != want {
+				t.Errorf("the next step verifies with %q; want %q", r.NextStep.Verifies, want)
+			}
+			if calls := f.specaCalls(t); len(calls) != 0 {
+				t.Errorf("the dry run called speca: %q", calls)
+			}
+		})
+	}
 }

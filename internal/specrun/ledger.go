@@ -43,6 +43,9 @@ type ledgerLine struct {
 	// package's merge commit, as the trailer gave them; absent without one.
 	Gate      json.RawMessage `json:"gate,omitempty"`
 	OpenItems json.RawMessage `json:"open_items,omitempty"`
+	// Evidence is the verdict of speca's check of a landed package's
+	// evidence, pass; absent for a package that requires none.
+	Evidence string `json:"evidence,omitempty"`
 	// Issues are the serious defects a landed package left open, which
 	// stopped the loop.
 	Issues []StopIssue `json:"issues,omitempty"`
