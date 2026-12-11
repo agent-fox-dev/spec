@@ -243,6 +243,8 @@ the design gaps above.
 | D18 | low | `prd_system.md:23` holds the shell-escape residue `project'"'"'s` | `specgen/templates/prd_system.md:23` | read |
 | D19 | low | §8.3 says progress is never a reason to refuse a package; C8 and the progress schema make it invalid | format §8.3, §10.2 | read |
 
+Each defect has an issue: D1 to D19 are #183 to #201, in order.
+
 A dependency on an archived package is an unknown dependency to the
 validator and a met one to `ChooseNext`; issue #181 already covers the
 question from the generator's side.
