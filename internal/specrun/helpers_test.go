@@ -29,15 +29,21 @@ var example, _ = filepath.Abs(filepath.Join("..", "..", "afspec", "testdata", "v
 // path.
 var schemas, _ = filepath.Abs(filepath.Join("..", "..", "specification", "schemas"))
 
-// moduleDir is this package's directory and goCache the build cache of the
-// go tool, both read before TestMain gives the process a HOME of its own.
+// moduleDir is this package's directory, goCache the build cache of the go
+// tool and goModCache its module cache, all read before TestMain gives the
+// process a HOME of its own: a build under that HOME would find neither, and
+// compile every dependency again.
 var (
 	moduleDir, _ = os.Getwd()
-	goCache      = func() string {
-		out, _ := exec.Command("go", "env", "GOCACHE").Output()
-		return strings.TrimSpace(string(out))
-	}()
+	goCache      = goEnv("GOCACHE")
+	goModCache   = goEnv("GOMODCACHE")
 )
+
+// goEnv is the value the go tool gives one of its settings.
+func goEnv(name string) string {
+	out, _ := exec.Command("go", "env", name).Output()
+	return strings.TrimSpace(string(out))
+}
 
 // realSpeca is the speca command, built once for the tests that run it.
 var realSpeca struct {
@@ -54,7 +60,7 @@ func specaBin(t *testing.T) string {
 			return
 		}
 		cmd := exec.Command("go", "build", "-o", filepath.Join(realSpeca.dir, "speca"), "github.com/agent-fox-dev/spec/cmd/speca")
-		cmd.Dir, cmd.Env = moduleDir, append(os.Environ(), "GOCACHE="+goCache)
+		cmd.Dir, cmd.Env = moduleDir, append(os.Environ(), "GOCACHE="+goCache, "GOMODCACHE="+goModCache)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			realSpeca.err = fmt.Errorf("building speca: %v\n%s", err, out)
 		}

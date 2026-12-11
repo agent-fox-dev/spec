@@ -37,6 +37,16 @@ implemented, and passing when it closed. What that bound was a test's
   the first (`green`), and raises a medium `evidence_test_changed` warning
   with the reason. A legitimate correction of a test is therefore possible,
   and visible.
+- **A `red` is the hash a test was seen failing on.** A later evidence call
+  keeps a test's failing run only while every entry that lists it names the
+  files it named before, unchanged or with a declared change. An entry that
+  names a file for the first time, or no longer names one, has its tests
+  judged again: otherwise a test edited before its file was first named, or
+  after the file was dropped from the entry, would close as untouched. Each
+  entry keeps its own hash of a file, since one entry may declare a change
+  another does not. A symbolic link is not a file an entry may name, and is
+  not followed among the files a task touches: it could stand for a file
+  outside the repository.
 - **Naming files is asked for, not required.** An entry of an implement task
   without `files` is a low `evidence_files_unnamed` warning at the close, and
   is counted. Requiring them would have invalidated every evidence file
@@ -54,7 +64,8 @@ implemented, and passing when it closed. What that bound was a test's
   `touches` name, each file with its SHA-256, a path that names nothing as
   absent, a directory as the files in it that git lists as tracked or as
   untracked and not ignored. A call that keeps a failing run keeps the files
-  recorded with it. At the close, when every entry names its `files` and
+  recorded with it, and so does one that records no failing run for a task
+  that has them. At the close, when every entry names its `files` and
   `touched` holds a file that is none of them, one of those other files must
   have changed, appeared or disappeared. The rule is skipped when either side
   is unknown: an entry without `files`, a task without `touches`, or more
@@ -79,7 +90,10 @@ implemented, and passing when it closed. What that bound was a test's
   <package> --verify-evidence` and records the package as landed only on
   `pass`. It calls the `speca` on its `PATH`, as
   [ADR 23](23-drive-the-implementation-loop-with-specrun.md) has
-  it call every tool, in a process group of its own, for at most 30 minutes.
+  it call every tool, in a process group of its own, for at most 30 minutes;
+  at the limit or an interrupt it ends that group and the group of every
+  process below it, since `speca` runs a package's tests in groups of their
+  own.
   `fail` stops the loop with `evidence failed`; no verdict (speca absent, a
   non-zero exit, no envelope, `not_run`, the limit) stops it with `evidence
   not run`. A landing found on restart is held to the same call.

@@ -74,7 +74,9 @@ so a spec could be edited to match the code.
   `evidence_check`. `speca` gains `internal/evidence`.
 - `speca` proves that a test exists, failed and passes; it does not judge
   whether the test asserts what its check says, nor inspect what changed
-  between the failing and the passing run. Those stay reviews.
+  between the failing and the passing run. Those stay reviews. (The second
+  no longer holds: [ADR 35](35-inspect-what-changed-between-the-failing-and-the-passing-run.md)
+  has the close inspect it.)
 - A close runs the task's tests once more than before. The gate is unchanged:
   its passes are not tied to the evidence.
 - The refusal of a changed contract is `speca`'s. The library's `Save` still

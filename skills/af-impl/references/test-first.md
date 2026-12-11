@@ -46,8 +46,9 @@ speca <package> --task <N> --evidence "${TMPDIR:-/tmp}/af-impl-<NN>-task-<N>-evi
 
 The file is `{"evidence": [{"covers": "REQ-1.1", "tests": ["./pkg:TestName"], "files": ["pkg/name_test.go"]}]}`.
 Name in `files` the files that hold the entry's tests, from the repository's
-top level: `speca` records their hashes and refuses the close when one
-changed since. If a test had to be corrected after its failing run, either
+top level, from the first evidence call on: `speca` records their hashes and
+refuses the close when one changed since, and a file named only later, or
+dropped later, has its tests judged again, so they must still fail then. If a test had to be corrected after its failing run, either
 record the evidence again, so that the test is seen failing as it is now, or
 add `changed_after_red` with the reason to its entry and record again; never
 leave `files` out to get past the refusal. The close also refuses when no

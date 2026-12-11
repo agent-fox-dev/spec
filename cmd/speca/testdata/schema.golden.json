@@ -52,7 +52,7 @@
       "force": {
         "type": "boolean",
         "default": false,
-        "description": "with the task form and the state done or pending, set a state the task state machine refuses, through the library's own bypasses, and skip the guard on keys the schema does not know; with done in a package that requires evidence, close the task without the checks of its evidence (a high task_evidence_forced warning); with the status form (--status), skip the checks that an activation validates, that no task is open when sealing, and that no key the schema does not know would be dropped; it skips nothing else, and a high task_state_forced, spec_invalid or tasks_open warning says what it skipped"
+        "description": "with the task form and the state done or pending, set a state the task state machine refuses, through the library's own bypasses, and skip the guard on keys the schema does not know; with done in a package that requires evidence, close the task without the checks of its evidence (a high task_evidence_forced warning); with the status form (--status), skip the checks that an activation validates, that no task is open when sealing, that no task of a package being sealed was closed with --force, and that no key the schema does not know would be dropped; it skips nothing else, and a high task_state_forced, spec_invalid, tasks_open or task_evidence_forced warning says what it skipped"
       },
       "gate": {
         "type": "string",

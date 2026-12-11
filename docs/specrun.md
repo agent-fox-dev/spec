@@ -398,16 +398,19 @@ of its own, and reads `result.evidence_check` from the envelope
 |---|---|
 | `verdict` `pass` | records the package as landed, with `evidence: "pass"` on its ledger line |
 | `verdict` `fail` | stops with the reason `evidence failed`; `result.stopped.detail` names each test that is not `pass` with its status, and each task that is unverified (closed with `--force`, or without evidence) |
-| anything else | stops with the reason `evidence not run` and the cause in `detail`: `speca` is not on the `PATH`, it exited with another code than 0 (its `error.message` when it gave one), its output was no envelope with an `evidence_check`, it answered `not_run` (its `reason`), or it was still running after 30 minutes and was ended with every process it started |
+| anything else | stops with the reason `evidence not run` and the cause in `detail`: `speca` is not on the `PATH`, it exited with another code than 0 (its `error.message` when it gave one), its output was no envelope with an `evidence_check`, it answered `not_run` (its `reason`), or it was still running after 30 minutes and was ended with every process it started, the tests `speca` runs in process groups of their own included |
 
-A stop writes the step's ledger line with the outcome `stopped`, and keeps the
-step to take up again: the next run finds the package landed in the
-repository, makes the same call, and records the landing once it passes. So
+A stop after a session of this run writes the step's ledger line with the
+outcome `stopped`; a stop at a landing found on restart writes none, since no
+step ran. Either keeps the step to take up again: the next run finds the
+package landed in the repository, makes the same call, and records the
+landing once it passes. So
 the way on after `evidence failed` is to repair the evidence on the base
 branch (reopen the task and close it on its evidence), not to run the
 session again. A package that requires no evidence is recorded as before,
 and `speca` is not called. A dry run starts nothing and names the call in
-`next_step.verifies`.
+`next_step.verifies`; for a landing that waits for its evidence it names the
+package as the step to take up again (`resumes: true`).
 
 ## A stopped step explained
 

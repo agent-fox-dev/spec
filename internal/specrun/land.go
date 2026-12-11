@@ -60,7 +60,8 @@ func (r *run) requiresEvidence(specDir string) bool {
 // verifyEvidence has speca run again every test recorded as evidence for the
 // package in specDir, on the tree as it is, for a package that requires
 // evidence: the speca on the host's PATH, in the root, in a process group of
-// its own that is ended at the host's limit (ADR 23 has specrun call the
+// its own that is ended at the host's limit with the groups of the tests it
+// started (ADR 23 has specrun call the
 // tools, not link them). It returns the verdict to record, "" for a package
 // that requires none, or the reason the step stops with and what speca
 // found.
@@ -83,10 +84,10 @@ func (r *run) verifyEvidence(specDir string) (verdict, reason, detail string) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, speca, specDir, "--verify-evidence")
 	cmd.Dir, cmd.Env = r.root, r.host.env
-	var stdout, stderr bytes.Buffer
+	stdout, stderr := capped{left: maxVerifyOutput}, capped{left: maxVerifyOutput}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 5 * time.Second
-	isolate(cmd)
+	isolateTree(cmd)
 	runErr := cmd.Run()
 	switch {
 	case r.ctx.Err() != nil:
@@ -94,12 +95,12 @@ func (r *run) verifyEvidence(specDir string) (verdict, reason, detail string) {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return notRun("%s was still running after %s and was ended", verifyCall(specDir), limit)
 	}
-	env, decodeErr := specenvelope.DecodeSpeca(stdout.Bytes())
+	env, decodeErr := specenvelope.DecodeSpeca(stdout.buf.Bytes())
 	if runErr != nil {
 		if decodeErr == nil && env.Error != nil && env.Error.Message != "" {
 			return notRun("%s", env.Error.Message)
 		}
-		return notRun("%s failed: %v%s", verifyCall(specDir), runErr, firstLine(stderr.String()))
+		return notRun("%s failed: %v%s", verifyCall(specDir), runErr, firstLine(stderr.buf.String()))
 	}
 	if decodeErr != nil || env.Result == nil || env.Result.EvidenceCheck == nil {
 		return notRun("the output of %s could not be read as an envelope with an evidence_check", verifyCall(specDir))
@@ -115,6 +116,23 @@ func (r *run) verifyEvidence(specDir string) (verdict, reason, detail string) {
 		return notRun("%s", check.Reason)
 	}
 	return notRun("%s answered %q", verifyCall(specDir), check.Verdict)
+}
+
+// maxVerifyOutput is how much of speca's output the check keeps: an envelope
+// that names every test of a package is far below it.
+const maxVerifyOutput = 16 << 20
+
+// capped keeps the first bytes written to it, up to left, and drops the rest.
+type capped struct {
+	buf  bytes.Buffer
+	left int
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	keep := min(len(p), c.left)
+	c.buf.Write(p[:keep])
+	c.left -= keep
+	return len(p), nil
 }
 
 // evidenceFaults names what a failed evidence check found: each test that is

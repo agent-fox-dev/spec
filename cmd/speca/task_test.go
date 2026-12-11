@@ -1242,6 +1242,17 @@ func TestTask_HoldsTheCloseToTheFilesOfTheFailingRun(t *testing.T) {
 		}, refused: []string{"a/x_test.go"}, silent: "a/y_test.go"},
 		"the file of the second entry changed": {change: func(t *testing.T, r *evidenceRepo) { r.write(t, "a/y_test.go", "two!") },
 			refused: []string{"a/y_test.go"}, silent: "a/x_test.go"},
+		"a file replaced by a link to its copy": {change: func(t *testing.T, r *evidenceRepo) {
+			copied := filepath.Join(t.TempDir(), "x_test.go")
+			writeFile(t, copied, "one")
+			link := filepath.Join(r.root, "a", "x_test.go")
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(copied, link); err != nil {
+				t.Fatal(err)
+			}
+		}, refused: []string{"a/x_test.go"}, silent: "a/y_test.go"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newEvidenceRepo(t, true)

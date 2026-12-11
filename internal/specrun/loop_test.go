@@ -571,6 +571,11 @@ func TestLoop_StopsWhenTheEvidenceCannotBeChecked(t *testing.T) {
 			f.evidenceLimit = 200 * time.Millisecond
 			return "sleep 60 &\necho $! > '" + filepath.Join(f.scratch, "speca-pids") + "'\nwait"
 		}, []string{"still running"}},
+		// speca runs a package's tests in a process group of their own.
+		"speca's tests are still running at the limit, in a group of their own": {func(t *testing.T, f *fixture) string {
+			f.evidenceLimit = 200 * time.Millisecond
+			return "set -m\nsleep 60 &\necho $! > '" + filepath.Join(f.scratch, "speca-pids") + "'\nwait"
+		}, []string{"still running"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -618,10 +623,17 @@ func TestLoop_DryRunNamesTheEvidenceCheck(t *testing.T) {
 				f.requireEvidence(t, dir)
 			}
 			f.fakeSpeca(t, f.answering(t, passes))
+			before := git(t, f.root, "rev-parse", "HEAD") + git(t, f.root, "status", "--porcelain")
 			env, code, _ := runMain(t, "--dry-run")
 			r := env.Result
 			if code != 0 || r == nil || r.NextStep == nil || r.NextStep.SpecDir != ".specs/01_a" {
 				t.Fatalf("code %d, result %+v, error %+v; want the next step to be 01_a", code, r, env.Error)
+			}
+			if after := git(t, f.root, "rev-parse", "HEAD") + git(t, f.root, "status", "--porcelain"); after != before {
+				t.Errorf("the dry run changed the repository: %q, was %q", after, before)
+			}
+			if n := len(f.starts(t)); n != 0 {
+				t.Errorf("the dry run started %d sessions", n)
 			}
 			want := ""
 			if required {

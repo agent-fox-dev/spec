@@ -557,7 +557,7 @@ carries `no_red`.
 `files` names the files that hold the entry's tests: 1 to 20 paths of 1 to
 500 characters, from the repository's top level (the top of the git work tree
 that holds `--dir`, or `--dir` outside one), each an existing file named once
-in its entry. `speca` records the SHA-256 of each beside the entry, as
+in its entry; a symbolic link is not one. `speca` records the SHA-256 of each beside the entry, as
 `{"path", "red"}`, and holds the close to it ([ADR
 35](adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md)).
 `changed_after_red`, a reason of 1 to 500 characters on an entry that has
@@ -589,12 +589,17 @@ task, must be `pass` or `fail` and gets no failing run; every other test must
 be `fail`, and the run is recorded as its failing run, `{"at", "tree"}`, the
 time and the gate's tree id of the working tree with the package's own
 `progress.json` left out, since `speca` writes that file between the two runs
-it compares (no `tree` outside a git work tree). A second call does not keep
-the failing run of a test whose entry names a file that is no longer the file
-recorded, unless the entry carries `changed_after_red`: the test is judged
-again, on the file as it is, and the file's `red` is the new hash. With
-`changed_after_red` the failing run and the `red` recorded are kept, and the
-reason is stored. When every test meets its rule, the task's evidence in
+it compares (no `tree` outside a git work tree). A second call keeps the
+failing run of a test only while every entry that lists it still binds it to
+its files: the entry names the files it named before, each with the hash
+recorded as its `red`. An entry that names a file for the first time, names
+one no more, or names one that changed, binds nothing: its tests are judged
+again, on the files as they are, and each file's `red` is the new hash, so
+that a `red` is always the hash a test was seen failing on. An entry for a
+criterion not covered before may name files another entry already holds
+unchanged. With `changed_after_red`, on an entry that names the files it
+named before, the failing run and the `red` recorded are kept whatever a file
+is now, and the reason is stored. Each entry keeps its own `red` of a file. When every test meets its rule, the task's evidence in
 `progress.json` is replaced by the file's entries with their runs (the runs
 of a test no longer listed are dropped), `updated_at` is set, and no other
 file is written.
@@ -603,8 +608,12 @@ file is written.
 task in a git work tree, as the task's `touched`: for each entry of its
 `touches`, a file with its SHA-256, a path that names nothing as `absent`, and
 a directory as every file in it that git lists as tracked or as untracked and
-not ignored, sorted by path. A call that keeps a failing run keeps the
-`touched` recorded with it. More than 200 files are not hashed: none is
+not ignored, sorted by path. A symbolic link is not followed and is no file
+of the task. A call that keeps a failing run keeps the `touched` recorded
+with it, and so does a call that records no failing run for a task that has
+them (one whose entries are all exempt); a move to `pending` is the way to
+start again. A directory git cannot list refuses the call at stage
+`evidence`. More than 200 files are not hashed: none is
 recorded, and a low `evidence_touches_unhashed` warning gives the count. The result is the report, with the task's `evidence`, one change
 `{"kind": "evidence", "id": N}` and `evidence_log`. `--dry-run` runs the tests
 and every check and writes nothing.
@@ -638,7 +647,7 @@ close, after the state machine's own checks:
 3. every test, run now through the evidence command, is `pass`;
 4. every file an entry names in `files` still has the hash recorded as its
    `red`, unless the entry carries `changed_after_red`. The refusal names
-   each file that changed or is gone, and the two ways on: record the
+   each file that changed, is gone or is no regular file any more, and the two ways on: record the
    evidence again with `--evidence`, or declare the change with
    `changed_after_red`;
 5. in a git work tree, no test passes on the tree its failing run was on:

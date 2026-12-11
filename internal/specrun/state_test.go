@@ -241,6 +241,17 @@ func TestState_VerifiesTheEvidenceOfALandingItFinds(t *testing.T) {
 			if n := len(f.starts(t)); n != 0 {
 				t.Errorf("%d sessions started; want none while the landing is not verified", n)
 			}
+			// A dry run says the same: the package is taken up again, to be
+			// verified, and it calls nothing.
+			calls := len(f.specaCalls(t))
+			env, code, _ = runMain(t, "--dry-run")
+			if r := env.Result; code != 0 || r == nil || r.NextStep == nil || r.NextStep.SpecDir != ".specs/01_a" || !r.NextStep.Resumes ||
+				r.NextStep.Verifies != "speca .specs/01_a --verify-evidence" {
+				t.Fatalf("the dry run: code %d, result %+v, error %+v; want 01_a taken up again and verified", code, r, env.Error)
+			}
+			if n := len(f.specaCalls(t)); n != calls {
+				t.Errorf("the dry run called speca %d times; want none", n-calls)
+			}
 		})
 	}
 }

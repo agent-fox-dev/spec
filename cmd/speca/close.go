@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,16 +55,7 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 		return "", nil
 	}
 
-	var tests []string
-	for _, task := range closing {
-		for _, e := range spec.TaskEvidence(task.Id) {
-			for _, t := range e.Tests {
-				if !slices.Contains(tests, t.Test) {
-					tests = append(tests, t.Test)
-				}
-			}
-		}
-	}
+	tests := recordedTests(spec, closing)
 	var ran testRun
 	if len(tests) > 0 {
 		var failure *cli.ErrorInfo
@@ -119,13 +111,29 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 		}
 		setEvidence(plan.after, task.Id, entries)
 	}
-	if ran.tree == nil {
+	if len(tests) > 0 && ran.tree == nil {
 		plan.warnings = append(plan.warnings, plannedWarning{cli.WarnEvidenceNoTree, "low", fmt.Sprintf(
 			"no git tree could be read in %s: the close compared neither the tree with the tree of the failing run "+
 				"nor the files the task touches", c.root)})
 	}
 	plan.warnings = append(plan.warnings, ran.warnings...)
 	return ran.log, nil
+}
+
+// recordedTests is every test the evidence of the tasks names, each once, in
+// the order the entries give them.
+func recordedTests(spec *afspec.Spec, tasks []*afspec.PlannedTask) []string {
+	var tests []string
+	for _, task := range tasks {
+		for _, e := range spec.TaskEvidence(task.Id) {
+			for _, t := range e.Tests {
+				if !slices.Contains(tests, t.Test) {
+					tests = append(tests, t.Test)
+				}
+			}
+		}
+	}
+	return tests
 }
 
 // unchangedTreeFaults are the tests that pass in ran on the tree their
@@ -183,8 +191,14 @@ func onlyTestsFaults(top string, spec *afspec.Spec, task *afspec.PlannedTask) []
 		return out
 	}
 	before := state(recorded)
-	now, n := touchedFiles(top, task.Touches)
-	if len(before) == 0 || n > maxTouchedFiles || !maps.Equal(before, state(now)) {
+	if len(before) == 0 {
+		return nil
+	}
+	now, n, err := touchedFiles(top, task.Touches)
+	if err != nil {
+		return []string{fmt.Sprintf("the files the task touches could not be compared with the ones of its failing run: %v", err)}
+	}
+	if n > maxTouchedFiles || !maps.Equal(before, state(now)) {
 		return nil
 	}
 	return []string{fmt.Sprintf("only tests changed since the failing run: the other %d files the task touches were compared, "+
@@ -235,9 +249,14 @@ func closeFaults(spec *afspec.Spec, task *afspec.PlannedTask, ran testRun) []str
 }
 
 // fileNow is the hash of the recorded file as it is under top, "" when it is
-// gone or cannot be read.
+// gone, is no regular file any more (a link put in its place is not the
+// file) or cannot be read.
 func fileNow(top, path string) string {
-	sum, err := hashFile(filepath.Join(top, filepath.FromSlash(path)))
+	full := filepath.Join(top, filepath.FromSlash(path))
+	if info, err := os.Lstat(full); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	sum, err := hashFile(full)
 	if err != nil {
 		return ""
 	}

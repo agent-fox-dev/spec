@@ -306,7 +306,9 @@ func (r *run) stoppedStep() *runningStep {
 
 // wouldResume is the package of the stopped implement step that a start
 // would run again, as resume decides once the base branch is up to date: nil
-// for another kind of step, a package that is gone, or one that landed.
+// for another kind of step, a package that is gone, or one that landed. A
+// landed package that requires evidence is taken up too: resume verifies it
+// before it records the landing.
 func (r *run) wouldResume(step *runningStep) *afspec.Spec {
 	if step.Kind != kindImplement {
 		return nil
@@ -316,7 +318,7 @@ func (r *run) wouldResume(step *runningStep) *afspec.Spec {
 		return nil
 	}
 	base := commitOf(r.root, "refs/heads/"+r.base)
-	if len(spec.OpenTasks()) == 0 && base != "" && base != step.Head && isAncestor(r.root, step.Head, base) {
+	if len(spec.OpenTasks()) == 0 && base != "" && base != step.Head && isAncestor(r.root, step.Head, base) && !spec.RequiresEvidence() {
 		return nil
 	}
 	return spec
