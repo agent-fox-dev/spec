@@ -44,7 +44,7 @@ func (r Runner) runGo(ctx context.Context, tests []string, log io.Writer, limit 
 		byPackage[pkg] = append(byPackage[pkg], test)
 	}
 	for _, pkg := range order {
-		listed, err := run(ctx, r.Dir, "go list", []string{"go", "list", "-e", "-f", "{{.ImportPath}}", pkg}, log, limit)
+		listed, _, err := run(ctx, r.Dir, "go list", []string{"go", "list", "-e", "-f", "{{.ImportPath}}", pkg}, log, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -57,7 +57,7 @@ func (r Runner) runGo(ctx context.Context, tests []string, log io.Writer, limit 
 			continue
 		}
 		argv := []string{"go", "test", "-json", "-count=1", "-run", runPattern(byPackage[pkg]), pkg}
-		stdout, err := run(ctx, r.Dir, "go test", argv, log, limit)
+		stdout, _, err := run(ctx, r.Dir, "go test", argv, log, limit)
 		if err != nil {
 			return nil, err
 		}

@@ -70,17 +70,39 @@ func TestParseResults_GivesEachTestTheStatusOfItsLine(t *testing.T) {
 		"a line with no newline at the end": {`{"test":"A","status":"fail"}`, map[string]Status{"A": Fail, "B": Missing}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := parseResults([]byte(tc.stdout), []string{"A", "B"}); !maps.Equal(got, tc.want) {
+			if got := parseResults([]byte(tc.stdout), []string{"A", "B"}, false); !maps.Equal(got, tc.want) {
 				t.Errorf("statuses %v; want %v", got, tc.want)
 			}
 		})
 	}
 
-	// The command's exit code decides nothing.
-	stub := script(t, "stub", `echo '{"test":"A","status":"pass"}'; exit 3`)
-	got, err := (Runner{Command: stub + " {tests}", Dir: t.TempDir()}).Run([]string{"A"})
-	if err != nil || got.Status["A"] != Pass {
-		t.Errorf("a command that exits 3: %v, %v; want A pass", got.Status, err)
+}
+
+// A command that fails, by its exit code or a signal, may have stopped
+// before it reported every test: a test it reported keeps its line's status,
+// since a runner exits with a failure when a test fails, and a test it did
+// not report is an error, not a test that does not exist.
+func TestRun_ACommandThatFailsLeavesItsUnreportedTestsInError(t *testing.T) {
+	t.Parallel()
+	const lineA = `echo '{"test":"A","status":"pass"}'; `
+	for name, tc := range map[string]struct {
+		body string
+		want map[string]Status
+	}{
+		"exit 0, every test reported": {lineA + `echo '{"test":"B","status":"fail"}'`, map[string]Status{"A": Pass, "B": Fail}},
+		"exit 3, every test reported": {lineA + `echo '{"test":"B","status":"fail"}'; exit 3`, map[string]Status{"A": Pass, "B": Fail}},
+		"exit 0, one test unreported": {lineA, map[string]Status{"A": Pass, "B": Missing}},
+		"exit 3, one test unreported": {lineA + `exit 3`, map[string]Status{"A": Pass, "B": Error}},
+		"exit 3, nothing reported":    {`exit 3`, map[string]Status{"A": Error, "B": Error}},
+		"killed, one test unreported": {lineA + `kill -9 $$`, map[string]Status{"A": Pass, "B": Error}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, err := (Runner{Command: script(t, "stub", tc.body) + " {tests}", Dir: t.TempDir()}).Run([]string{"A", "B"})
+			if err != nil || !maps.Equal(got.Status, tc.want) {
+				t.Errorf("statuses %v, err %v; want %v", got.Status, err, tc.want)
+			}
+		})
 	}
 }
 

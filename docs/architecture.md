@@ -395,7 +395,8 @@ pass and fail after; the report selects the logged runs by ancestry.
 the package's `evidence_tests`, it splits the command with `gate.Split`, puts
 one argument per test in place of `{tests}`, starts it with no shell in a
 process group of its own (`gate.Isolate`, `gate.EndGroup`) under one timeout,
-and reads a JSON result line per test from its stdout (`parseResults`). In a Go
+and reads a JSON result line per test from its stdout (`parseResults`); a
+test with no line is `missing`, or `error` when the command ended in failure. In a Go
 module that names none, `gorunner.go` runs `go test -json -count=1` once per
 package, with a `-run` pattern that alternates the tests named, each anchored at
 every level, and reads the `pass`, `fail` and `skip` events of those tests,

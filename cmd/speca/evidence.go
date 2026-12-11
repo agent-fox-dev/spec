@@ -636,7 +636,7 @@ func statusFault(test string, status evidence.Status) string {
 	case evidence.Pass:
 		return fmt.Sprintf("%s is pass: it passes without the implementation; if the behaviour already existed, give its entry no_red with the reason", test)
 	case evidence.Error:
-		return fmt.Sprintf("%s is error: a build or collection failure is not a failing test", test)
+		return fmt.Sprintf("%s is error: a build or collection failure, or a test command that failed before it reported the test, is not a failing test", test)
 	}
 	return fmt.Sprintf("%s is %s", test, status)
 }
