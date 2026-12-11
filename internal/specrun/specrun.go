@@ -101,6 +101,10 @@ type Stopped struct {
 	Kind    string `json:"kind"`
 	Subject string `json:"subject"`
 	Reason  string `json:"reason"`
+	// Detail is what the check that stopped the step found, where the
+	// reason alone does not say: the tests and tasks of evidence that did
+	// not hold, or why it could not be checked.
+	Detail string `json:"detail,omitempty"`
 	// Issues are the serious defects a stop on them names.
 	Issues []StopIssue `json:"issues,omitempty"`
 	// SessionReport is the start of what the step's session said last, and
@@ -129,6 +133,10 @@ type NextStep struct {
 	// Resumes is true when the step takes up a step an earlier run stopped
 	// at.
 	Resumes bool `json:"resumes,omitempty"`
+	// Verifies is the call the step ends with for a package that requires
+	// evidence, before its landing is recorded; absent for one that does
+	// not.
+	Verifies string `json:"verifies,omitempty"`
 }
 
 // The one kind of step in this version: implement the next package.
@@ -336,7 +344,7 @@ func (r *run) dryRun() int {
 		r.result.Recovery = r.recovery(r.result.Diagnosis, step)
 		if spec := r.wouldResume(step); spec != nil {
 			next = &afspec.NextPackage{Dir: step.SpecDir, Spec: spec}
-			r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: step.SpecDir, Resumes: true}
+			r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: step.SpecDir, Resumes: true, Verifies: r.wouldVerify(step.SpecDir)}
 			r.result.AllDone = false
 		}
 	}
@@ -355,7 +363,7 @@ func (r *run) dryRun() int {
 		r.printStop(nil)
 		return r.emit(envelope.ExitOK, summary, nil)
 	case next != nil:
-		r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: next.Dir}
+		r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: next.Dir, Verifies: r.wouldVerify(next.Dir)}
 		if why := r.handoffsRefuse(next); why != "" {
 			r.result.WouldStop = append(r.result.WouldStop, StopIssue{SpecDir: next.Dir, Reason: why})
 		}
@@ -418,7 +426,10 @@ func (r *run) loop() int {
 				return r.stop(stop)
 			}
 		}
-		next := r.resume()
+		next, stop := r.resume()
+		if stop != nil {
+			return r.stop(stop)
+		}
 		if stop := r.recheckLabels(); stop != nil {
 			return r.stop(stop)
 		}
@@ -472,7 +483,7 @@ func (r *run) stop(s *Stopped) int {
 	}
 	r.result.Stopped = s
 	resumable := r.explainStop(s)
-	f := failure(stopStage(s.Reason), stopCategory(s.Reason), "%s %s: %s", s.Kind, s.Subject, s.Reason)
+	f := failure(stopStage(s.Reason), stopCategory(s.Reason), "%s %s: %s", s.Kind, s.Subject, withDetail(s.Reason, s.Detail))
 	if d := r.result.Diagnosis; d != nil && d.Cause != "" {
 		f.Message += ": " + d.Cause
 	}
@@ -480,6 +491,15 @@ func (r *run) stop(s *Stopped) int {
 	r.printStop(s)
 	return r.emit(envelope.ExitFailed, fmt.Sprintf("%s: stopped at %s: %s; landed %d", tool, s.Step, s.Reason,
 		len(r.result.Landed)), f)
+}
+
+// withDetail is a stop's reason followed by what the check found, when it
+// found something to say.
+func withDetail(reason, detail string) string {
+	if detail == "" {
+		return reason
+	}
+	return reason + ": " + detail
 }
 
 // stopCategory is the category of the failure a stopped step is reported
@@ -696,11 +716,17 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	if reason == "" {
 		reason = o.explain(r.landed(filepath.Join(r.root, filepath.FromSlash(next.Dir)), before))
 	}
+	// A package that passed the landing checks is landed only once its
+	// evidence holds on the base branch.
+	evidence, detail := "", ""
+	if reason == "" {
+		evidence, reason, detail = r.verifyEvidence(next.Dir)
+	}
 
 	ended := r.host.now().UTC().Truncate(time.Second)
 	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),
 		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
-		ClaudeSessionID: o.sessionID}
+		ClaudeSessionID: o.sessionID, Evidence: evidence}
 	short := ""
 	var labelErr error
 	var serious []StopIssue
@@ -720,8 +746,8 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	r.record(line)
 	if reason != "" {
 		r.releaseStep()
-		fmt.Fprintf(r.stderr, "%s: %s %s in %.1f min: %s\n", tool, step, line.Outcome, line.WallMinutes, reason)
-		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason}
+		fmt.Fprintf(r.stderr, "%s: %s %s in %.1f min: %s\n", tool, step, line.Outcome, line.WallMinutes, withDetail(reason, detail))
+		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason, Detail: detail}
 	}
 	r.finishStep(kindImplement, subject)
 	r.result.Landed = append(r.result.Landed, subject)

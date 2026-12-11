@@ -18,6 +18,7 @@ import (
 
 	"github.com/agent-fox-dev/aflib/envelope"
 	"github.com/agent-fox-dev/aflib/issuex"
+	"github.com/agent-fox-dev/spec/afspec"
 )
 
 // example is the worked example of format v3 the fixture's packages copy, by
@@ -122,6 +123,9 @@ type fixture struct {
 	// baseWatch is how often its specrun checks the base branch while a
 	// session runs; never when 0, as for every test that does not ask.
 	baseWatch time.Duration
+	// evidenceLimit is how long its specrun waits for speca to verify a
+	// package's evidence; the host's own limit when 0.
+	evidenceLimit time.Duration
 }
 
 // template is a bare origin and its clone on a branch main with one commit
@@ -188,7 +192,8 @@ func (f *fixture) host() host {
 	for k, v := range f.env {
 		env = append(env, k+"="+v)
 	}
-	return host{dir: f.root, env: env, newForge: f.newForge, now: f.now, builtSkill: f.builtSkill, baseWatch: f.baseWatch}
+	return host{dir: f.root, env: env, newForge: f.newForge, now: f.now, builtSkill: f.builtSkill, baseWatch: f.baseWatch,
+		evidenceLimit: f.evidenceLimit}
 }
 
 // newFixture is the fixture of a test that runs side by side with the
@@ -822,4 +827,94 @@ func (f *fixture) realForge(t *testing.T) {
 		t.Setenv(v, "")
 		_ = os.Unsetenv(v)
 	}
+}
+
+// requireEvidence activates the package in dir with its contract hash, so
+// that its tasks close on evidence, and commits and pushes it.
+func (f *fixture) requireEvidence(t *testing.T, dir string) {
+	t.Helper()
+	spec, err := afspec.LoadSpec(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := spec.Transition("active", dir); err != nil {
+		t.Fatal(err)
+	}
+	f.commit(t, "activate "+filepath.Base(dir))
+	git(t, f.root, "push", "-q")
+}
+
+// fakeSpeca puts a speca first on the PATH of the fixture's specrun. Each
+// call notes its directory, its arguments, whether a session had started by
+// then and whether the ledger was written, on one line; then it does what
+// body, a piece of shell, says.
+func (f *fixture) fakeSpeca(t *testing.T, body string) {
+	t.Helper()
+	bin := filepath.Join(f.scratch, "bin")
+	mustMkdir(t, bin)
+	script := `#!/bin/sh
+[ -s '` + f.record + `' ] && s=after-session || s=before-session
+[ -e '` + filepath.Join(f.logDir(), "ledger.jsonl") + `' ] && l=ledger-written || l=ledger-unwritten
+printf '%s\t%s\t%s %s\n' "$PWD" "$*" "$s" "$l" >> '` + filepath.Join(f.scratch, "speca-calls") + `'
+` + body + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "speca"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// specaCalls are the calls the fake speca noted, one line each.
+func (f *fixture) specaCalls(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(f.scratch, "speca-calls"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(b)), "\n")
+}
+
+// answering is the body of a fake speca that prints the envelope of a verify
+// call with the evidence check given, and exits 0.
+func (f *fixture) answering(t *testing.T, check map[string]any) string {
+	t.Helper()
+	return f.printing(t, map[string]any{"tool": "speca", "ok": true, "exit_code": 0, "result": map[string]any{"evidence_check": check}}, 0)
+}
+
+// printing is the body of a fake speca that prints the value as JSON and
+// exits with the code.
+func (f *fixture) printing(t *testing.T, value any, code int) string {
+	t.Helper()
+	b, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(f.scratch, "speca-out.json")
+	writeFile(t, out, string(b))
+	return fmt.Sprintf("cat '%s'\nexit %d", out, code)
+}
+
+// passes and fails are evidence checks: every test passing, and one test
+// failing beside a task that cannot be verified.
+var (
+	passes = map[string]any{"verdict": "pass", "tasks": []any{map[string]any{"id": 1, "evidence": []any{
+		map[string]any{"covers": "REQ-1.1", "tests": []any{map[string]any{"test": "./a:TestY", "status": "pass"}}}}}}}
+	fails = map[string]any{"verdict": "fail", "tasks": []any{
+		map[string]any{"id": 1, "evidence": []any{map[string]any{"covers": "REQ-1.1", "tests": []any{
+			map[string]any{"test": "./a:TestX", "status": "fail"}, map[string]any{"test": "./a:TestY", "status": "pass"}}}}},
+		map[string]any{"id": 2, "unverified": "forced", "evidence": []any{}}}}
+)
+
+// landedLines are the ledger's lines of a package that landed.
+func (f *fixture) landedLines(t *testing.T) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, l := range f.ledgerLines(t) {
+		if l["outcome"] == "landed" {
+			out = append(out, l)
+		}
+	}
+	return out
 }

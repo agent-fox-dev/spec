@@ -190,3 +190,57 @@ func TestState_TakesUpAStepWhoseProcessIsAnotherProgram(t *testing.T) {
 		t.Errorf("code %d, error %+v\n%s", code, env.Error, stderr)
 	}
 }
+
+// A landing of an earlier run's step, found on restart, is held to the same
+// verification before it is recorded: with evidence that holds it is
+// recorded, with the verdict; with evidence that does not, the run stops and
+// the step stays the one to take up, for this run and the next.
+func TestState_VerifiesTheEvidenceOfALandingItFinds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		check  map[string]any
+		reason string
+	}{
+		"the evidence holds":         {passes, ""},
+		"the evidence does not hold": {fails, "evidence failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
+			head := git(t, f.root, "rev-parse", "HEAD")
+			f.writeState(t, ".specs/01_a", head, 0)
+			git(t, f.root, "switch", "-q", "-c", "feature/01-a")
+			done(t, f, "01_a")
+			git(t, f.root, "switch", "-q", "main")
+			git(t, f.root, "merge", "-q", "--no-ff", "-m", "merge 01", "feature/01-a")
+			git(t, f.root, "push", "-q")
+			f.fakeSpeca(t, f.answering(t, tc.check))
+			f.plan(t, land(0))
+
+			env, code, stderr := runMain(t, "--max", "1")
+			if tc.reason == "" {
+				lines := f.landedLines(t)
+				if code != 0 || len(lines) != 1 || lines[0]["subject"] != "01_a" || lines[0]["resumed_from"] != earlierRun || lines[0]["evidence"] != "pass" {
+					t.Fatalf("code %d, landed lines %v, error %+v; want the landing of the earlier run recorded with evidence pass\n%s",
+						code, lines, env.Error, stderr)
+				}
+				return
+			}
+			for i := range 2 {
+				if i > 0 {
+					env, code, _ = runMain(t, "--max", "1")
+				}
+				r := env.Result
+				if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != tc.reason || r.Stopped.Subject != "01_a" ||
+					!strings.Contains(r.Stopped.Detail, "task 2") {
+					t.Fatalf("run %d: code %d, result %+v, error %+v; want a stop at 01_a: %s", i+1, code, r, env.Error, tc.reason)
+				}
+			}
+			if lines := f.landedLines(t); len(lines) != 0 {
+				t.Errorf("landed lines %v; want none", lines)
+			}
+			if n := len(f.starts(t)); n != 0 {
+				t.Errorf("%d sessions started; want none while the landing is not verified", n)
+			}
+		})
+	}
+}

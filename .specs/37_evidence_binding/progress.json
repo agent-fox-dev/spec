@@ -3,7 +3,7 @@
   "spec_id": "37",
   "spec_name": "evidence_binding",
   "schema_version": 3,
-  "updated_at": "2026-12-11T19:11:57Z",
+  "updated_at": "2026-12-11T19:18:02Z",
   "tasks": [
     {
       "id": 1,
@@ -409,7 +409,105 @@
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.2",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceDoesNotHold",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.3",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceCannotBeChecked",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.4",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.5",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestState_VerifiesTheEvidenceOfALandingItFinds",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.6",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_DryRunNamesTheEvidenceCheck",
+              "failed": {
+                "at": "2026-12-11T19:15:21Z",
+                "tree": "3c8de0aaacd134e761304def81d9f00dbab798a2"
+              },
+              "passed": {
+                "at": "2026-12-11T19:17:59Z",
+                "tree": "e18eea75839a9ce6216c07bacc01fe8ce412da25"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 5,
