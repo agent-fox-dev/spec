@@ -1,0 +1,573 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/prd.v1.json",
+  "schema_version": 1,
+  "id": "01",
+  "name": "bind-evidence-to-test-and-change",
+  "title": "Bind a task's evidence to the test that failed and the change that passed it",
+  "status": "draft",
+  "created_at": "2026-12-11T00:00:00Z",
+  "source": "docs/critical-review.md",
+  "sections": [
+    {
+      "id": "intent",
+      "kind": "intent",
+      "text": "A task that closes on evidence should mean that the tests which now pass are the tests that were seen failing, that they pass because of the task's change, and that they would notice if that change were wrong. Today the close proves only that a test of a given name failed once and passes now. This makes the record say what happened between the two runs, keeps every exemption and forced close where a later reader finds it, has the implementation loop check the evidence itself, and measures whether the tests can tell a wrong implementation from a right one."
+    },
+    {
+      "id": "goals",
+      "kind": "goals",
+      "items": [
+        {
+          "id": "g-same-test",
+          "text": "A task of a package that requires evidence closes only when each of its tests is, byte for byte, the test whose failing run was recorded, or the difference is declared and stored.",
+          "suggested": true
+        },
+        {
+          "id": "g-different-tree",
+          "text": "A close on the tree the failing run was recorded on is refused.",
+          "suggested": true
+        },
+        {
+          "id": "g-durable",
+          "text": "A task closed with `--force`, an entry exempt with `no_red` and a test changed after its failing run are each readable from `progress.json` and from `speca <package>` after the call that made them has returned.",
+          "suggested": true
+        },
+        {
+          "id": "g-seal",
+          "text": "Sealing a package that holds a forced close is refused without `--force`.",
+          "suggested": true
+        },
+        {
+          "id": "g-landing",
+          "text": "`specrun` calls a package that requires evidence landed only after `speca <package> --verify-evidence`, run by `specrun` itself on the base branch, answers `pass`.",
+          "suggested": true
+        },
+        {
+          "id": "g-adequacy",
+          "text": "A close reports, for a project that names a mutation command, how many of the mutants of the lines the task changed its tests killed, and stores the two numbers with the task.",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "non-goals",
+      "kind": "non_goals",
+      "items": [
+        {
+          "id": "ng-semantic",
+          "title": "Judging what a test asserts",
+          "text": "A check that a test asserts what its criterion's `contract` says. That is a judgement of meaning and stays a review; a rubric for the plan review is recommendation 4 of the critical review and a later PRD.",
+          "suggested": true
+        },
+        {
+          "id": "ng-authentication",
+          "title": "Signing the progress file",
+          "text": "`progress.json` stays unhashed and unsigned. A person with an editor can still write a state by hand; this PRD is about what an agent using the tools can leave behind.",
+          "suggested": true
+        },
+        {
+          "id": "ng-frontmatter",
+          "title": "Closing the contract hash",
+          "text": "What activation fixes in the frontmatter is issue #184.",
+          "suggested": true
+        },
+        {
+          "id": "ng-lock",
+          "title": "Locking task moves",
+          "text": "A lock for task moves is issue #185.",
+          "suggested": true
+        },
+        {
+          "id": "ng-runner-hardening",
+          "title": "Hardening the runners",
+          "text": "Refusing a test identifier that begins with `-` is issue #192, and the custom runner's exit code and forgeable result lines are issue #193.",
+          "suggested": true
+        },
+        {
+          "id": "ng-dropped",
+          "title": "Dropped tasks and repairs at a landing",
+          "text": "What `specrun` does with a package whose tasks are all `dropped`, and when a repair counts as fixed, is issue #191.",
+          "suggested": true
+        },
+        {
+          "id": "ng-old-packages",
+          "title": "Evidence already recorded",
+          "text": "Packages 29 to 36, whose tasks are closed, are not checked again and gain no record.",
+          "suggested": true
+        },
+        {
+          "id": "ng-own-mutator",
+          "title": "A mutation engine in `speca`",
+          "text": "`speca` does not mutate code itself in this PRD; the project's tool does, as with `evidence_tests`.",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "background",
+      "kind": "background",
+      "text": "ADR 26 made a task of an active package with a `contract_hash` close on evidence, and said what that does not cover: `speca` \"does not judge whether the test asserts what its check says, nor inspect what changed between the failing and the passing run. Those stay reviews.\" The critical review found that the second half is checkable by a tool and that leaving it unchecked empties the first.",
+      "items": [
+        {
+          "id": "bg-evidence-form",
+          "title": "The evidence form",
+          "text": "`speca <package> --task N --evidence <file>` runs the tests the file maps to the task's criteria and records each failing run with its time and the working tree's git tree id. Its only precondition on the task is that it is `in_progress`. A recorded failing run is kept by test identifier whatever the test is later.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "cmd/speca/evidence.go"
+            }
+          ]
+        },
+        {
+          "id": "bg-close",
+          "title": "The close",
+          "text": "`--state done` requires an entry per owned criterion, a failing run or `no_red` per test, and a pass now; it records the passing run with its time and tree id. The two tree ids are never compared. With `--force` it closes with a high warning in that call's output and writes nothing about it.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "cmd/speca/close.go"
+            }
+          ]
+        },
+        {
+          "id": "bg-tree",
+          "title": "The tree id",
+          "text": "The tree id covers tracked and untracked files and leaves ignored ones out. Its objects are written to a temporary directory that is removed, so a recorded tree id cannot be read back later.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "internal/gate/tree.go"
+            }
+          ]
+        },
+        {
+          "id": "bg-verify",
+          "title": "The verify form",
+          "text": "`speca <package> --verify-evidence` runs every recorded test of every done task on the tree as it is and answers `pass`, `fail` or `not_run` in `result.evidence_check`. It leaves out a done task with no evidence. Only the af-impl skill's prose asks for it.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "cmd/speca/verify.go"
+            },
+            {
+              "to": "file",
+              "target": "skills/af-impl/references/landing.md"
+            }
+          ]
+        },
+        {
+          "id": "bg-landing",
+          "title": "The landing checks",
+          "text": "`specrun` calls a package landed when the base branch is checked out, the tree is clean, `HEAD` moved and no task is `pending` or `in_progress`. It runs no test.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "internal/specrun/land.go"
+            }
+          ]
+        },
+        {
+          "id": "bg-numbers",
+          "title": "What the packages show",
+          "text": "In the eight packages that require evidence, 41 of 376 recorded tests have no failing run, 11 of 148 entries carry `no_red`, and every test of a task carries one red tree and one green tree.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "docs/critical-review.md"
+            }
+          ]
+        },
+        {
+          "id": "bg-research",
+          "title": "What the research says",
+          "text": "Requirements coverage does not imply fault finding (Staats, Whalen, Rajan, Heimdahl); LLM-written oracles reach a mutation score near 43 %; agents edit assertions to pass at rates up to about 12 % (ImpossibleBench). The sources are listed in the critical review.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "docs/critical-review.md"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "requirements",
+      "kind": "requirements",
+      "items": [
+        {
+          "id": "same-test",
+          "title": "The test that passes is the test that failed",
+          "text": "An evidence file may name, for each entry, the files that hold its tests (`files`, repository-relative paths). At the evidence call `speca` stores a SHA-256 of each named file with the failing run.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "same-test-close",
+              "text": "At `--state done`, `speca` hashes the same files again. When every one is unchanged the close goes on as today.",
+              "suggested": true
+            },
+            {
+              "id": "same-test-changed",
+              "text": "When a named file differs from its recorded hash, the close is refused at stage `evidence` with exit code 1, nothing is written, and the message names each changed file and the two ways on: record the evidence again, or declare the change.",
+              "suggested": true
+            },
+            {
+              "id": "same-test-again",
+              "text": "Recording the evidence again for a task replaces the failing run of a test whose file changed: the test is run, and it must fail, or its entry must carry `no_red`.",
+              "suggested": true
+            },
+            {
+              "id": "same-test-declared",
+              "text": "An entry may carry `changed_after_red`, a reason of 1 to 500 characters. With it the close goes on, stores the reason and both hashes, and adds a medium warning `evidence_test_changed` naming the entry.",
+              "suggested": true
+            },
+            {
+              "id": "same-test-missing-file",
+              "text": "A named file that does not exist at the evidence call, or is outside the repository, refuses the call as a usage error (exit code 2) that names it; nothing is written.",
+              "suggested": true
+            },
+            {
+              "id": "same-test-no-files",
+              "text": "An entry of an implement task with no `files` closes as today with a low warning `evidence_files_unnamed` naming the entry, stored with the entry.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "different-tree",
+          "title": "The change lies between the two runs",
+          "text": "A passing run is recorded only on a tree other than the one its failing run was recorded on.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "different-tree-refused",
+              "text": "At `--state done`, a test whose failing run carries the tree id of the working tree as it is now refuses the close at stage `evidence`, exit code 1: the message says that nothing changed since the test failed. This cannot happen for a passing test on an unchanged tree unless the test is not deterministic, and the message says so.",
+              "suggested": true
+            },
+            {
+              "id": "different-tree-only-tests",
+              "text": "When the files that differ between the tree of the failing run and the tree of the close are all among the entries' `files`, the close is refused the same way: the message says that only tests changed. To make this checkable `speca` stores, at the evidence call, the hash of every file the task's `touches` names. The rule applies to a task whose every entry names its `files`; for any other it is skipped, and the warning `evidence_files_unnamed` already says so.",
+              "suggested": true
+            },
+            {
+              "id": "different-tree-no-git",
+              "text": "Outside a git work tree no tree id exists; the close goes on as today with the existing behaviour and a low warning `evidence_no_tree`.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "durable-record",
+          "title": "Exemptions and forced closes stay visible",
+          "text": "What a close left unchecked is stored with the task in `progress.json` and shown by `speca <package>`.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "durable-forced",
+              "text": "A task closed with `--force` in a package that requires evidence gains `forced` in its progress entry: the time of the close. A move back to `pending` removes it.",
+              "suggested": true
+            },
+            {
+              "id": "durable-summary",
+              "text": "`speca <package>` reports, for a package that requires evidence, `evidence_summary`: the number of done tasks, of forced closes, of entries with `no_red`, of entries with `changed_after_red`, of entries with no `files`, and of tests with no failing run. `speca --list` gives the same counts per package.",
+              "suggested": true
+            },
+            {
+              "id": "durable-verify",
+              "text": "`speca <package> --verify-evidence` lists a done task with no evidence, and a forced one, as `unverified`, and its verdict is `fail` when any is. Today it leaves them out and can answer `pass`.",
+              "suggested": true
+            },
+            {
+              "id": "durable-seal",
+              "text": "`speca <package> --status sealed` on a package with a forced close is refused at stage `status` with a `fix_hint` of `--force`, naming the tasks; with `--force` it seals and warns high.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "landing-verifies",
+          "title": "The loop checks the evidence itself",
+          "text": "After a session that left a package with no open task, and before it records the package landed, `specrun` runs `speca <package> --verify-evidence` on the base branch for a package that requires evidence.",
+          "suggested": true,
+          "tag": "flow",
+          "items": [
+            {
+              "id": "landing-pass",
+              "text": "On `pass` the package is recorded landed as today, and the ledger line carries the verdict.",
+              "suggested": true
+            },
+            {
+              "id": "landing-fail",
+              "text": "On `fail` the loop stops with the reason `evidence_failed`, names each test that is not `pass` and each task that is `unverified`, and records nothing as landed. A following run finds the package as the stopped step, as for the other landing checks.",
+              "suggested": true
+            },
+            {
+              "id": "landing-not-run",
+              "text": "On `not_run` (no runner, a timeout, `speca` not installed) the loop stops with the reason `evidence_not_run` and the reason `speca` gave.",
+              "suggested": true
+            },
+            {
+              "id": "landing-flow",
+              "text": "The operator runs `specrun`; the session implements package NN and merges it; `specrun` runs `speca NN --verify-evidence` on the base branch; the tests of every done task run through the evidence runner; the ledger gains a landed line with `evidence: pass`, or the loop stops and prints the tests that failed.",
+              "suggested": true
+            },
+            {
+              "id": "landing-dry-run",
+              "text": "Under `--dry-run` the call is named in the plan and not made.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "adequacy",
+          "title": "The tests can tell a wrong change from a right one",
+          "text": "A project may name `test_commands.mutation_tests`: a command holding `{files}` and `{tests}`, each exactly once as an argument of its own, that mutates the given files, runs the given tests against each mutant and prints one JSON line per mutant on stdout, `{\"file\": …, \"line\": …, \"status\": \"killed\" | \"survived\" | \"timeout\" | \"invalid\"}`.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "adequacy-run",
+              "text": "At `--state done` of an implement task, after its tests pass, `speca` calls the command with the files of the task's `touches` that changed since the failing run and are not among the entries' `files`, and with the task's tests. It counts the mutants on lines that changed, `killed` and `timeout` as killed, `invalid` as not counted.",
+              "suggested": true
+            },
+            {
+              "id": "adequacy-record",
+              "text": "The close stores `mutation: {killed, total}` with the task, and `speca <package>` shows it. The lines of the survivors, at most 20, are in the call's result.",
+              "suggested": true
+            },
+            {
+              "id": "adequacy-threshold",
+              "text": "Below 60 % killed, with at least 5 mutants counted, the close adds a medium warning `evidence_mutation_low` with the survivors. The close is not refused.",
+              "suggested": true
+            },
+            {
+              "id": "adequacy-budget",
+              "text": "The command runs under the call's `--timeout`. When it times out, or prints no line, or exits non-zero with no line, the close goes on with a low warning `evidence_mutation_not_run` and the reason, and stores nothing.",
+              "suggested": true
+            },
+            {
+              "id": "adequacy-absent",
+              "text": "Without `mutation_tests` nothing is run and nothing is warned. A command without its two placeholders is the validation error `mutation_tests_placeholder`.",
+              "suggested": true
+            },
+            {
+              "id": "adequacy-integration",
+              "text": "The integration task runs no mutation.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "compat",
+          "title": "Constraint: the format stays version 3",
+          "text": "The additions are optional fields of format version 3: `files`, `changed_after_red` and file hashes on an evidence entry, `forced` and `mutation` on a progress task entry, `mutation_tests` in `test_commands`. A package written before them validates unchanged, and adding `mutation_tests` to an active package is contract drift, as any change to `tasks.json` is. Linux and macOS; `git` as today.",
+          "suggested": true,
+          "tag": "constraint"
+        }
+      ]
+    },
+    {
+      "id": "decisions",
+      "kind": "decisions",
+      "items": [
+        {
+          "id": "d-files-source",
+          "title": "How does `speca` learn which files hold a test?",
+          "text": "The evidence file names them per entry (`files`).",
+          "reason": "One rule for every language; a custom runner cannot find them.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-files-required",
+          "title": "Is an entry without `files` refused or warned?",
+          "text": "Warned (low, stored), not refused.",
+          "reason": "Running implementations are not stopped; it can become an error later.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-changed-test",
+          "title": "Is a test changed after its failing run a refusal or a warning?",
+          "text": "A refusal, with two ways on: record the evidence again, or declare `changed_after_red` with a reason.",
+          "reason": "A warning nobody reads changes nothing; the declaration leaves a record.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-only-tests",
+          "title": "Should a close be refused when only test files changed between red and green?",
+          "text": "Yes, the close is refused.",
+          "reason": "It is the cheapest sign that a test was edited to pass.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-no-red-cap",
+          "title": "Should `no_red` be capped per task or per package?",
+          "text": "No cap. It is counted in `evidence_summary` and stays a low warning.",
+          "reason": "It has legitimate uses, 11 of 148 entries today.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-forced-seal",
+          "title": "Does a forced close block sealing?",
+          "text": "Yes: sealing is refused without `--force`, and `--verify-evidence` lists the task as `unverified` with the verdict `fail`, so it also stops `specrun`.",
+          "reason": "A forced close is the one state the evidence says nothing about.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-landing-stop",
+          "title": "Does a failing verification stop the loop or open an issue and go on?",
+          "text": "It stops the loop, as the other landing checks do.",
+          "reason": "A package that fails its own evidence is not landed.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-mutation-engine",
+          "title": "Does `speca` mutate code itself or call a project command?",
+          "text": "A project command, `test_commands.mutation_tests`, with a line protocol like that of `evidence_tests`. No built-in mutator.",
+          "reason": "Any language through one protocol; an engine is a package of its own.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-mutation-gate",
+          "title": "Does a low mutation score refuse the close?",
+          "text": "No: a medium warning below 60 % with at least 5 mutants, and the numbers are stored.",
+          "reason": "There is no data yet on what this kit's tests score; measure before gating.",
+          "state": "settled",
+          "by": "person"
+        },
+        {
+          "id": "d-split",
+          "title": "One package or several?",
+          "text": "Two, in order: the binding, then the adequacy measure.",
+          "reason": "The mutation protocol is independent and the riskiest part.",
+          "state": "settled",
+          "by": "person"
+        }
+      ]
+    },
+    {
+      "id": "split",
+      "kind": "split",
+      "items": [
+        {
+          "id": "evidence-binding",
+          "title": "Bind the evidence to the test and the change",
+          "text": "The same test, the different tree, the durable record and the landing check.",
+          "covers": [
+            "same-test",
+            "different-tree",
+            "durable-record",
+            "landing-verifies",
+            "compat"
+          ]
+        },
+        {
+          "id": "evidence-adequacy",
+          "title": "Measure whether the tests kill mutants of the change",
+          "text": "The `mutation_tests` command, its run at the close and its record.",
+          "covers": [
+            "adequacy"
+          ],
+          "after": [
+            "evidence-binding"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dependencies",
+      "kind": "dependencies",
+      "items": [
+        {
+          "id": "dep-28",
+          "text": "Package 28 (active, every task done) delivered the evidence form, the close and `--verify-evidence`, which this changes. ADR 26 says `speca` does not inspect what changed between the failing and the passing run; a new ADR records that it now does and supersedes that sentence.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "spec",
+              "target": "28"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/26-close-a-task-on-evidence.md"
+            }
+          ]
+        },
+        {
+          "id": "dep-20",
+          "text": "Package 20 (active, every task done) delivered `specrun` and its landing checks, which gain one.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "spec",
+              "target": "20"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/23-drive-the-implementation-loop-with-specrun.md"
+            }
+          ]
+        },
+        {
+          "id": "dep-19",
+          "text": "Package 19 (active, every task done) delivered the tree id the runs record.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "spec",
+              "target": "19"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/22-run-the-gate-with-speca.md"
+            }
+          ]
+        },
+        {
+          "id": "dep-issues",
+          "text": "Issue #190 (a forced close leaves no record) is closed by the durable record. Issues #191, #192 and #193 are related and stay open.",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "glossary",
+      "kind": "glossary",
+      "items": [
+        {
+          "id": "gl-red",
+          "text": "**failing run**: the run of a test recorded by the evidence call, before the task's implementation; also called the red run.",
+          "suggested": true
+        },
+        {
+          "id": "gl-green",
+          "text": "**passing run**: the run recorded by the close.",
+          "suggested": true
+        },
+        {
+          "id": "gl-mutant",
+          "text": "**mutant**: a copy of the code with one small change (an operator, a constant, a removed statement). A test suite kills a mutant when a test fails on it.",
+          "suggested": true
+        },
+        {
+          "id": "gl-requires",
+          "text": "**requires evidence**: said of a package that is active and has a `contract_hash` (ADR 26).",
+          "suggested": true
+        }
+      ]
+    }
+  ]
+}
