@@ -1,0 +1,536 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "37",
+  "spec_name": "evidence_binding",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "The test that passes is the test that failed",
+      "rationale": "A failing run recorded by test name says nothing once the test's file can be rewritten before the close.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "`speca <package> --task N --evidence <file>` is called with an entry that names `files`, each a regular file under the repository's top level",
+          "action": "record with that entry, in the file's order, each named file's repository-relative path and the SHA-256 of its bytes at the call",
+          "contract": "exit code 0; the entry in `progress.json` and in `result.tasks[].evidence` holds `files: [{path, red}]`, `red` 64 lowercase hex digits equal to the file's SHA-256",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go",
+              "task 1 in_progress, its test failing"
+            ],
+            "pseudocode": "in cmd/speca/evidence_test.go beside TestEvidence_RecordsTheFailingRunOfEachTest: write a/x_test.go; r = speca(pkg, --task 1 --evidence {covers REQ-1.1, tests [T1], files [a/x_test.go]}); assert r.code == 0; e = progress.tasks[0].evidence[0]; assert e.files == [{path: 'a/x_test.go', red: sha256(a/x_test.go)}]; assert the report's entry holds the same"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "unwanted",
+          "condition": "an evidence file's entry names in `files` a path that does not exist, is a directory, is absolute, leaves the repository through `..`, is empty or longer than 500 characters, names more than 20 files or one file twice, or carries a `changed_after_red` that is empty, longer than 500 characters or on an entry with no `files`",
+          "action": "refuse the call as a usage error that names the entry and the fault, and write nothing",
+          "contract": "exit code 2; `error.message` names the entry's number and the path or field at fault; `progress.json` is byte for byte as before",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/evidence_test.go, new cases of the table of TestEvidence_RefusesAMalformedCallBeforeReadingThePackage and, for the faults that need the repository, a table beside it: {files ['gone_test.go']; files ['a/'] a directory; files ['/etc/hosts']; files ['../out_test.go']; files ['']; a path of 501 characters; 21 files; the same file twice; changed_after_red ''; changed_after_red of 501 characters; changed_after_red with no files}: assert code == 2; assert error.message contains 'entry 1' and the path or 'changed_after_red'; assert progress.json bytes unchanged"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "event_driven",
+          "condition": "`--state done` is called for a task every recorded file of which has the bytes of its `red` hash",
+          "action": "close the task as a close without `files` does, with no warning about its files",
+          "contract": "exit code 0; the task is `done`; `warnings` holds no `evidence_test_changed`",
+          "check": {
+            "same_as": "REQ-1.4"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "unwanted",
+          "condition": "`--state done` is called for a task with a recorded file whose bytes no longer hash to its `red`, or which is gone, in an entry without `changed_after_red`",
+          "action": "refuse the close, naming each such file and the two ways on: record the evidence again, or declare `changed_after_red`",
+          "contract": "exit code 1; `error.stage` is `evidence`; `error.message` names every changed file and contains `--evidence` and `changed_after_red`; no task changed state and `progress.json` is byte for byte as before",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go",
+              "task 1 in_progress with a failing run recorded with files [a/x_test.go]"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go beside TestTask_RefusesToCloseATaskWithoutItsEvidence, a table over what happens to a/x_test.go between the evidence call and the close, the test passing at the close in every case: {untouched -> code 0, state done, no evidence_test_changed warning; one byte appended -> refused; deleted -> refused; two entries, the file of the second changed -> refused naming only that file}: for refused assert code == 1, error.stage == 'evidence', error.message contains the file, '--evidence' and 'changed_after_red', and progress.json bytes unchanged"
+          }
+        },
+        {
+          "id": "REQ-1.5",
+          "pattern": "event_driven",
+          "condition": "the evidence call is made again for a task, and a test's entry names a file whose bytes no longer hash to the `red` recorded for it, the entry carrying no `changed_after_red`",
+          "action": "discard that test's failing run and judge the test as on a first call: record the run as its failing run with the files' new hashes when it fails, and refuse the call when it passes and its entry has no `no_red`",
+          "contract": "when the test fails: exit code 0, `failed.at` is the time of this call and `files[].red` the new hash; when it passes without `no_red`: exit code 1, `error.stage` is `evidence`, the message names the test, and `progress.json` is unchanged",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go",
+              "a first evidence call recorded T1 failing with files [a/x_test.go]"
+            ],
+            "pseudocode": "in cmd/speca/evidence_test.go beside TestEvidence_RefusesATestThatDidNotFailFirst, a table over a second evidence call after a/x_test.go was changed: {the test still fails -> code 0, failed.at == the second call's time, files[0].red == sha256(new bytes); the test passes -> code 1, error.stage 'evidence', message contains the test, progress unchanged; the test passes and the entry has no_red -> code 0, no failed; the file unchanged and the test passes -> code 0, failed.at still the first call's (the kept run)}"
+          }
+        },
+        {
+          "id": "REQ-1.6",
+          "pattern": "event_driven",
+          "condition": "the evidence call is made again with an entry that carries `changed_after_red` and names a file whose bytes no longer hash to its recorded `red`",
+          "action": "keep the failing run and the `red` hashes of that entry and store the reason with it",
+          "contract": "exit code 0; the entry holds `changed_after_red` as given, `failed.at` and `files[].red` as the first call recorded them",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/evidence_test.go: first call records T1 failing with files [a/x_test.go]; change the file so that T1 passes; r = second call with the same entry plus changed_after_red 'the assertion compared the wrong field'; assert r.code == 0; e = progress entry; assert e.changed_after_red == the reason; assert e.tests[0].failed.at == first call's; assert e.files[0].red == sha256(first bytes)"
+          }
+        },
+        {
+          "id": "REQ-1.7",
+          "pattern": "event_driven",
+          "condition": "`--state done` is called for a task with an entry that carries `changed_after_red` and a file whose bytes no longer hash to its `red`",
+          "action": "close the task, store the file's hash at the close as `green` beside its `red`, and warn at medium severity, naming the entry and the files",
+          "contract": "exit code 0; the task is `done`; the changed file's record holds `red` and `green`, different; `warnings` holds one `evidence_test_changed` of severity `medium` whose message names the entry's `covers`, the file and the reason",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go beside TestTask_WarnsOfEachExemptEntryAtTheClose: after the two evidence calls of the check above, r = speca(pkg, --task 1 --state done); assert r.code == 0 and state done; f = entry.files[0]; assert f.green == sha256(current bytes) and f.green != f.red; w = warnings with code evidence_test_changed; assert len(w) == 1, w[0].severity == 'medium', message contains 'REQ-1.1', 'a/x_test.go' and the reason"
+          }
+        },
+        {
+          "id": "REQ-1.8",
+          "pattern": "event_driven",
+          "condition": "`--state done` closes an implement task with an entry that names no `files`",
+          "action": "close the task and warn at low severity, naming each such entry",
+          "contract": "exit code 0; `warnings` holds one `evidence_files_unnamed` of severity `low` per such entry, naming its `covers`; the close of an integration task with such an entry holds none",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go beside TestTask_ClosesATaskOnItsEvidence and TestTask_ClosesTheIntegrationTaskOnItsSmokeTests: {implement task, two entries, one without files -> one evidence_files_unnamed, severity low, naming that entry's covers; implement task, every entry with files -> none; integration task, entry without files -> none}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "The change lies between the two runs",
+      "rationale": "A passing run on the tree of the failing run, or after a change to nothing but the tests, is not evidence of an implementation.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "event_driven",
+          "condition": "the evidence call is made for an implement task in a git work tree",
+          "action": "record with the task, for every file its `touches` names, the path and the SHA-256 of its bytes, a path that names nothing as absent, and for a `touches` entry that is a directory every file under it that git lists as tracked or as untracked and not ignored",
+          "contract": "the task's entry in `progress.json` holds `touched`, sorted by path, each `{path, sha256}` or `{path, absent: true}`; an ignored file under a touched directory is not in it",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/evidence_test.go: the task's touches are ['a/impl.go' (exists), 'a/new.go' (does not), 'b' (a directory holding b/one.go tracked, b/two.go untracked, b/x.log ignored)]; r = evidence call; assert progress.tasks[0].touched == [{a/impl.go, sha}, {a/new.go, absent}, {b/one.go, sha}, {b/two.go, sha}]"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "unwanted",
+          "condition": "the files a task's `touches` name number more than 200 at the evidence call",
+          "action": "record no `touched` for the task and warn at low severity that its `touches` were not hashed",
+          "contract": "exit code 0; the task's entry has no `touched`; `warnings` holds one `evidence_touches_unhashed` of severity `low` giving the count and the limit of 200; with exactly 200 files `touched` holds 200 entries and there is no such warning",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/evidence_test.go, a table over the number of files in the touched directory b: {200 -> len(touched) == 200, no evidence_touches_unhashed; 201 -> no touched, one evidence_touches_unhashed, severity low, message contains '201' and '200'}"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "`--state done` is called while the working tree's tree id equals the tree id of the failing run of one of the task's tests",
+          "action": "refuse the close, saying that nothing changed since the test failed and that a test which passes on the tree it failed on is not deterministic",
+          "contract": "exit code 1; `error.stage` is `evidence`; `error.message` names the test and contains `nothing changed`; `progress.json` is byte for byte as before",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go",
+              "the fake evidence command keeps its answers outside the work tree, so the tree id does not move"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go beside TestTask_RefusesToCloseATaskWithoutItsEvidence: the fake evidence command answers fail at the evidence call and pass at the close with the tree untouched between them; r = speca(pkg, --task 1 --state done); assert r.code == 1; assert error.stage == 'evidence'; assert error.message contains the test and 'nothing changed'; assert progress.json bytes unchanged"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "unwanted",
+          "condition": "`--state done` is called for an implement task every entry of which names `files`, whose `touched` holds at least one file outside those `files`, and no such file has changed, appeared or disappeared since the evidence call",
+          "action": "refuse the close, saying that only tests changed since the failing run, how many touched files were compared, and that `--force` closes without the checks",
+          "contract": "exit code 1; `error.stage` is `evidence`; `error.message` contains `only tests changed`; `error.fix_hint.flag` is `--force`; `progress.json` is byte for byte as before",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go, a table over what changed between the evidence call and the close, touches ['a/impl.go', 'a/new.go', 'a/x_test.go'], the entry's files ['a/x_test.go'] declared changed_after_red where it changes, the test passing at the close: {only a/x_test.go changed -> refused, message contains 'only tests changed', fix_hint.flag '--force', progress unchanged; a/impl.go changed -> done; a/new.go created -> done; a/impl.go deleted -> done; only an untouched file c/other.go changed -> refused; an entry without files and only c/other.go changed -> done; touches ['a/x_test.go'] alone and only it changed -> done; touched not recorded (201 files) -> done}"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "optional",
+          "condition": "an entry of the task names no `files`, or the task has no `touched`, or every file of `touched` is among the entries' `files`",
+          "action": "close the task without comparing the touched files",
+          "contract": "exit code 0; the task is `done`; no refusal for tests alone having changed",
+          "check": {
+            "same_as": "REQ-2.4"
+          }
+        },
+        {
+          "id": "REQ-2.6",
+          "pattern": "unwanted",
+          "condition": "the evidence call or the close is made outside a git work tree",
+          "action": "record no tree id and no `touched`, apply neither the rule of the unchanged tree nor the rule of the tests alone, and warn at the close at low severity that no tree could be read",
+          "contract": "exit code 0 for a close whose tests pass; the runs have no `tree`; the task has no `touched`; `warnings` of the close holds one `evidence_no_tree` of severity `low`",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence in a directory outside any git work tree"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go: the package is in a temporary directory that is not a git work tree; evidence call, then make the test pass, then r = close; assert r.code == 0 and state done; assert failed.tree and passed.tree absent and no touched; assert one evidence_no_tree warning, severity low"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "Exemptions and forced closes stay visible",
+      "rationale": "A warning in the output of one call is gone when the call returns; what a close left unchecked has to be readable afterwards.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "event_driven",
+          "condition": "`--state done --force` closes a task of a package that requires evidence",
+          "action": "store with the task the time of the close as `forced`, beside the high warning it gives today, and remove it when the task moves back to `pending`",
+          "contract": "the task's entry in `progress.json` holds `forced`, an RFC 3339 time, and `result.tasks[]` shows it; after `--state pending` the entry has neither `forced` nor `evidence`; a forced close in a package that does not require evidence stores no `forced`",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go, extending TestTask_ForceClosesWithoutTheChecks and TestTask_ReopeningATaskRemovesItsEvidence: r = speca(pkg, --task 1 --state done --force); assert parse_rfc3339(progress.tasks[0].forced); assert the report's task 1 has forced; assert the task_evidence_forced warning is still there; speca(pkg, --task 1 --state pending --force); assert entry has no forced and no evidence; the same close in a package without contract_hash -> no forced"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "event_driven",
+          "condition": "`speca <package>` reports a package that requires evidence",
+          "action": "report in `result.evidence_summary` the number of done tasks, of forced closes, of entries with `no_red`, of entries with `changed_after_red`, of entries of implement tasks with no `files`, and of distinct tests of implement tasks with no failing run",
+          "contract": "`result.evidence_summary` is `{done_tasks, forced, no_red, changed_after_red, files_unnamed, tests_without_failing_run}`, six non-negative integers; a package that does not require evidence has no `evidence_summary`",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/report_test.go beside TestReport_ShowsEachTasksEvidence: a package with task 1 done on evidence (two entries: one with no_red and no files, one with files and changed_after_red; three tests, one without failed), task 2 done forced, task 3 pending; r = speca(pkg); assert r.result.evidence_summary == {done_tasks: 2, forced: 1, no_red: 1, changed_after_red: 1, files_unnamed: 1, tests_without_failing_run: 1}; a package without contract_hash -> evidence_summary absent"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "event_driven",
+          "condition": "`speca --list` lists a package that requires evidence",
+          "action": "give that package's entry the same `evidence_summary` as its report",
+          "contract": "the entry of `result.packages[]` holds `evidence_summary` equal to the report's; the entry of a package that does not require evidence holds none",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/list_test.go, extending TestList_Entries with the package of the report's check and one without contract_hash: assert packages[i].evidence_summary == speca(pkg).result.evidence_summary for the first and absent for the second"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "event_driven",
+          "condition": "`speca <package> --verify-evidence` is called on a package that requires evidence and holds a done task that has no evidence or was closed with `--force`",
+          "action": "list each such task as unverified with the reason, run the tests of every other done task as today, and answer `fail`",
+          "contract": "exit code 0; `result.evidence_check.verdict` is `fail`; each such task is in `evidence_check.tasks` with `unverified` set to `forced` or `no evidence` and no tests; the tests of the other done tasks carry their status",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/verify_test.go beside TestVerifyEvidence_RunsEveryRecordedTestOfEveryDoneTask, a table: {task 1 done on evidence and passing, task 2 done forced -> verdict fail, tasks[1].unverified == 'forced', tasks[0].evidence[0].tests[0].status == 'pass'; task 2 done with no evidence and no forced (progress written by hand) -> verdict fail, unverified 'no evidence'; every done task with passing evidence -> pass; the same two packages without contract_hash -> not_run when no task has evidence, pass otherwise, no unverified}"
+          }
+        },
+        {
+          "id": "REQ-3.5",
+          "pattern": "optional",
+          "condition": "the package does not require evidence",
+          "action": "answer `--verify-evidence` as before this change: a done task without evidence is left out, and `not_run` when no done task has any",
+          "contract": "`evidence_check` holds no `unverified` task; `verdict` is `not_run` with a reason when no done task has evidence",
+          "check": {
+            "same_as": "REQ-3.4"
+          }
+        },
+        {
+          "id": "REQ-3.6",
+          "pattern": "unwanted",
+          "condition": "`speca <package> --status sealed` is called without `--force` on a package with a task that holds `forced`",
+          "action": "refuse the move, naming the forced tasks",
+          "contract": "exit code 1; `error.stage` is `status`; `error.message` names each forced task's id; `error.fix_hint.flag` is `--force`; no file of the package changed",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package that requires evidence, in a git work tree, with the fake evidence command of cmd/speca/helpers_test.go"
+            ],
+            "pseudocode": "in cmd/speca/status_checks_test.go, a new case of TestStatus_RefusesWhatTheChecksOfTheTargetRefuse and of TestStatus_ForceGoesPastTheChecksItOverrides: every task done, task 2 forced: r = speca(pkg, --status sealed); assert r.code == 1, error.stage == 'status', message contains 'task 2', fix_hint.flag == '--force', the package's files unchanged; r = speca(pkg, --status sealed --force); assert status sealed and one task_evidence_forced warning, severity high, naming task 2"
+          }
+        },
+        {
+          "id": "REQ-3.7",
+          "pattern": "event_driven",
+          "condition": "`--status sealed --force` is called on a package with a task that holds `forced`",
+          "action": "seal the package and warn at high severity, naming the forced tasks",
+          "contract": "exit code 0; the status is `sealed`; `warnings` holds one `task_evidence_forced` of severity `high` naming each forced task",
+          "check": {
+            "same_as": "REQ-3.6"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "The loop checks the evidence itself",
+      "rationale": "The loop called a package landed on state the session wrote; the session's own verification is prose a model reports about itself.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "event_driven",
+          "condition": "a session has ended, the landing checks hold and the package requires evidence",
+          "action": "run `speca <package> --verify-evidence`, with `speca` from the `PATH` and the repository's root as its directory, before recording the package landed, and on the verdict `pass` record it landed with the verdict on its ledger line",
+          "contract": "the ledger gains one landed line for the package with `evidence` set to `pass`; `speca` was called once, after the session ended and before the line was written",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a repository with one open package, the fake session that lands it, and a fake speca"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go beside TestLoop_GoesOnWhenAPackageLandedWhateverTheExitCode, with a fake speca on the run's PATH that records its arguments and directory and prints an envelope with the verdict it is told: a table {package with contract_hash, fake answers pass -> one landed ledger line with evidence 'pass', the fake called once with [<package dir>, --verify-evidence] in the root; package without contract_hash -> landed, no evidence on the line, the fake never called}"
+          }
+        },
+        {
+          "id": "REQ-4.2",
+          "pattern": "unwanted",
+          "condition": "that call answers the verdict `fail`",
+          "action": "stop the loop with the reason `evidence failed`, naming every test that is not `pass` with its status and every unverified task, and record nothing as landed",
+          "contract": "the run's outcome is stopped with reason `evidence failed`; the result names each failing test and each unverified task; the ledger has no landed line for the package; the exit code is that of a failed landing check",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "as above"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go beside TestLoop_StopsAtTheFirstLandingCheckThatFails: the fake speca answers fail with test ./a:TestX 'fail' and task 2 unverified 'forced'; r = run; assert r.reason == 'evidence failed'; assert the stop's text contains './a:TestX', 'fail' and 'task 2'; assert no landed line in the ledger; assert the exit code equals that of the 'tasks still open' case"
+          }
+        },
+        {
+          "id": "REQ-4.3",
+          "pattern": "unwanted",
+          "condition": "`speca` is not on the `PATH`, or exits with a code other than 0, or prints no envelope with an `evidence_check`, or answers `not_run`, or is still running after 30 minutes",
+          "action": "stop the loop with the reason `evidence not run` and what `speca` gave as its reason or how the call failed, ending a call still running with every process it started, and record nothing as landed",
+          "contract": "the run's outcome is stopped with reason `evidence not run`; the result holds the cause; no landed line; after a call that ran out of time no process it started is alive",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "as above"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go, a table over the fake speca: {absent from PATH -> cause contains 'speca' and 'PATH'; exits 1 with an error envelope -> cause contains its error.message; prints 'not json' -> cause says the output was not read; answers not_run with reason 'no runner' -> cause contains 'no runner'; sleeps past the limit, the limit set to 200ms through the host for the test, having started a child that writes its pid -> cause contains 'still running', and the child is not alive}: assert reason == 'evidence not run' and no landed line"
+          }
+        },
+        {
+          "id": "REQ-4.4",
+          "pattern": "optional",
+          "condition": "the package does not require evidence",
+          "action": "record the landing as before this change, without calling `speca`",
+          "contract": "the package is recorded landed; its ledger line has no `evidence`; no `speca` process was started",
+          "check": {
+            "same_as": "REQ-4.1"
+          }
+        },
+        {
+          "id": "REQ-4.5",
+          "pattern": "event_driven",
+          "condition": "a run starts and finds a step of an earlier run whose landing checks hold and which is not yet recorded landed, for a package that requires evidence",
+          "action": "make the same call and apply the same three outcomes before recording it",
+          "contract": "with the verdict `pass` the resumed landing is recorded with `evidence` `pass`; with `fail` the run stops with `evidence failed` and the step stays the stopped step",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "as above"
+            ],
+            "pseudocode": "in internal/specrun/state_test.go beside TestState_ResumesTheRunningStepFromTheRepository and TestLabels_AResumedLandingIsCheckedToo: a state file with a running step whose package the repository shows landed; {fake speca answers pass -> landed line with resumed_from and evidence 'pass'; answers fail -> reason 'evidence failed', no landed line, a third run stops at the same step}"
+          }
+        },
+        {
+          "id": "REQ-4.6",
+          "pattern": "event_driven",
+          "condition": "`specrun --dry-run` is called and the next package requires evidence",
+          "action": "name the verification call in what the step would do, and start no process",
+          "contract": "the dry run's result names `speca <package> --verify-evidence` for the next step; the fake speca was not called; nothing in the repository or the state changed",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "as above"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go, extending TestLoop_DryRunChangesNothing: assert the result's next step names 'speca' and '--verify-evidence' for a package with contract_hash and not for one without; assert the fake speca recorded no call"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-5",
+      "title": "The format stays version 3",
+      "rationale": "Packages written before this change, and the tools that read them, must go on working.",
+      "system": "afspec",
+      "criteria": [
+        {
+          "id": "REQ-5.1",
+          "pattern": "ubiquitous",
+          "action": "for any package that validated before this change, give the same verdict, and accept as valid a `progress.json` whose evidence entries carry `files` and `changed_after_red` and whose task entries carry `touched` and `forced`",
+          "contract": "`Validate` returns no error for the fixtures under `afspec/testdata` that returned none, and none for a progress file holding the four fields in their documented shapes",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in afspec/validate_test.go, extending TestValidate_TakesTheEvidenceAndTheContractHashAsOptional: a table {the fixture as it is; its progress with an entry holding files [{path, red}] and [{path, red, green}] and changed_after_red; a task holding touched [{path, sha256}, {path, absent: true}] and forced '2026-12-11T10:00:00Z'}: assert Validate(spec).Valid and no error"
+          }
+        },
+        {
+          "id": "REQ-5.2",
+          "pattern": "unwanted",
+          "condition": "a `progress.json` holds one of those fields in another shape: a `red`, `green` or `sha256` that is not 64 lowercase hex digits, an empty `path`, a `files` list that is empty or longer than 20, a `touched` entry with both `sha256` and `absent` or neither, a `changed_after_red` that is empty or longer than 500 characters, or an empty `forced`",
+          "action": "report the package invalid with a schema error that names the value",
+          "contract": "`Validate` returns `Valid` false with one `json_schema` error on `progress.json` whose message names the JSON pointer of the value",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in afspec/validate_test.go, a table of one bad value each: {red 'abc'; green of 63 digits; sha256 in upper case; path ''; files []; files of 21; touched {path, sha256, absent: true}; touched {path}; changed_after_red ''; changed_after_red of 501 characters; forced ''}: assert not Valid; assert exactly one error, check 'json_schema', artifact 'progress.json', message contains the pointer of that value"
+          }
+        },
+        {
+          "id": "REQ-5.3",
+          "pattern": "ubiquitous",
+          "action": "for any task move, keep the `files`, `changed_after_red`, `touched` and `forced` of every task the move does not reopen as they were",
+          "contract": "after `SaveProgress` following a move of another task, the bytes of each untouched task's entry are as before",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in afspec/task_test.go, extending TestTransitionTask_KeepsEveryTasksEvidence: task 1 done with files, changed_after_red, touched and forced; move task 2 pending -> in_progress and save; reload; assert task 1's entry deep-equals what it was"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "An implementer changes a test after its failing run and is held to say so",
+      "steps": [
+        {
+          "actor": "implementer",
+          "action": "runs `speca <package> --task 1 --evidence <file>` with each entry's test files named, before implementing"
+        },
+        {
+          "actor": "speca",
+          "action": "runs the tests through go test, sees them fail, and records the failing runs with the hashes of the named files and of the task's touched files"
+        },
+        {
+          "actor": "implementer",
+          "action": "implements the task, edits one test file, and runs `speca <package> --task 1 --state done`"
+        },
+        {
+          "actor": "speca",
+          "action": "refuses the close, naming the changed test file"
+        },
+        {
+          "actor": "implementer",
+          "action": "records the evidence again with `changed_after_red` and closes the task"
+        },
+        {
+          "actor": "speca",
+          "action": "closes the task with an `evidence_test_changed` warning and reports the package's `evidence_summary`"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "speca binary",
+          "afspec",
+          "git",
+          "go test"
+        ],
+        "setup": [
+          "a Go module in a git work tree holding an active package with a contract_hash, as the evidence end-to-end test of cmd/speca/e2e_test.go builds it"
+        ],
+        "end_state": [
+          "task 1 is done in progress.json, its entry holding files with red and green, changed_after_red and touched",
+          "`speca <package>` reports evidence_summary with changed_after_red 1 and forced 0",
+          "`speca <package> --verify-evidence` answers pass"
+        ],
+        "pseudocode": "in cmd/speca/e2e_test.go beside TestAnImplementerClosesATaskOnItsEvidenceAndChecksItAgain, with the built binary: write a failing x_test.go; exec speca --task 1 --state in_progress; exec --evidence {files [x_test.go]}; write impl.go and change x_test.go; r = exec --state done; assert r.code == 1 and message contains 'x_test.go'; exec --evidence with changed_after_red; r = exec --state done; assert state done and an evidence_test_changed warning; s = exec speca pkg; assert s.result.evidence_summary.changed_after_red == 1; v = exec --verify-evidence; assert verdict pass"
+      }
+    },
+    {
+      "id": "PATH-2",
+      "title": "An operator's loop refuses a landing whose evidence does not hold",
+      "steps": [
+        {
+          "actor": "operator",
+          "action": "runs `specrun` on a repository whose next package requires evidence"
+        },
+        {
+          "actor": "session",
+          "action": "implements the package, closing one task with `--force`, and merges it into the base branch"
+        },
+        {
+          "actor": "specrun",
+          "action": "finds the landing checks hold and runs `speca <package> --verify-evidence` on the base branch"
+        },
+        {
+          "actor": "speca",
+          "action": "runs the recorded tests of every done task and answers `fail`, the forced task unverified"
+        },
+        {
+          "actor": "specrun",
+          "action": "stops with `evidence failed`, names the task, and writes no landed line to the ledger"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "specrun",
+          "speca binary",
+          "afspec",
+          "git",
+          "go test"
+        ],
+        "setup": [
+          "a Go module in a git work tree with one active package that requires evidence",
+          "the fake session of internal/specrun/helpers_test.go, scripted to close task 1 on real evidence and task 2 with --force, then merge",
+          "the speca binary built once for the test and put on the run's PATH"
+        ],
+        "end_state": [
+          "specrun's result is stopped with reason `evidence failed` and names task 2",
+          "the ledger holds no landed line for the package",
+          "a second run, after task 2 was reopened and closed on evidence, records the landing with evidence pass"
+        ],
+        "pseudocode": "in internal/specrun/main_test.go (new test, building ./cmd/speca once as cmd/speca/e2e_test.go builds its binary): r = specrun(root); assert r.reason == 'evidence failed' and the stop names 'task 2'; assert no landed line; reopen task 2, record its evidence and close it with the real speca, commit; r = specrun(root); assert a landed line with evidence 'pass'"
+      }
+    }
+  ]
+}
