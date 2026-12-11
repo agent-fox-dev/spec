@@ -443,7 +443,9 @@ calls `Spec.SaveProgress`, which writes `progress.json` alone, through a tempora
 file it renames, so that a task move touches no artifact of the contract and no
 `spec.md` (format v3 §8.7). The status form's writes go through `Transition`,
 `Supersede` and `Save`, which write every artifact and the render in the library's
-canonical encoding, with mode `0600` afterwards. A call that is refused, and a dry
+canonical encoding, each file with the mode it had before. Both saves go
+through `replaceFiles` (`afspec/replace.go`), which puts back the files
+already renamed when a later rename fails (ADR 38). A call that is refused, and a dry
 run, write nothing. Nothing outside the files that write may call `SaveProgress`,
 `Save`, `Transition`, `Supersede` or `MigrateV2` (`task.go`, `migrate.go` and the
 status form's files); a test of the sources checks it, and checks that the other

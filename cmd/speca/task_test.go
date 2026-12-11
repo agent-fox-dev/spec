@@ -788,10 +788,10 @@ func TestTask_SetsUpdatedAtOnEveryWrite(t *testing.T) {
 }
 
 // A write goes through Spec.SaveProgress, which writes progress.json alone:
-// that file is replaced by a temporary one renamed over it, so it has that
-// one's mode, and every other file of the package is the file it was, with
-// the content and the mode it had.
-func TestTask_AMoveRewritesProgressAloneAtMode0600(t *testing.T) {
+// that file is replaced by a temporary one renamed over it, with the mode it
+// had, and every other file of the package is the file it was, with the
+// content and the mode it had.
+func TestTask_AMoveRewritesProgressAlone(t *testing.T) {
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	files := []string{"prd.md", afspec.RequirementsFileName, afspec.TasksFileName, afspec.ProgressFileName}
@@ -824,8 +824,8 @@ func TestTask_AMoveRewritesProgressAloneAtMode0600(t *testing.T) {
 		if os.SameFile(before[i], info) {
 			t.Errorf("%s was not replaced", f)
 		}
-		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-			t.Errorf("%s has mode %v; want 0600, the temporary file's", f, info.Mode().Perm())
+		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o644 {
+			t.Errorf("%s has mode %v; want 0644, the mode it had", f, info.Mode().Perm())
 		}
 	}
 	if exists(filepath.Join(dir, afspec.RenderedFileName)) {

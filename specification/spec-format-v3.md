@@ -93,7 +93,13 @@ with no scope and no budget, under one header line and a blank line:
 ```
 
 It is generated, not canonical: every save of the package writes it, in the
-same all-or-nothing write as the artifacts. It renders the contract and never
+same all-or-nothing write as the artifacts. All-or-nothing means: a save
+that fails leaves every file as it was, and a file it writes keeps the mode
+of the file it replaces. A save is several renames, with the render last, so
+a writer that dies between two of them leaves new and old files side by
+side, and a `spec.md` that is not their render wherever they differ in
+something it shows. Rule `rendered` reports that, and such a package is
+restored from version control, not rendered again. It renders the contract and never
 the progress, so a task move leaves it byte for byte as it was. It is never
 read as data, and is not part of the package's contract; rule `rendered`
 (§10.2) reports one that is missing or no longer the render, and
