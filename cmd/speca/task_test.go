@@ -728,6 +728,47 @@ func TestTask_SaveErrors(t *testing.T) {
 	}
 }
 
+// Two calls claim one task at the same moment: the second reads the package
+// before the first has written. The first writes; the second is refused as a
+// conflict, retryable, writes nothing over the first, and on its next run is
+// told by the state machine that the task is taken.
+func TestTask_OneOfTwoClaimsMadeAtTheSameMomentIsRefused(t *testing.T) {
+	root := newRepo(t)
+	dir := pkgDir(root, "09_agent_mode")
+	setTasks(t, dir, planTask(1, "pending", nil), planTask(2, "pending", []int{}))
+
+	// The first call's write is held until another call has claimed the task.
+	var other envelope.AdminEnvelope
+	var otherCode int
+	raced := false
+	failWith(t, &saveProgress, func(spec *afspec.Spec, to string) error {
+		if !raced {
+			raced = true
+			other, otherCode, _ = run(t, "--dir", root, "09", "--task", "1", "--state", "in_progress")
+		}
+		return spec.SaveProgress(to)
+	})
+	env, code, _ := run(t, "--dir", root, "09", "--task", "1,2", "--state", "in_progress")
+
+	if otherCode != cli.ExitOK {
+		t.Fatalf("the call that wrote first: code %d, %+v", otherCode, other.Error)
+	}
+	e := env.Error
+	if code != cli.ExitFailed || e == nil || e.Stage != "task" || e.Category != envelope.CategoryConflict || !e.Retryable {
+		t.Fatalf("the call that wrote second: code %d, error %+v; want a retryable conflict at stage task", code, e)
+	}
+	saysAll(t, nil, e.Message, "another call", afspec.ProgressFileName, "nothing was written")
+	if got := onDisk(t, dir); got[1] != "in_progress" || got[2] != "pending" {
+		t.Errorf("states on disk %v; want task 1 claimed once and task 2 untouched", got)
+	}
+	if r := env.Result; r == nil || len(r.Tasks) == 0 || r.Tasks[0].State != "in_progress" || len(r.Changes) != 0 {
+		t.Errorf("result %+v; want the report of the package as the other call left it, without changes", r)
+	}
+
+	// Run again, the call is judged on what is there now.
+	refusedWithReport(t, root, "task", envelope.CategoryLifecycle, "09", "--task", "1", "--state", "in_progress")
+}
+
 // A change sets updated_at, which is progress.json's, to now, in UTC, in RFC
 // 3339, every time, and the progress is written with it.
 func TestTask_SetsUpdatedAtOnEveryWrite(t *testing.T) {

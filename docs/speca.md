@@ -428,9 +428,16 @@ Every named move is checked before any is made, and **either every move is made
 or none is**. A move the machine does not allow refuses the whole call. A claim
 of a task that is already `in_progress` is such a move, which makes the machine
 the compare-and-set two agents need: of two calls that follow one another, the
-second is refused, and learns that the task is taken. There is no lock: two calls
-that read the package at the same moment both see the task pending, both claim
-it, and the last to write is the one whose files stand.
+second is refused, and learns that the task is taken. Two calls that read the
+package at the same moment both see the task pending, and only one of them
+writes: a write is made only while `progress.json` is still the file the call
+read, and the compare and the write are one step under a lock on the package
+directory. The other call is refused at stage `task` in the category
+`conflict`, which is retryable, with nothing written; run again, it reads the
+package as the first call left it and is refused as any later claim is. The
+same holds for a close whose tests ran while another call wrote, for the
+evidence form, and for a `--status` call (stage `status`): none of them writes
+over a change it did not read (ADR 37).
 
 The checks run in this order, and each stops the call:
 
@@ -458,7 +465,9 @@ The checks run in this order, and each stops the call:
    package whose progress file holds any would lose them. That is refused,
    listing each key (`progress.json /my_key`), unless `--force` is given. The
    other artifacts are not written by a task move, so their keys are safe. A
-   package that does not validate for another reason still takes the change.
+   package that does not validate for another reason still takes the change;
+9. the write (stage `task`, category `conflict`): refused, with nothing
+   written, when another call changed `progress.json` since this one read it.
 
 **`--force`** applies when `--state` is `done` or `pending`: a move the machine
 refuses is then made with the library's own bypasses, `CompleteTaskStates` or

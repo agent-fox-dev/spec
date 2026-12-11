@@ -213,6 +213,13 @@ const (
 )
     Why the rounds of a review stopped.
 
+const CategoryConflict = "conflict"
+    CategoryConflict is a write that was not made because the package's
+    progress.json changed between the call's read of it and its write: another
+    call moved a task or recorded evidence meanwhile. Nothing was written.
+    It is retryable: the same call, run again, reads the package as it is now
+    and is judged on that.
+
 const CategoryEvidence = "evidence"
     CategoryEvidence is a call of speca's evidence form, or a close of a task
     in a package that requires evidence, refused on what its tests showed or
@@ -243,7 +250,7 @@ FUNCTIONS
 
 func RetryableFor(category string) bool
     RetryableFor reports whether an error of the given category can succeed if
-    re-run unchanged. Only "api" and "aborted" are retryable.
+    re-run unchanged. Only "api", "aborted" and "conflict" are retryable.
 
 func Sections() []string
     Sections is every section name, in the order the format renders them.

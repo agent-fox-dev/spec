@@ -99,6 +99,11 @@ type Spec struct {
 	// on a package it never wrote.
 	fromDisk bool
 
+	// seen is the progress file as LoadSpec read it, or as the last save of
+	// this Spec or a copy of it wrote it; nil for a Spec not read from disk.
+	// A save compares the file with it before it writes (stale.go).
+	seen *progressStamp
+
 	// loaded holds an immutable snapshot of identity fields captured at load
 	// time (or at activation via Transition). Non-nil when the spec was loaded
 	// in an active state or transitioned to active, enabling Save to reject
@@ -166,6 +171,16 @@ func LoadSpec(dir string) (*Spec, error) {
 	// progress.json is the one file a package may lack: a package written by
 	// hand, or by a program that writes the contract alone, has every task
 	// pending until the first save writes it.
+	// The stamp is taken before the file is decoded: a change between the
+	// two is then met by a save as a conflict, never missed.
+	seen, err := readProgressStamp(dir)
+	if err != nil {
+		return nil, &LoadError{
+			Msg:  fmt.Sprintf("cannot read %s: %s", ProgressFileName, err),
+			File: filepath.Join(dir, ProgressFileName),
+			Err:  &SpecError{Msg: fmt.Sprintf("cannot read %s: %s", ProgressFileName, err)},
+		}
+	}
 	var progress *ProgressV3Json
 	progressPath := filepath.Join(dir, ProgressFileName)
 	if _, statErr := os.Stat(progressPath); statErr == nil {
@@ -213,6 +228,7 @@ func LoadSpec(dir string) (*Spec, error) {
 		unknown:         unknown,
 		extensions:      extensions,
 		fromDisk:        true,
+		seen:            &seen,
 	}
 	if progress != nil {
 		spec.UpdatedAt = progress.UpdatedAt
@@ -302,15 +318,17 @@ func (s *Spec) SaveProgress(dir string) error {
 	if err != nil {
 		return saveFailure("cannot marshal %s: %s", ProgressFileName, err)
 	}
-	tmpPath, err := writeTempFile(dir, ProgressFileName, data)
-	if err != nil {
-		return saveFailure("cannot write temp file for %s: %s", ProgressFileName, err)
-	}
-	if err := os.Rename(tmpPath, filepath.Join(dir, ProgressFileName)); err != nil {
-		os.Remove(tmpPath) //nolint:errcheck // best-effort cleanup
-		return saveFailure("cannot rename temp file to %s: %s", ProgressFileName, err)
-	}
-	return nil
+	return s.writeUnchanged(dir, func() error {
+		tmpPath, err := writeTempFile(dir, ProgressFileName, data)
+		if err != nil {
+			return saveFailure("cannot write temp file for %s: %s", ProgressFileName, err)
+		}
+		if err := os.Rename(tmpPath, filepath.Join(dir, ProgressFileName)); err != nil {
+			os.Remove(tmpPath) //nolint:errcheck // best-effort cleanup
+			return saveFailure("cannot rename temp file to %s: %s", ProgressFileName, err)
+		}
+		return nil
+	})
 }
 
 // checkWritable is what Save and SaveProgress refuse: a sealed, superseded or
@@ -394,6 +412,13 @@ func (s *Spec) saveToDisk(dir string) error {
 	if _, err := os.Stat(dir); err != nil {
 		return saveFailure("cannot access directory: %s", err)
 	}
+	// A full save writes the progress file too, so it is held to the same
+	// compare as a save of the progress alone.
+	return s.writeUnchanged(dir, func() error { return s.writeArtifacts(dir) })
+}
+
+// writeArtifacts is the two-phase write of saveToDisk.
+func (s *Spec) writeArtifacts(dir string) error {
 
 	// Render PRD
 	prdContent := renderPRD(s)

@@ -45,6 +45,13 @@ const (
 // error's fix hint, where there is one, lists what would be allowed.
 const CategoryLifecycle = "lifecycle"
 
+// CategoryConflict is a write that was not made because the package's
+// progress.json changed between the call's read of it and its write: another
+// call moved a task or recorded evidence meanwhile. Nothing was written. It
+// is retryable: the same call, run again, reads the package as it is now and
+// is judged on that.
+const CategoryConflict = "conflict"
+
 // CategoryEvidence is a call of speca's evidence form, or a close of a task
 // in a package that requires evidence, refused on what its tests showed or
 // because they could not be run: a test that did not fail first, one that
@@ -53,9 +60,9 @@ const CategoryLifecycle = "lifecycle"
 const CategoryEvidence = "evidence"
 
 // RetryableFor reports whether an error of the given category can succeed if
-// re-run unchanged. Only "api" and "aborted" are retryable.
+// re-run unchanged. Only "api", "aborted" and "conflict" are retryable.
 func RetryableFor(category string) bool {
-	return category == CategoryAPI || category == CategoryAborted
+	return category == CategoryAPI || category == CategoryAborted || category == CategoryConflict
 }
 
 // FixHint is a machine-usable remedy for a failure.

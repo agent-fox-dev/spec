@@ -76,6 +76,23 @@ func (e *IntentError) Unwrap() error {
 	return e.Err
 }
 
+// ConflictError is returned by a save when the package's progress.json is no
+// longer the one the Spec read: another writer changed it meanwhile. Nothing
+// was written. Loading the package again and repeating the call is the way
+// on; the state machine then judges the move on what the file holds now.
+type ConflictError struct {
+	Msg string
+	Err *SpecError
+}
+
+func (e *ConflictError) Error() string {
+	return fmt.Sprintf("conflict: %s", e.Msg)
+}
+
+func (e *ConflictError) Unwrap() error {
+	return e.Err
+}
+
 // BootstrapError is returned when BootstrapSpec.Finalize fails due to
 // missing artifacts or validation errors.
 type BootstrapError struct {
