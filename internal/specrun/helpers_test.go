@@ -489,15 +489,10 @@ func realPath(t *testing.T, path string) string {
 	return p
 }
 
-func exists(path string) bool {
-	_, err := os.Lstat(path)
-	return err == nil
-}
-
 // logDir is the log directory specrun uses for the fixture when --log-dir is
 // not given.
 func (f *fixture) logDir() string {
-	return filepath.Join(f.cache, "agent-fox", "specrun", filepath.Base(f.root))
+	return filepath.Join(f.cache, "agent-fox", "specrun", repoKey(f.root))
 }
 
 // runDirs are the runs' directories in the default log directory, oldest
@@ -589,7 +584,7 @@ func (f *fixture) stubClock(step time.Duration) {
 
 // statePath is the fixture repository's state file.
 func (f *fixture) statePath() string {
-	return filepath.Join(f.state, "agent-fox", "specrun", filepath.Base(f.root)+".json")
+	return filepath.Join(f.state, "agent-fox", "specrun", repoKey(f.root)+".json")
 }
 
 // earlierRun is the run a state file of writeState says started its step.

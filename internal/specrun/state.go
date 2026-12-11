@@ -1,6 +1,8 @@
 package specrun
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,7 +70,42 @@ type runningStep struct {
 	RunID     string `json:"run_id,omitempty"`
 }
 
-// statePath is the state file of the repository at root: <its name>.json
+// repoKey names a repository in the state and cache directories: its
+// directory's name, for a person to find it by, and the first eight hex
+// digits of the SHA-256 of its path, symbolic links resolved, so that two
+// clones in directories of the same name do not share a state or a log
+// directory (ADR 39).
+func repoKey(root string) string {
+	root = filepath.Clean(root)
+	sum := sha256.Sum256([]byte(resolve(root)))
+	return filepath.Base(root) + "-" + hex.EncodeToString(sum[:4])
+}
+
+// keyed is where the repository keeps one of its two places, the state file
+// or the log directory: path, named by repoKey. One written before the key
+// held the path's hash is named by the directory's name alone, at legacy;
+// where only that one exists it is renamed to path, and a call that writes
+// nothing (the dry run, --ledger) reads it where it is.
+func (r *run) keyed(path, legacy string) string {
+	if exists(path) || !exists(legacy) {
+		return path
+	}
+	if r.opts.dryRun || r.opts.ledger {
+		return legacy
+	}
+	if err := os.Rename(legacy, path); err != nil {
+		fmt.Fprintf(r.stderr, "%s: %s could not be renamed to %s (%v); it is used where it is\n", tool, legacy, path, err)
+		return legacy
+	}
+	return path
+}
+
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// statePath is the state file of the repository at root: <its key>.json
 // under agent-fox/specrun in the user's state directory ($XDG_STATE_HOME when
 // it is an absolute path, else ~/.local/state).
 func (r *run) statePathOf() (string, error) {
@@ -80,7 +117,8 @@ func (r *run) statePathOf() (string, error) {
 		}
 		dir = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(dir, "agent-fox", "specrun", filepath.Base(r.root)+".json"), nil
+	dir = filepath.Join(dir, "agent-fox", "specrun")
+	return r.keyed(filepath.Join(dir, repoKey(r.root)+".json"), filepath.Join(dir, filepath.Base(r.root)+".json")), nil
 }
 
 // loadState reads the state file. A missing one is an empty state; one that
