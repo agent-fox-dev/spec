@@ -1146,7 +1146,26 @@ returns `pass` with `reused`. The key is:
 - the **level**;
 - the exact `linter` and `all_tests` **command strings**, or, for a task gate
   that ran it, the `affected_tests` string as it ran, its base in place;
-- whether the environment was **clean**.
+- whether the environment was **clean**;
+- the **toolchain**: the version line of each compiler or interpreter the
+  project uses, by the marker files in `--dir` or at the top of the work
+  tree (`go.mod`: `go version`; `Cargo.toml`: `rustc --version`;
+  `package.json`: `node --version`; `pyproject.toml`, `setup.py` or
+  `requirements.txt`: `python3 --version`), run in `--dir`. A toolchain that
+  is not installed is in the key as that. A project with no marker file has
+  none.
+
+A pass is recorded only when the tree is the same after the commands as
+before them. A tree that changed while the gate ran, by an edit or by one of
+the commands, gets the gate's verdict, a low `gate_not_recorded` warning, and
+no record.
+
+**What the key does not see:** ignored files (generated code that is not
+committed, a `.env`), the environment variables of a gate that did not run
+with `--clean-env`, and the versions of tools other than the ones above (a
+linter, a package manager's installed dependencies). A change in one of
+these under an unchanged tree is answered from the recorded pass. Edit a
+tracked file, or give `--clean-env` once, to have the commands run again.
 
 Two commits with the same tree are the same code, so committing the change a
 pass covered, or merging with `--no-ff` a branch whose tip passed while the
@@ -1599,7 +1618,7 @@ else.
 | `evidence_touches_unhashed` | low | task | the evidence form found more than 200 files under the task's `touches` and recorded none, giving the count |
 | `evidence_no_tree` | low | task | a task closed on its evidence where no git tree could be read, so neither the tree nor the touched files were compared: one per call |
 | `task_evidence_forced` | high | task | `--state done --force` closed a task of a package that requires evidence without the checks of its evidence, one for each such task; or `--status sealed --force` sealed a package with such tasks, one naming them |
-| `gate_not_recorded` | low | gate | the gate ran and answered, but its result is not recorded for reuse: there is no tree id (`--dir` is not in a git work tree, or git is not installed), or the state directory cannot be written (the message names the path, or says that neither `$XDG_STATE_HOME` nor the home directory is set; the commands ran without a `log`), or the pass or the run could not be written |
+| `gate_not_recorded` | low | gate | the gate ran and answered, but its result is not recorded for reuse: there is no tree id (`--dir` is not in a git work tree, or git is not installed), or the state directory cannot be written (the message names the path, or says that neither `$XDG_STATE_HOME` nor the home directory is set; the commands ran without a `log`), or the work tree changed while the gate ran (the pass is of neither tree), or the pass or the run could not be written |
 
 The warnings of the task and status forms are raised when the call goes ahead: a
 refusal, or a write that fails, raises none, since they would speak of changes

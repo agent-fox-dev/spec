@@ -82,6 +82,7 @@ func executeGate(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	tree, treeErr := gate.ReadTree(c.root)
 	if treeErr == nil {
 		repo, key.Tree, key.Dir = tree.Top, tree.ID, dirIn(tree.Top, c.root)
+		key.Toolchain = gateToolchain(c.root, tree.Top)
 	}
 	store, storeErr := gate.OpenStore(repo)
 	switch {
@@ -111,9 +112,20 @@ func executeGate(c *call, dir string) (*Result, *cli.ErrorInfo) {
 			g.Slowest = []envelope.GateUnit{}
 		}
 		if recording && g.Verdict == envelope.GateVerdictPass {
-			p := gate.Pass{Key: key, Commit: tree.Commit, At: at.Format(time.RFC3339), Seconds: g.Seconds, Slowest: g.Slowest}
-			if err := store.Record(p); err != nil {
-				c.run.Warn(cli.WarnGateNotRecorded, "low", "the pass could not be recorded under %s (%v): the next gate of this tree runs again", store.Dir, err)
+			// The pass is of the tree the commands ran on. One that changed
+			// while they ran, by an edit or by a command, is neither the
+			// tree before nor surely the tree after: nothing is recorded.
+			switch after, err := gate.ReadTree(c.root); {
+			case err != nil:
+				c.run.Warn(cli.WarnGateNotRecorded, "low", "the tree could not be read again after the gate (%v): the pass is not recorded for reuse", err)
+			case after.ID != tree.ID:
+				c.run.Warn(cli.WarnGateNotRecorded, "low", "the work tree changed while the gate ran (tree %s before, %s after): "+
+					"the pass is of neither, and is not recorded for reuse", short(tree.ID), short(after.ID))
+			default:
+				p := gate.Pass{Key: key, Commit: tree.Commit, At: at.Format(time.RFC3339), Seconds: g.Seconds, Slowest: g.Slowest}
+				if err := store.Record(p); err != nil {
+					c.run.Warn(cli.WarnGateNotRecorded, "low", "the pass could not be recorded under %s (%v): the next gate of this tree runs again", store.Dir, err)
+				}
 			}
 		}
 	}
@@ -159,6 +171,18 @@ func dirIn(top, dir string) string {
 		return dir
 	}
 	return filepath.ToSlash(rel)
+}
+
+// gateToolchain is how the gate reads the versions of the project's
+// toolchains for its key; a test replaces it.
+var gateToolchain = gate.Toolchain
+
+// short is the first twelve characters of an object id, for a message.
+func short(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
 }
 
 // lookup is the pass recorded under key, when the gate can be recorded at all.

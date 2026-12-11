@@ -39,6 +39,16 @@ repository's most thorough target (`make check`).
   named: without it, the same commands run in two directories of one
   repository would answer the second from the first's pass. **Only passes are recorded**: a failure is
   cheap to run again and must be seen.
+- **The key also holds the toolchain's version, and a pass is recorded only
+  for a tree that stood still** (added 2026-12-12,
+  [critical review](../critical-review.md), defect D14). The version line of
+  the project's compiler or interpreter, found by its marker file, is part
+  of the key, so an upgrade runs the commands again. The tree is read again
+  after the commands, and a pass is recorded only when it is the tree read
+  before them: an edit made while the gate ran, or a file a command wrote,
+  was otherwise recorded under the tree before it. Ignored files,
+  environment variables outside `--clean-env` and the versions of other
+  tools stay outside the key; `docs/speca.md` lists them as the limit.
 - **The tree id is worked out without touching the repository**: a copy of
   the index in a temporary file, objects written to a temporary object
   directory, and `git write-tree --missing-ok`. The repository's object store
