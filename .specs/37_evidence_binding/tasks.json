@@ -1,0 +1,167 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "37",
+  "spec_name": "evidence_binding",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./afspec/... ./cmd/speca/... ./internal/specrun/... ./internal/gate/... ./envelope/... ./specification/schemas/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "28",
+      "reason": "the evidence form, the close on evidence and --verify-evidence, which this package extends"
+    },
+    {
+      "spec": "20",
+      "reason": "specrun and its landing checks, which gain the verification of the evidence"
+    },
+    {
+      "spec": "19",
+      "reason": "the tree id of the working tree, which the unchanged-tree rule compares"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Record the hashes of a task's test files and hold the close to them",
+      "criteria": [
+        "REQ-5",
+        "REQ-1"
+      ],
+      "steps": [
+        "Add the task's behaviours to afspec/validate_test.go, afspec/task_test.go, cmd/speca/evidence_test.go and cmd/speca/task_test.go, and confirm they fail",
+        "Add the optional fields to specification/schemas/progress.v3.json: on an evidence entry `files` (1 to 20 of `{path, red, green?}`, each hash 64 lowercase hex digits, path 1 to 500 characters) and `changed_after_red` (1 to 500 characters); on a task entry `touched` (each `{path, sha256}` or `{path, absent: true}`, never both) and `forced` (a non-empty string). Copy the schema over afspec/schemas/progress.v3.json and run `make json-gen`, as docs/architecture.md says for a schema change. All four fields land here, so that the later tasks only use them",
+        "An evidence file's entry takes `files` and `changed_after_red`. Check both when the file is read, with the other faults of an evidence file: every fault is a usage error naming the entry; the faults that need the repository (missing, a directory, outside the top level) are checked against the work tree's top level before any test runs",
+        "At the evidence call, store each named file's SHA-256 as `red` with its entry. On a second call, a test whose entry names a file that no longer hashes to its recorded `red` loses its kept failing run and is judged as on a first call, unless the entry carries `changed_after_red`: then the failing run and the `red` hashes are kept and the reason stored",
+        "At the close, hash every recorded file again. A file that differs or is gone refuses the close at stage evidence unless its entry carries `changed_after_red`; with it, store the hash as `green` and add the medium warning `evidence_test_changed`. An entry of an implement task without `files` adds the low warning `evidence_files_unnamed`. Add both warning codes to the envelope's vocabulary",
+        "Show `files` and `changed_after_red` in each task's evidence in the report (envelope/evidence.go)",
+        "Write docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md: it supersedes the sentence of ADR 26 that says speca does not inspect what changed between the two runs, and records the decisions of the PRD's Design Decisions section",
+        "Document the fields in specification/spec-format-v3.md §8.3, the evidence form and the close in docs/speca.md and docs/cli.md, and have skills/af-impl/references/test-first.md and skills/_shared/references/speca-specr.md tell the implementer to name each entry's test files and when `changed_after_red` is the right answer; run `make doc` and `make skills-check`"
+      ],
+      "touches": [
+        "specification/schemas/progress.v3.json",
+        "afspec/schemas/progress.v3.json",
+        "afspec/progress.v3.go",
+        "afspec/validate_test.go",
+        "afspec/task_test.go",
+        "cmd/speca/evidence.go",
+        "cmd/speca/close.go",
+        "cmd/speca/evidence_test.go",
+        "cmd/speca/task_test.go",
+        "cmd/speca/helpers_test.go",
+        "envelope/evidence.go",
+        "envelope/warn.go",
+        "internal/cli/warn.go",
+        "specification/spec-format-v3.md",
+        "docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md",
+        "docs/speca.md",
+        "docs/cli.md",
+        "docs/generated",
+        "skills/af-impl/references/test-first.md",
+        "skills/_shared/references/speca-specr.md"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Refuse a close with nothing, or nothing but tests, changed since the failing run",
+      "criteria": [
+        "REQ-2"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/evidence_test.go and cmd/speca/task_test.go and confirm they fail",
+        "At the evidence call for an implement task in a git work tree, record `touched`: for each entry of the task's `touches`, a regular file with its SHA-256, a path that names nothing as absent, a directory as every file under it that git lists as tracked or as untracked and not ignored; sorted by path. Past 200 files record none and add the low warning `evidence_touches_unhashed` with the count and the limit",
+        "At the close, refuse at stage evidence when the working tree's tree id equals the tree id of a test's failing run: the message names the test, says nothing changed, and says a test that passes on the tree it failed on is not deterministic",
+        "At the close of an implement task whose every entry names `files` and whose `touched` holds a file outside those files, refuse at stage evidence when no such file changed, appeared or disappeared since the evidence call: the message says only tests changed and how many files were compared, and the refusal carries the `--force` hint the other close refusals carry. Skip the rule otherwise",
+        "Outside a git work tree record no `touched`, apply neither rule, and add the low warning `evidence_no_tree` at the close",
+        "Add the three rules to ADR 35 and to specification/spec-format-v3.md §8.3, and the refusals and warnings to docs/speca.md; run `make doc`"
+      ],
+      "touches": [
+        "cmd/speca/evidence.go",
+        "cmd/speca/close.go",
+        "cmd/speca/evidence_test.go",
+        "cmd/speca/task_test.go",
+        "internal/gate/tree.go",
+        "envelope/warn.go",
+        "internal/cli/warn.go",
+        "specification/spec-format-v3.md",
+        "docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md",
+        "docs/speca.md",
+        "docs/generated"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Keep forced closes and exemptions in the record, the report, the verification and the seal",
+      "criteria": [
+        "REQ-3"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/task_test.go, report_test.go, list_test.go, verify_test.go and status_checks_test.go and confirm they fail",
+        "A `--force` close in a package that requires evidence stores the time of the close as the task's `forced`; a move to pending removes it with the evidence; the report shows it on the task",
+        "The report of a package that requires evidence carries `evidence_summary` with its six counts, and `speca --list` gives the same object on that package's entry. One function computes it for both",
+        "`--verify-evidence` on a package that requires evidence lists a done task with no evidence as unverified `no evidence` and a forced one as unverified `forced`, still runs the tests of the others, and answers fail when any task is unverified. A package that does not require evidence is answered as before",
+        "Sealing a package with a forced task is refused at stage status with the `--force` hint, naming the tasks, after the checks for drift and open tasks; with `--force` it seals with the high warning `task_evidence_forced` naming them",
+        "Document `forced` and `evidence_summary` in specification/spec-format-v3.md §8.3 and §9, docs/speca.md and docs/cli.md, and the unverified answer in skills/_shared/references/speca-specr.md; add the decision that unverified applies only where evidence is required to ADR 35; run `make doc` and `make skills-check`. This closes issue #190"
+      ],
+      "touches": [
+        "cmd/speca/close.go",
+        "cmd/speca/task.go",
+        "cmd/speca/report.go",
+        "cmd/speca/list.go",
+        "cmd/speca/verify.go",
+        "cmd/speca/status_checks.go",
+        "cmd/speca/task_test.go",
+        "cmd/speca/report_test.go",
+        "cmd/speca/list_test.go",
+        "cmd/speca/verify_test.go",
+        "cmd/speca/status_checks_test.go",
+        "envelope/admin_result.go",
+        "envelope/evidence_check.go",
+        "envelope/evidence.go",
+        "specification/spec-format-v3.md",
+        "docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md",
+        "docs/speca.md",
+        "docs/cli.md",
+        "docs/generated",
+        "skills/_shared/references/speca-specr.md"
+      ],
+      "depends_on": [
+        1
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Have specrun verify a package's evidence before it records the landing",
+      "criteria": [
+        "REQ-4"
+      ],
+      "steps": [
+        "Add the task's behaviours to internal/specrun/loop_test.go and state_test.go, with a fake speca in internal/specrun/helpers_test.go that records its arguments and directory and prints the envelope it is told, and confirm they fail",
+        "After the landing checks hold, for a package that requires evidence, run `speca <package dir> --verify-evidence` with speca found on the host's PATH and the repository's root as its directory, in a process group of its own, for at most 30 minutes (a limit the host carries, so a test can shorten it), and read `result.evidence_check` from its envelope with the envelope package",
+        "On pass record the landing with `evidence: pass` on the ledger line. On fail stop with the reason `evidence failed`, naming every test that is not pass with its status and every unverified task. On anything else (speca absent, a non-zero exit, output that is no envelope, not_run, the limit) stop with `evidence not run` and the cause, ending a call still running with every process it started. A package that does not require evidence is recorded as before, with no call",
+        "Make the same call where a run finds a landing of an earlier run's step on restart, before recording it",
+        "Under --dry-run name the call in what the next step would do and start nothing",
+        "Document the check, its two reasons and the ledger field in docs/specrun.md, the landing checks in docs/architecture.md, and the new field in specification/schemas/specrun-ledger.v1.json; add it to ADR 35 with a reference to ADR 23; run `make doc`"
+      ],
+      "touches": [
+        "internal/specrun/land.go",
+        "internal/specrun/specrun.go",
+        "internal/specrun/ledger.go",
+        "internal/specrun/host.go",
+        "internal/specrun/state.go",
+        "internal/specrun/loop_test.go",
+        "internal/specrun/state_test.go",
+        "internal/specrun/main_test.go",
+        "internal/specrun/helpers_test.go",
+        "cmd/speca/e2e_test.go",
+        "specification/schemas/specrun-ledger.v1.json",
+        "docs/specrun.md",
+        "docs/architecture.md",
+        "docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md",
+        "docs/generated"
+      ]
+    }
+  ]
+}
