@@ -11,38 +11,63 @@ import (
 // spaces or tabs and no text after them.
 var intentHeadingPattern = regexp.MustCompile(`^## Intent[ \t]*$`)
 
-// isFenceLine reports whether a line opens or closes a fenced code block, so a
-// "## " line inside a fence is not a heading (agent-fox-dev/spec#197).
-func isFenceLine(line string) bool {
-	trimmed := strings.TrimLeft(line, " \t")
-	return strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")
+// intentFence is an open fenced code block: the character of its fence and
+// how many of it opened the block.
+type intentFence struct {
+	char byte
+	n    int
+}
+
+// opensIntentFence is the fence a line opens, after its leading white space:
+// three or more backticks or tildes, and for backticks an info string without
+// one, since a line such as "```x``` is code" is inline code. It is nil for
+// any other line. prddoc reads a PRD's fences by the same rule, so the two
+// agree on where a section of one PRD ends.
+func opensIntentFence(line string) *intentFence {
+	t := strings.TrimLeft(line, " \t")
+	if t == "" || t[0] != '`' && t[0] != '~' {
+		return nil
+	}
+	info := strings.TrimLeft(t, t[:1])
+	n := len(t) - len(info)
+	if n < 3 || t[0] == '`' && strings.Contains(info, "`") {
+		return nil
+	}
+	return &intentFence{char: t[0], n: n}
+}
+
+// closedBy reports whether line closes the block: after its leading white
+// space, at least as many of the fence's character, and nothing after them
+// but white space.
+func (f *intentFence) closedBy(line string) bool {
+	t := strings.TrimLeft(line, " \t")
+	rest := strings.TrimLeft(t, string(f.char))
+	return len(t)-len(rest) >= f.n && strings.TrimSpace(rest) == ""
 }
 
 // intentSection returns the text of the "## Intent" section: from the line
 // after the heading to the next "## " heading outside a fenced code block, or
-// to the end of the body. The heading may be the last line of the body.
+// to the end of the body. The heading may be the last line of the body. A
+// "## " line inside a fence is text, the heading itself included, and a fence
+// nothing closes runs to the end of the body.
 func intentSection(body string) (string, bool) {
 	lines := strings.SplitAfter(body, "\n")
 	start := -1
-	inFence := false
+	var open *intentFence
 	for i, line := range lines {
-		trimmed := strings.TrimRight(line, "\r\n")
-		fenced := isFenceLine(trimmed)
-		if start < 0 {
-			if !inFence && intentHeadingPattern.MatchString(trimmed) {
+		text := strings.TrimRight(line, "\r\n")
+		switch {
+		case open != nil:
+			if open.closedBy(text) {
+				open = nil
+			}
+		case opensIntentFence(text) != nil:
+			open = opensIntentFence(text)
+		case start < 0:
+			if intentHeadingPattern.MatchString(text) {
 				start = i + 1
-				continue
 			}
-			if fenced {
-				inFence = !inFence
-			}
-			continue
-		}
-		if fenced {
-			inFence = !inFence
-			continue
-		}
-		if !inFence && strings.HasPrefix(trimmed, "## ") {
+		case strings.HasPrefix(text, "## "):
 			return strings.Join(lines[start:i], ""), true
 		}
 	}
