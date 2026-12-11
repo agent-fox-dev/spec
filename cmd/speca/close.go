@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -65,9 +66,10 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 		}
 	}
 
+	top := c.repoTop()
 	var faults []string
 	for _, task := range closing {
-		if f := closeFaults(spec, task, ran); len(f) > 0 {
+		if f := append(closeFaults(spec, task, ran), changedFileFaults(top, spec.TaskEvidence(task.Id))...); len(f) > 0 {
 			faults = append(faults, fmt.Sprintf("task %d: %s", task.Id, strings.Join(f, "; ")))
 		}
 	}
@@ -93,6 +95,15 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 			if entries[i].NoRed != nil {
 				plan.warnings = append(plan.warnings, plannedWarning{cli.WarnEvidenceNoRed, "low", fmt.Sprintf(
 					"task %d closes with %s exempt from a failing run: %s", task.Id, entries[i].Covers, *entries[i].NoRed)})
+			}
+			if changed := recordGreen(top, &entries[i]); len(changed) > 0 {
+				plan.warnings = append(plan.warnings, plannedWarning{cli.WarnEvidenceTestChanged, "medium", fmt.Sprintf(
+					"task %d closes with %s declared changed after its failing run (%s): %s", task.Id, entries[i].Covers,
+					strings.Join(changed, ", "), *entries[i].ChangedAfterRed)})
+			}
+			if task.Kind == afspec.TaskKindImplement && len(entries[i].Files) == 0 {
+				plan.warnings = append(plan.warnings, plannedWarning{cli.WarnEvidenceFilesUnnamed, "low", fmt.Sprintf(
+					"task %d closes with %s naming no files: nothing shows that its tests are the tests that were seen failing", task.Id, entries[i].Covers)})
 			}
 		}
 		setEvidence(plan.after, task.Id, entries)
@@ -142,6 +153,65 @@ func closeFaults(spec *afspec.Spec, task *afspec.PlannedTask, ran testRun) []str
 		}
 	}
 	return faults
+}
+
+// fileNow is the hash of the recorded file as it is under top, "" when it is
+// gone or cannot be read.
+func fileNow(top, path string) string {
+	sum, err := hashFile(filepath.Join(top, filepath.FromSlash(path)))
+	if err != nil {
+		return ""
+	}
+	return sum
+}
+
+// changedFileFaults are the files of the entries that are no longer the files
+// of the failing run, in an entry that does not declare the change: each
+// stops the close, once, with the two ways on.
+func changedFileFaults(top string, entries []afspec.EvidenceEntry) []string {
+	var faults []string
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if e.ChangedAfterRed != nil {
+			continue
+		}
+		for _, f := range e.Files {
+			if seen[f.Path] {
+				continue
+			}
+			seen[f.Path] = true
+			switch now := fileNow(top, f.Path); {
+			case now == "":
+				faults = append(faults, fmt.Sprintf("%s, which its tests were seen failing in, is gone or cannot be read "+
+					"(record the evidence again with --evidence, or declare the change with changed_after_red)", f.Path))
+			case now != f.Red:
+				faults = append(faults, fmt.Sprintf("%s changed since its tests were seen failing "+
+					"(record the evidence again with --evidence, or declare the change with changed_after_red)", f.Path))
+			}
+		}
+	}
+	return faults
+}
+
+// recordGreen stores, for an entry that declares a change, the hash at the
+// close of each of its files that is no longer the file of the failing run,
+// and returns those files.
+func recordGreen(top string, e *afspec.EvidenceEntry) []string {
+	if e.ChangedAfterRed == nil {
+		return nil
+	}
+	var changed []string
+	for i := range e.Files {
+		now := fileNow(top, e.Files[i].Path)
+		if now == e.Files[i].Red {
+			continue
+		}
+		changed = append(changed, e.Files[i].Path)
+		if now != "" {
+			e.Files[i].Green = &now
+		}
+	}
+	return changed
 }
 
 func hasOrHave(n int) string {

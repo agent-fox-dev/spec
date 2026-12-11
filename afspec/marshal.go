@@ -46,8 +46,10 @@ func init() {
 
 		// progress.v3.json
 		reflect.TypeOf(ProgressV3Json{}): {"$schema", "spec_id", "spec_name", "schema_version", "updated_at", "tasks"},
-		reflect.TypeOf(TaskProgress{}):   {"id", "state", "evidence"},
-		reflect.TypeOf(EvidenceEntry{}):  {"covers", "no_red", "tests"},
+		reflect.TypeOf(TaskProgress{}):   {"id", "state", "forced", "evidence", "touched"},
+		reflect.TypeOf(EvidenceEntry{}):  {"covers", "no_red", "changed_after_red", "tests", "files"},
+		reflect.TypeOf(EvidenceFile{}):   {"path", "red", "green"},
+		reflect.TypeOf(TouchedFile{}):    {"path", "sha256", "absent"},
 		reflect.TypeOf(EvidenceTest{}):   {"test", "failed", "passed"},
 		reflect.TypeOf(EvidenceRun{}):    {"at", "tree"},
 	}
@@ -87,8 +89,10 @@ func init() {
 			"affected_tests": true,
 			"evidence_tests": true,
 		},
-		reflect.TypeOf(TaskProgress{}):  {"evidence": true},
-		reflect.TypeOf(EvidenceEntry{}): {"no_red": true},
+		reflect.TypeOf(TaskProgress{}):  {"evidence": true, "touched": true, "forced": true},
+		reflect.TypeOf(EvidenceEntry{}): {"no_red": true, "changed_after_red": true, "files": true},
+		reflect.TypeOf(EvidenceFile{}):  {"green": true},
+		reflect.TypeOf(TouchedFile{}):   {"sha256": true, "absent": true},
 		reflect.TypeOf(EvidenceTest{}):  {"failed": true, "passed": true},
 		reflect.TypeOf(EvidenceRun{}):   {"tree": true},
 		reflect.TypeOf(Task{}): {

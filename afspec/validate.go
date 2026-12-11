@@ -145,6 +145,28 @@ func flattenValidationError(ve *jsonschema.ValidationError, artifact string) []V
 	return entries
 }
 
+// emptyEvidenceFiles are the evidence entries of the progress whose list of
+// files is there and empty. The schema asks for one file at least, and the
+// schema run cannot see the list: the encoding it validates leaves an empty
+// list out, as it leaves out an absent one.
+func emptyEvidenceFiles(p *ProgressV3Json) []ValidationEntry {
+	var out []ValidationEntry
+	for i, task := range p.Tasks {
+		for j, e := range task.Evidence {
+			if e.Files == nil || len(e.Files) > 0 {
+				continue
+			}
+			at := fmt.Sprintf("/tasks/%d/evidence/%d/files", i, j)
+			out = append(out, ValidationEntry{
+				Category: "schema", Check: "json_schema", Artifact: ProgressFileName,
+				Message: fmt.Sprintf("at '%s': minItems: got 0, want 1", at),
+				Path:    at, Keyword: "/minItems",
+			})
+		}
+	}
+	return out
+}
+
 // ValidateArtifactSchema validates one already-decoded artifact against the
 // named bundled schema. It is exported so the generation pipeline can check a
 // model's tool input before it is turned into a Spec.
@@ -300,6 +322,7 @@ func (s *Spec) ValidateSchema() ValidationResult {
 	}
 	if s.Progress != nil {
 		errors = append(errors, ValidateArtifactSchema(s.Progress, ProgressSchemaName, ProgressFileName)...)
+		errors = append(errors, emptyEvidenceFiles(s.Progress)...)
 	}
 	// Keys on disk that no schema allows: the decode dropped them, so the
 	// schema run above never saw them.

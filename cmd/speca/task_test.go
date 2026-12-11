@@ -1172,3 +1172,140 @@ func TestTask_ADryRunCloseWritesNothing(t *testing.T) {
 		t.Errorf("the dry run's refusal %+v; want the real call's, %+v", dry.Error, real.Error)
 	}
 }
+
+// withFiles are the three entries of task 1, each naming the file of its test.
+func withFiles() []entry {
+	return []entry{
+		{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/x_test.go"}},
+		{Covers: "REQ-1.2", Tests: []string{"T2"}, Files: []string{"a/y_test.go"}},
+		{Covers: "REQ-1.3", Tests: []string{"T3"}, Files: []string{"a/y_test.go"}},
+	}
+}
+
+// recordFiles writes the two test files and the implementation file of task
+// 1, records the failing runs of the entries, which name them, and then
+// changes the implementation, so that the tests may pass.
+func (r *evidenceRepo) recordFiles(t *testing.T, entries ...entry) {
+	t.Helper()
+	r.write(t, "a/x_test.go", "one")
+	r.write(t, "a/y_test.go", "two")
+	r.write(t, "a/impl.go", "before")
+	r.recordAll(t, entries...)
+	r.write(t, "a/impl.go", "after")
+	r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+}
+
+// The close is held to the files of the failing run: with each as it was the
+// task closes, and with one changed or gone it does not, the refusal naming
+// that file and the two ways on.
+func TestTask_HoldsTheCloseToTheFilesOfTheFailingRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change  func(t *testing.T, r *evidenceRepo)
+		refused []string
+		silent  string
+	}{
+		"each file as it was": {change: func(*testing.T, *evidenceRepo) {}},
+		"a byte appended": {change: func(t *testing.T, r *evidenceRepo) { r.write(t, "a/x_test.go", "one!") },
+			refused: []string{"a/x_test.go"}, silent: "a/y_test.go"},
+		"a file gone": {change: func(t *testing.T, r *evidenceRepo) {
+			if err := os.Remove(filepath.Join(r.root, "a", "x_test.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, refused: []string{"a/x_test.go"}, silent: "a/y_test.go"},
+		"the file of the second entry changed": {change: func(t *testing.T, r *evidenceRepo) { r.write(t, "a/y_test.go", "two!") },
+			refused: []string{"a/y_test.go"}, silent: "a/x_test.go"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newEvidenceRepo(t, true)
+			r.recordFiles(t, withFiles()...)
+			tc.change(t, r)
+			before := treeBytes(t, r.dir)
+			env, code := r.move(t, "1", "done")
+			if tc.refused == nil {
+				if code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+					t.Fatalf("code %d, error %+v; on disk %v", code, env.Error, onDisk(t, r.dir))
+				}
+				if ws := warningsOf(env, "evidence_test_changed"); len(ws) != 0 {
+					t.Errorf("warnings %+v; want none about the files", ws)
+				}
+				return
+			}
+			e := refusedAtEvidence(t, env, code, before, treeBytes(t, r.dir))
+			saysAll(t, []string{name}, e.Message, append(tc.refused, "--evidence", "changed_after_red")...)
+			if strings.Contains(e.Message, tc.silent) {
+				t.Errorf("the refusal names %s, which is as it was: %s", tc.silent, e.Message)
+			}
+		})
+	}
+}
+
+// A task whose entry declares the change of its file closes: the file's hash
+// at the close is stored beside the one of the failing run, and a medium
+// warning names the entry, the file and the reason.
+func TestTask_ClosesADeclaredChangeWithItsTwoHashes(t *testing.T) {
+	r := newEvidenceRepo(t, true)
+	r.recordFiles(t, withFiles()...)
+	r.write(t, "a/x_test.go", "one, corrected")
+	reason := "the assertion compared the wrong field"
+	declared := withFiles()
+	declared[0].ChangedAfterRed = reason
+	if env, code := r.record(t, 1, r.file(t, declared...)); code != cli.ExitOK {
+		t.Fatalf("declaring the change: code %d, error %+v", code, env.Error)
+	}
+	env, code := r.move(t, "1", "done")
+	if code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+		t.Fatalf("code %d, error %+v; on disk %v", code, env.Error, onDisk(t, r.dir))
+	}
+	files := rawFiles(r.rawEntry(t, 1, "REQ-1.1"))
+	if len(files) != 1 || files[0]["red"] != sha256Of("one") || files[0]["green"] != sha256Of("one, corrected") {
+		t.Errorf("the files are %v; want the hash of the failing run as red and the hash at the close as green", files)
+	}
+	if other := rawFiles(r.rawEntry(t, 1, "REQ-1.2")); len(other) != 1 || other[0]["green"] != nil {
+		t.Errorf("the files of an entry whose file is as it was are %v; want no green", other)
+	}
+	w := oneWarning(t, env, "evidence_test_changed", "medium")
+	saysAll(t, []string{"evidence_test_changed"}, w.Message, "REQ-1.1", "a/x_test.go", reason)
+}
+
+// An entry of an implement task that names no files is a low warning at the
+// close, naming the entry; an entry of the integration task is none.
+func TestTask_WarnsOfEachEntryThatNamesNoFiles(t *testing.T) {
+	t.Run("one entry of three names none", func(t *testing.T) {
+		r := newEvidenceRepo(t, true)
+		entries := withFiles()
+		entries[1].Files = nil
+		r.recordFiles(t, entries...)
+		env, code := r.move(t, "1", "done")
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		w := oneWarning(t, env, "evidence_files_unnamed", "low")
+		saysAll(t, []string{"evidence_files_unnamed"}, w.Message, "REQ-1.2")
+	})
+	t.Run("every entry names its files", func(t *testing.T) {
+		r := newEvidenceRepo(t, true)
+		r.recordFiles(t, withFiles()...)
+		env, code := r.move(t, "1", "done")
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		if ws := warningsOf(env, "evidence_files_unnamed"); len(ws) != 0 {
+			t.Errorf("warnings %+v; want none", ws)
+		}
+	})
+	t.Run("the integration task", func(t *testing.T) {
+		r := newEvidenceRepo(t, true, "done", "done", "in_progress")
+		r.answer(t, map[string]string{"S1": "pass"})
+		if env, code := r.record(t, 3, r.file(t, entry{Covers: "PATH-1", Tests: []string{"S1"}})); code != cli.ExitOK {
+			t.Fatalf("recording: %+v", env.Error)
+		}
+		r.write(t, "a/impl.go", "after")
+		env, code := r.move(t, "3", "done")
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		if ws := warningsOf(env, "evidence_files_unnamed"); len(ws) != 0 {
+			t.Errorf("warnings %+v; want none for the integration task", ws)
+		}
+	})
+}

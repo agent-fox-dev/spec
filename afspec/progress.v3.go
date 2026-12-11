@@ -3,9 +3,18 @@
 package afspec
 
 type EvidenceEntry struct {
+	// The declaration that a file of the entry changed after its failing run, with
+	// the reason: the close then stores the file's hash as green and warns, where it
+	// would otherwise refuse.
+	ChangedAfterRed *string `json:"changed_after_red,omitempty,omitzero" yaml:"changed_after_red,omitempty" mapstructure:"changed_after_red,omitempty"`
+
 	// The id of a criterion the task owns, or for the integration task of an
 	// execution path.
 	Covers string `json:"covers" yaml:"covers" mapstructure:"covers"`
+
+	// The files that hold the entry's tests, as the evidence file named them, each
+	// with its hash at the failing run; absent when the evidence file named none.
+	Files []EvidenceFile `json:"files,omitempty,omitzero" yaml:"files,omitempty" mapstructure:"files,omitempty"`
 
 	// The exemption: why the tests of this entry need not be seen failing first, the
 	// behaviour having existed before the task.
@@ -13,6 +22,19 @@ type EvidenceEntry struct {
 
 	// Tests corresponds to the JSON schema field "tests".
 	Tests []EvidenceTest `json:"tests" yaml:"tests" mapstructure:"tests"`
+}
+
+type EvidenceFile struct {
+	// The SHA-256 of the file's bytes at the close, written only for a file that
+	// changed under a declared changed_after_red.
+	Green *string `json:"green,omitempty,omitzero" yaml:"green,omitempty" mapstructure:"green,omitempty"`
+
+	// The file's path from the repository's top level, with forward slashes.
+	Path string `json:"path" yaml:"path" mapstructure:"path"`
+
+	// The SHA-256 of the file's bytes when the failing run was recorded, 64 lowercase
+	// hex digits.
+	Red string `json:"red" yaml:"red" mapstructure:"red"`
 }
 
 type EvidenceRun struct {
@@ -68,11 +90,19 @@ type TaskProgress struct {
 	// none.
 	Evidence []EvidenceEntry `json:"evidence,omitempty,omitzero" yaml:"evidence,omitempty" mapstructure:"evidence,omitempty"`
 
+	// When the task was closed with --force, without the checks of its evidence, RFC
+	// 3339; absent for a task closed on its evidence. A move to pending removes it.
+	Forced *string `json:"forced,omitempty,omitzero" yaml:"forced,omitempty" mapstructure:"forced,omitempty"`
+
 	// Id corresponds to the JSON schema field "id".
 	Id int `json:"id" yaml:"id" mapstructure:"id"`
 
 	// State corresponds to the JSON schema field "state".
 	State TaskProgressState `json:"state" yaml:"state" mapstructure:"state"`
+
+	// The files the task's touches name, each with its hash when the task's evidence
+	// was recorded, sorted by path; absent when none was recorded.
+	Touched []TouchedFile `json:"touched,omitempty,omitzero" yaml:"touched,omitempty" mapstructure:"touched,omitempty"`
 }
 
 type TaskProgressState string
@@ -81,3 +111,14 @@ const TaskProgressStateDone TaskProgressState = "done"
 const TaskProgressStateDropped TaskProgressState = "dropped"
 const TaskProgressStateInProgress TaskProgressState = "in_progress"
 const TaskProgressStatePending TaskProgressState = "pending"
+
+type TouchedFile struct {
+	// True for a path that named nothing when the evidence was recorded.
+	Absent *bool `json:"absent,omitempty,omitzero" yaml:"absent,omitempty" mapstructure:"absent,omitempty"`
+
+	// The file's path from the repository's top level, with forward slashes.
+	Path string `json:"path" yaml:"path" mapstructure:"path"`
+
+	// The SHA-256 of the file's bytes, 64 lowercase hex digits.
+	Sha256 *string `json:"sha256,omitempty,omitzero" yaml:"sha256,omitempty" mapstructure:"sha256,omitempty"`
+}

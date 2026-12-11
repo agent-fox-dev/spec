@@ -94,6 +94,16 @@ func evidenceOf(entries []afspec.EvidenceEntry) []envelope.TaskEvidence {
 		if e.NoRed != nil {
 			te.NoRed = *e.NoRed
 		}
+		if e.ChangedAfterRed != nil {
+			te.ChangedAfterRed = *e.ChangedAfterRed
+		}
+		for _, f := range e.Files {
+			file := envelope.EvidenceFile{Path: f.Path, Red: f.Red}
+			if f.Green != nil {
+				file.Green = *f.Green
+			}
+			te.Files = append(te.Files, file)
+		}
 		for _, t := range e.Tests {
 			te.Tests = append(te.Tests, envelope.EvidenceTest{Test: t.Test, Failed: runOf(t.Failed), Passed: runOf(t.Passed)})
 		}

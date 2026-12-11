@@ -68,6 +68,14 @@ func TestValidate_TakesTheEvidenceAndTheContractHashAsOptional(t *testing.T) {
 			}
 		})
 	}
+
+	// What a close records about its test files, the files a task touches
+	// and a forced close is optional too.
+	dir := copyFixture(t, fixtureValidSpec)
+	rawProgress(t, dir, func(tasks []map[string]any) { recordedTask(tasks[0]) })
+	if v := loadFixture(t, dir).Validate(); !v.Valid {
+		t.Errorf("a progress that holds files, changed_after_red, touched and forced: errors %v; want it valid", v.Errors)
+	}
 }
 
 // The proofs of format v2 that moved into the schema: a criterion without a
@@ -1016,6 +1024,53 @@ func TestValidate_RefusesAMalformedHandoff(t *testing.T) {
 			}
 			if !found {
 				t.Errorf("errors %v; want one of %s", v.Errors, tc.check)
+			}
+		})
+	}
+}
+
+// Each value of the record of a close has one shape: another one makes the
+// package invalid, with one schema error that names where the value is.
+func TestValidate_RefusesAMalformedEvidenceRecord(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	entry := func(task map[string]any) map[string]any { return task["evidence"].([]any)[0].(map[string]any) }
+	file := func(task map[string]any) map[string]any { return entry(task)["files"].([]any)[0].(map[string]any) }
+	touched := func(task map[string]any) map[string]any { return task["touched"].([]any)[0].(map[string]any) }
+	files := func(n int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = map[string]any{"path": "p/f" + strconv.Itoa(i), "red": hash}
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		edit    func(task map[string]any)
+		pointer string
+	}{
+		"a red that is not a hash":       {func(task map[string]any) { file(task)["red"] = "abc" }, "/tasks/0/evidence/0/files/0/red"},
+		"a green of 63 digits":           {func(task map[string]any) { file(task)["green"] = hash[1:] }, "/tasks/0/evidence/0/files/0/green"},
+		"a sha256 in upper case":         {func(task map[string]any) { touched(task)["sha256"] = strings.ToUpper(hash) }, "/tasks/0/touched/0/sha256"},
+		"an empty path":                  {func(task map[string]any) { file(task)["path"] = "" }, "/tasks/0/evidence/0/files/0/path"},
+		"no files":                       {func(task map[string]any) { entry(task)["files"] = []any{} }, "/tasks/0/evidence/0/files"},
+		"21 files":                       {func(task map[string]any) { entry(task)["files"] = files(21) }, "/tasks/0/evidence/0/files"},
+		"touched with a hash and absent": {func(task map[string]any) { touched(task)["absent"] = true }, "/tasks/0/touched/0"},
+		"touched with neither":           {func(task map[string]any) { delete(touched(task), "sha256") }, "/tasks/0/touched/0"},
+		"an empty changed_after_red":     {func(task map[string]any) { entry(task)["changed_after_red"] = "" }, "/tasks/0/evidence/0/changed_after_red"},
+		"a changed_after_red of 501":     {func(task map[string]any) { entry(task)["changed_after_red"] = strings.Repeat("a", 501) }, "/tasks/0/evidence/0/changed_after_red"},
+		"an empty forced":                {func(task map[string]any) { task["forced"] = "" }, "/tasks/0/forced"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := copyFixture(t, fixtureValidSpec)
+			rawProgress(t, dir, func(tasks []map[string]any) {
+				recordedTask(tasks[0])
+				tc.edit(tasks[0])
+			})
+			v := loadFixture(t, dir).Validate()
+			if v.Valid || len(v.Errors) != 1 {
+				t.Fatalf("valid %v, errors %v; want one error", v.Valid, v.Errors)
+			}
+			if e := v.Errors[0]; e.Check != "json_schema" || e.Artifact != ProgressFileName || !strings.Contains(e.Message, tc.pointer) {
+				t.Errorf("error %+v; want a json_schema error of %s that names %s", e, ProgressFileName, tc.pointer)
 			}
 		})
 	}

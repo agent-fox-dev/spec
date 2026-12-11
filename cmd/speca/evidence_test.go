@@ -1,11 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -108,9 +111,105 @@ func (r *evidenceRepo) forget(t *testing.T) {
 
 // entry is one entry of an evidence file.
 type entry struct {
-	Covers string   `json:"covers"`
-	Tests  []string `json:"tests"`
-	NoRed  string   `json:"no_red,omitempty"`
+	Covers          string   `json:"covers"`
+	Tests           []string `json:"tests"`
+	NoRed           string   `json:"no_red,omitempty"`
+	Files           []string `json:"files,omitempty"`
+	ChangedAfterRed string   `json:"changed_after_red,omitempty"`
+}
+
+// rawTask is the task's entry in progress.json as JSON, so that a test reads
+// what was written and not what the types hold.
+func (r *evidenceRepo) rawTask(t *testing.T, id int) map[string]any {
+	t.Helper()
+	var p struct {
+		Tasks []map[string]any `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(r.dir, afspec.ProgressFileName))), &p); err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range p.Tasks {
+		if n, _ := task["id"].(float64); int(n) == id {
+			return task
+		}
+	}
+	t.Fatalf("progress.json has no task %d", id)
+	return nil
+}
+
+// rawEntry is the evidence entry of the task that covers the id, as JSON.
+func (r *evidenceRepo) rawEntry(t *testing.T, id int, covers string) map[string]any {
+	t.Helper()
+	list, _ := r.rawTask(t, id)["evidence"].([]any)
+	for _, e := range list {
+		if m, _ := e.(map[string]any); m["covers"] == covers {
+			return m
+		}
+	}
+	t.Fatalf("task %d has no evidence entry for %s: %v", id, covers, list)
+	return nil
+}
+
+// rawFiles are the files an evidence entry records, each with its members.
+func rawFiles(entry map[string]any) []map[string]any {
+	list, _ := entry["files"].([]any)
+	out := make([]map[string]any, len(list))
+	for i, f := range list {
+		out[i], _ = f.(map[string]any)
+	}
+	return out
+}
+
+// failedAt is when the entry's first test was seen failing, "" when it was
+// not.
+func failedAt(entry map[string]any) string {
+	tests, _ := entry["tests"].([]any)
+	if len(tests) == 0 {
+		return ""
+	}
+	failed, _ := tests[0].(map[string]any)["failed"].(map[string]any)
+	at, _ := failed["at"].(string)
+	return at
+}
+
+// write puts a file of the repository in place, under its top level.
+func (r *evidenceRepo) write(t *testing.T, name, content string) {
+	t.Helper()
+	path := filepath.Join(r.root, filepath.FromSlash(name))
+	mustMkdir(t, filepath.Dir(path))
+	writeFile(t, path, content)
+}
+
+// sha256Of is the SHA-256 of the content, as the record holds it.
+func sha256Of(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
+}
+
+// longAgo is a time no call of a test is made at, which a test writes over a
+// recorded failing run to see afterwards whether the run was kept.
+const longAgo = "2000-01-01T00:00:00Z"
+
+// ageFailingRuns rewrites the time of every failing run of the task to
+// longAgo.
+func (r *evidenceRepo) ageFailingRuns(t *testing.T, id int) {
+	t.Helper()
+	editJSON(t, filepath.Join(r.dir, afspec.ProgressFileName), func(m map[string]any) {
+		for _, raw := range m["tasks"].([]any) {
+			task := raw.(map[string]any)
+			if n, _ := task["id"].(float64); int(n) != id {
+				continue
+			}
+			list, _ := task["evidence"].([]any)
+			for _, e := range list {
+				for _, test := range e.(map[string]any)["tests"].([]any) {
+					if failed, ok := test.(map[string]any)["failed"].(map[string]any); ok {
+						failed["at"] = longAgo
+					}
+				}
+			}
+		}
+	})
 }
 
 // file writes an evidence file of the entries outside the repository and
@@ -610,5 +709,170 @@ func TestEvidence_RefusesWhenTheTestsCannotRun(t *testing.T) {
 				saysAll(t, []string{name}, e.Message, tc.says...)
 			})
 		}
+	}
+}
+
+// An entry that names the files of its tests has the hash of each recorded
+// with it, in the file's order, and the report shows what was written.
+func TestEvidence_RecordsTheHashOfEachNamedFile(t *testing.T) {
+	r := newEvidenceRepo(t, true)
+	r.write(t, "a/x_test.go", "one")
+	r.write(t, "a/y_test.go", "two")
+	r.answer(t, map[string]string{"T1": "fail"})
+	file := r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/y_test.go", "a/x_test.go"}})
+	env, raw, code, _ := runRaw(t, "--dir", r.root, "05", "--task", "1", "--evidence", file)
+	if code != cli.ExitOK {
+		t.Fatalf("code %d, error %+v", code, env.Error)
+	}
+	want := []map[string]any{{"path": "a/y_test.go", "red": sha256Of("two")}, {"path": "a/x_test.go", "red": sha256Of("one")}}
+	if got := rawFiles(r.rawEntry(t, 1, "REQ-1.1")); !reflect.DeepEqual(got, want) {
+		t.Errorf("progress.json records the files %v; want %v", got, want)
+	}
+	var tasks []struct {
+		Evidence []map[string]any `json:"evidence"`
+	}
+	if err := json.Unmarshal(raw["tasks"], &tasks); err != nil || len(tasks) == 0 || len(tasks[0].Evidence) != 1 {
+		t.Fatalf("the result's tasks are %s (%v); want task 1 with its entry", raw["tasks"], err)
+	}
+	if got := rawFiles(tasks[0].Evidence[0]); !reflect.DeepEqual(got, want) {
+		t.Errorf("the report shows the files %v; want %v", got, want)
+	}
+}
+
+// A file an entry names must be one speca can hash, a file of the repository
+// named once, and a declared change needs its reason and its files: anything
+// else is a usage error that names the entry, and nothing is written.
+func TestEvidence_RefusesFilesAndReasonsItCannotTake(t *testing.T) {
+	paths := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = "a/f" + strconv.Itoa(i) + "_test.go"
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		entry string
+		says  string
+	}{
+		"a file that is not there":          {`"files":["gone_test.go"]`, "gone_test.go"},
+		"a directory":                       {`"files":["a"]`, `"a"`},
+		"an absolute path":                  {`"files":["/etc/hosts"]`, "/etc/hosts"},
+		"a path out of the repository":      {`"files":["../out_test.go"]`, "../out_test.go"},
+		"an empty path":                     {`"files":[""]`, "files"},
+		"a path of 501 characters":          {`"files":["` + strings.Repeat("p", 501) + `"]`, "501"},
+		"21 files":                          {`"files":["` + strings.Join(paths(21), `","`) + `"]`, "21"},
+		"a file named twice":                {`"files":["a/x_test.go","a/x_test.go"]`, "a/x_test.go"},
+		"no files at all":                   {`"files":[]`, "files"},
+		"an empty reason":                   {`"files":["a/x_test.go"],"changed_after_red":""`, "changed_after_red"},
+		"a reason of 501 characters":        {`"files":["a/x_test.go"],"changed_after_red":"` + strings.Repeat("r", 501) + `"`, "changed_after_red"},
+		"a reason for an entry of no files": {`"changed_after_red":"the test was wrong"`, "changed_after_red"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newEvidenceRepo(t, true)
+			r.write(t, "a/x_test.go", "one")
+			for _, p := range paths(21) {
+				r.write(t, p, "x")
+			}
+			r.answer(t, map[string]string{"T1": "fail"})
+			path := filepath.Join(t.TempDir(), "map.json")
+			writeFile(t, path, `{"evidence":[{"covers":"REQ-1.1","tests":["T1"],`+tc.entry+`}]}`)
+			before := treeBytes(t, r.dir)
+			env, code := r.record(t, 1, path)
+			if code != cli.ExitUsage || env.Error == nil || env.Error.Category != envelope.CategoryUsage {
+				t.Fatalf("code %d, error %+v; want a usage error", code, env.Error)
+			}
+			saysAll(t, []string{name}, env.Error.Message, "entry 1", tc.says)
+			if !maps.Equal(before, treeBytes(t, r.dir)) {
+				t.Error("the package changed")
+			}
+			if asked := r.askedTests(t); len(asked) != 0 {
+				t.Errorf("the tests %v ran; want none", asked)
+			}
+		})
+	}
+}
+
+// A second call judges again a test whose file changed since its failing run:
+// it must fail, on the file as it is now, unless its entry is exempt. A test
+// whose file is as it was keeps its failing run.
+func TestEvidence_JudgesATestAgainWhoseFileChanged(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change  bool
+		status  string
+		noRed   string
+		refused bool
+		kept    bool
+	}{
+		"the file changed and the test still fails": {change: true, status: "fail"},
+		"the file changed and the test passes":      {change: true, status: "pass", refused: true},
+		"the file changed and the entry is exempt":  {change: true, status: "pass", noRed: "the behaviour was there"},
+		"the file is as it was and the test passes": {status: "pass", kept: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newEvidenceRepo(t, true)
+			r.write(t, "a/x_test.go", "one")
+			r.answer(t, map[string]string{"T1": "fail"})
+			if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/x_test.go"}})); code != cli.ExitOK {
+				t.Fatalf("the first call: code %d, error %+v", code, env.Error)
+			}
+			r.ageFailingRuns(t, 1)
+			content := "one"
+			if tc.change {
+				content = "two"
+				r.write(t, "a/x_test.go", content)
+			}
+			r.answer(t, map[string]string{"T1": tc.status})
+			before := treeBytes(t, r.dir)
+			env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/x_test.go"}, NoRed: tc.noRed}))
+			if tc.refused {
+				e := refusedAtEvidence(t, env, code, before, treeBytes(t, r.dir))
+				saysAll(t, []string{name}, e.Message, "T1")
+				return
+			}
+			if code != cli.ExitOK {
+				t.Fatalf("the second call: code %d, error %+v", code, env.Error)
+			}
+			got := r.rawEntry(t, 1, "REQ-1.1")
+			switch at := failedAt(got); {
+			case tc.kept && at != longAgo:
+				t.Errorf("the failing run is at %q; want the first call's kept", at)
+			case tc.noRed != "" && at != "":
+				t.Errorf("the failing run is at %q; want none for an exempt test judged again", at)
+			case !tc.kept && tc.noRed == "" && (at == "" || at == longAgo):
+				t.Errorf("the failing run is at %q; want the run of the second call", at)
+			}
+			if files := rawFiles(got); len(files) != 1 || files[0]["red"] != sha256Of(content) {
+				t.Errorf("the files are %v; want the hash of the file as it is", files)
+			}
+		})
+	}
+}
+
+// A change declared with its reason keeps the failing run and the hash the
+// file had then, and the reason is stored with the entry.
+func TestEvidence_KeepsTheFailingRunOfADeclaredChange(t *testing.T) {
+	r := newEvidenceRepo(t, true)
+	r.write(t, "a/x_test.go", "one")
+	r.answer(t, map[string]string{"T1": "fail"})
+	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/x_test.go"}})); code != cli.ExitOK {
+		t.Fatalf("the first call: code %d, error %+v", code, env.Error)
+	}
+	r.ageFailingRuns(t, 1)
+	r.write(t, "a/x_test.go", "two")
+	r.answer(t, map[string]string{"T1": "pass"})
+	reason := "the assertion compared the wrong field"
+	env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/x_test.go"}, ChangedAfterRed: reason}))
+	if code != cli.ExitOK {
+		t.Fatalf("the second call: code %d, error %+v", code, env.Error)
+	}
+	got := r.rawEntry(t, 1, "REQ-1.1")
+	if got["changed_after_red"] != reason {
+		t.Errorf("changed_after_red is %v; want the reason given", got["changed_after_red"])
+	}
+	if at := failedAt(got); at != longAgo {
+		t.Errorf("the failing run is at %q; want the first call's kept", at)
+	}
+	if files := rawFiles(got); len(files) != 1 || files[0]["red"] != sha256Of("one") {
+		t.Errorf("the files are %v; want the hash the file had at the failing run", files)
 	}
 }

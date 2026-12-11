@@ -25,9 +25,22 @@
       "properties": {
         "covers": { "type": "string", "minLength": 1, "description": "The id of a criterion the task owns, or for the integration task of an execution path." },
         "no_red": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The exemption: why the tests of this entry need not be seen failing first, the behaviour having existed before the task." },
-        "tests": { "type": "array", "items": { "$ref": "#/$defs/evidence_test" }, "minItems": 1, "maxItems": 50 }
+        "tests": { "type": "array", "items": { "$ref": "#/$defs/evidence_test" }, "minItems": 1, "maxItems": 50 },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/evidence_file" }, "minItems": 1, "maxItems": 20, "description": "The files that hold the entry's tests, as the evidence file named them, each with its hash at the failing run; absent when the evidence file named none." },
+        "changed_after_red": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The declaration that a file of the entry changed after its failing run, with the reason: the close then stores the file's hash as green and warns, where it would otherwise refuse." }
       },
       "required": ["covers", "tests"],
+      "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
+      "additionalProperties": false
+    },
+    "evidence_file": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The file's path from the repository's top level, with forward slashes." },
+        "red": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 of the file's bytes when the failing run was recorded, 64 lowercase hex digits." },
+        "green": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 of the file's bytes at the close, written only for a file that changed under a declared changed_after_red." }
+      },
+      "required": ["path", "red"],
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
       "additionalProperties": false
     },
@@ -61,9 +74,25 @@
           "type": "array",
           "items": { "$ref": "#/$defs/evidence_entry" },
           "description": "In a package that requires evidence, the tests that cover each criterion the task owns (for the integration task, each execution path), with the run in which speca saw each fail and the run in which it saw each pass. Written by speca <package> --task N --evidence and by the close; absent when the task has none."
-        }
+        },
+        "touched": { "type": "array", "items": { "$ref": "#/$defs/touched_file" }, "maxItems": 200, "description": "The files the task's touches name, each with its hash when the task's evidence was recorded, sorted by path; absent when none was recorded." },
+        "forced": { "type": "string", "minLength": 1, "description": "When the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task closed on its evidence. A move to pending removes it." }
       },
       "required": ["id", "state"],
+      "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
+      "additionalProperties": false
+    },
+    "touched_file": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "description": "The file's path from the repository's top level, with forward slashes." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 of the file's bytes, 64 lowercase hex digits." },
+        "absent": { "type": "boolean", "const": true, "description": "True for a path that named nothing when the evidence was recorded." }
+      },
+      "required": ["path"],
+      "if": { "required": ["absent"] },
+      "then": { "not": { "required": ["sha256"] } },
+      "else": { "required": ["sha256"] },
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
       "additionalProperties": false
     }
