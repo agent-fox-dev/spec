@@ -645,7 +645,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 			}
 			first, review = &prd, rv
 		}
-		slot, err := env.reservePackage(*first, "")
+		slot, err := env.reservePackage(*first, "", "")
 		if err != nil {
 			return result, err
 		}
@@ -790,15 +790,35 @@ type slot struct {
 // write. A dry run writes nothing and reserves nothing. A split reserves its
 // packages one at a time, in scope order, so the numbers follow the plan
 // whichever package finishes first.
-func (e *runEnv) reservePackage(prd PRD, label string) (slot, error) {
+//
+// planned is the number a scope of a split was reserved under by an earlier
+// run whose build of it failed, or "": that number is taken again where it is
+// still free, and otherwise the next one is, with a warning, since the
+// packages written after the scope were numbered after it.
+func (e *runEnv) reservePackage(prd PRD, label, planned string) (slot, error) {
 	if !afspec.IsSpecName(prd.SpecName) {
 		return slot{}, scopedIf(label, failf("scaffold", "internal",
 			"the spec name %q does not make an NN_snake_case directory name", prd.SpecName))
 	}
 	var specID string
-	if e.o.DryRun {
+	if planned != "" && !e.o.DryRun {
+		ok, err := reserveSpecNumber(e.specsDir, planned, prd.SpecName)
+		switch {
+		case err != nil:
+			return slot{}, scopedIf(label, fail("scaffold", CategoryDisk, err))
+		case ok:
+			specID = planned
+		default:
+			e.o.Run.Warn(cli.WarnScopeRenumbered, "high", "%s was planned as spec %s, and that number is taken now: "+
+				"it gets the next free number, after packages of the split that were numbered after it, "+
+				"and a package that names %s as a dependency no longer finds it", prefixed(label)+prd.SpecName, planned, planned)
+		}
+	}
+	switch {
+	case specID != "":
+	case e.o.DryRun:
 		specID = e.allocateID()
-	} else {
+	default:
 		e.mu.Lock()
 		floor := e.lastID
 		e.mu.Unlock()
@@ -807,11 +827,11 @@ func (e *runEnv) reservePackage(prd PRD, label string) (slot, error) {
 			return slot{}, scopedIf(label, fail("scaffold", CategoryDisk, err))
 		}
 		specID = id
-		if n, err := strconv.Atoi(id); err == nil {
-			e.mu.Lock()
-			e.lastID = max(e.lastID, n)
-			e.mu.Unlock()
-		}
+	}
+	if n, err := strconv.Atoi(specID); err == nil && !e.o.DryRun {
+		e.mu.Lock()
+		e.lastID = max(e.lastID, n)
+		e.mu.Unlock()
 	}
 	dirName := specID + "_" + prd.SpecName
 	e.track(specID, dirName)
@@ -1339,8 +1359,77 @@ func indexDetail(idx tools.Index, reason string) string {
 // older than reserveLockStale is from a run that died holding it, and is
 // broken.
 func reserveSpecDir(specsDir, name string, floor int) (string, error) {
+	var id string
+	err := underReserveLock(specsDir, func() error {
+		n := max(maxSpecNumber(specsDir), floor) + 1
+		for range 100 {
+			id = formatSpecID(n)
+			dir := filepath.Join(specsDir, id+"_"+name)
+			err := os.Mkdir(dir, 0o755)
+			if err == nil {
+				return nil
+			}
+			if !os.IsExist(err) {
+				return fmt.Errorf("creating %s: %w", dir, err)
+			}
+			n++
+		}
+		return fmt.Errorf("no free spec number in %s after 100 attempts", specsDir)
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// reserveSpecNumber takes the given number for a package called name, by
+// creating its directory, and reports whether it could: the number is free
+// while no package on disk, archived ones included, carries it. It is how a
+// scope of a split whose build failed gets back the number it was planned
+// under, which is lower than the highest on disk once a later scope is
+// written.
+func reserveSpecNumber(specsDir, id, name string) (bool, error) {
+	n, err := strconv.Atoi(id)
+	if err != nil || n <= 0 {
+		return false, nil
+	}
+	taken := false
+	err = underReserveLock(specsDir, func() error {
+		if hasPrefixNumber(specsDir, n) || hasPrefixNumber(filepath.Join(specsDir, "archive"), n) {
+			taken = true
+			return nil
+		}
+		dir := filepath.Join(specsDir, id+"_"+name)
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			return fmt.Errorf("creating %s: %w", dir, err)
+		}
+		return nil
+	})
+	return err == nil && !taken, err
+}
+
+// hasPrefixNumber reports whether a direct subdirectory of dir carries the
+// numeric prefix n before its first `_`.
+func hasPrefixNumber(dir string, n int) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if i := strings.IndexByte(name, '_'); e.IsDir() && i > 0 {
+			if got, err := strconv.Atoi(name[:i]); err == nil && got == n {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// underReserveLock runs take while holding the spec root's number lock.
+func underReserveLock(specsDir string, take func() error) error {
 	if err := os.MkdirAll(specsDir, 0o755); err != nil {
-		return "", fmt.Errorf("creating %s: %w", specsDir, err)
+		return fmt.Errorf("creating %s: %w", specsDir, err)
 	}
 	lock := filepath.Join(specsDir, reserveLockName)
 	deadline := time.Now().Add(reserveLockStale)
@@ -1351,33 +1440,19 @@ func reserveSpecDir(specsDir, name string, floor int) (string, error) {
 			break
 		}
 		if !os.IsExist(err) {
-			return "", fmt.Errorf("locking %s: %w", specsDir, err)
+			return fmt.Errorf("locking %s: %w", specsDir, err)
 		}
 		if info, err := os.Stat(lock); err == nil && time.Since(info.ModTime()) > reserveLockStale {
 			_ = os.Remove(lock)
 			continue
 		}
 		if time.Now().After(deadline) {
-			return "", fmt.Errorf("%s is held by another run; remove it if no spec run is in progress", lock)
+			return fmt.Errorf("%s is held by another run; remove it if no spec run is in progress", lock)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	defer func() { _ = os.Remove(lock) }()
-
-	n := max(maxSpecNumber(specsDir), floor) + 1
-	for range 100 {
-		id := formatSpecID(n)
-		dir := filepath.Join(specsDir, id+"_"+name)
-		err := os.Mkdir(dir, 0o755)
-		if err == nil {
-			return id, nil
-		}
-		if !os.IsExist(err) {
-			return "", fmt.Errorf("creating %s: %w", dir, err)
-		}
-		n++
-	}
-	return "", fmt.Errorf("no free spec number in %s after 100 attempts", specsDir)
+	return take()
 }
 
 // reserveLockName is the lock file reserveSpecDir holds while it picks a

@@ -498,7 +498,13 @@ none.
 
 A package's number is reserved when it is allocated, by creating its directory
 under a short lock (`.spec-number.lock` in the spec root), so a concurrent run
-cannot take the same number. A package that does not validate stops nothing:
+cannot take the same number. In a split the number is also recorded in the
+plan (`reserved`), and it stays the scope's when its build fails and the
+directory is given back: the resumed run writes the scope under that number,
+so it is still numbered before the scopes after it, some of which may have
+been written meanwhile and may name it as a dependency. Only when another
+package took the number in between does the scope get the next free one, with
+the warning `scope_renumbered`. A package that does not validate stops nothing:
 it is on disk, its errors name the rules, the later scopes are written, and
 the run exits 1 with `category: "invalid_spec"`. Any other failure — a PRD or
 generation phase, a `--total-budget` stop before a scope's PRD phase — stops
@@ -811,6 +817,7 @@ Under `--detail summary` (the default) `result` keeps `spec_dir`, `spec_id`,
 | `name_flag_ignored` | low | usage |
 | `repo_map_build_failed` | low | repo_map |
 | `scope_renamed` | low | prd |
+| `scope_renumbered` | high | scaffold |
 | `scope_count_mismatch` | low | prd |
 | `relevant_files_unavailable` | low | prd |
 | `prd_spec_ref_unknown` | low | prd |
