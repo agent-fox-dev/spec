@@ -548,7 +548,8 @@ tests are written and before it is implemented. The file is at most 1 MiB:
 `covers` is a criterion the task owns (a requirement id in the task's
 `criteria` stands for its every criterion); for the integration task it is an
 execution path. `tests` holds 1 to 50 test identifiers of 1 to 500
-characters, with no line break; a file names at most 500 distinct tests, one
+characters, with no line break and no dash at the start, which `go test` or
+the evidence command would read as a flag; a file names at most 500 distinct tests, one
 test may appear under several entries, and one `covers` under one. `no_red` is
 an exemption, a reason of 1 to 500 characters for a criterion whose behaviour
 existed before the task. A test is **exempt** when every entry that lists it

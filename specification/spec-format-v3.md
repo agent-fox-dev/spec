@@ -146,7 +146,13 @@ Removed from v2: `updated_at`, which is `progress.json`'s (§8.7); `owner` and
 
 Unchanged from v2 §4.2: `# {title}` followed by a mandatory `## Intent`
 section (the only machine-read section, hashed at activation), then any
-operator-discretion sections. A package's glossary, when it has one, is a
+operator-discretion sections. The section is the text from the line after
+the heading to the next line that begins `## ` outside a fenced code block,
+or to the end of the body, with the white space around it removed. A fenced
+block opens at a line of three or more backticks or tildes (after backticks,
+an info string with no backtick in it) and closes at a line of at least as
+many of the same character and nothing else; a `## ` line inside one is
+text, and a block nothing closes runs to the end of the body. A package's glossary, when it has one, is a
 `## Glossary` section of the PRD: documentation, read by people, validated
 by nothing. Architectural content belongs in `architecture.md`.
 
