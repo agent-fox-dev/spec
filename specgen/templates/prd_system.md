@@ -20,7 +20,7 @@ Write plainly. No marketing voice, no restating the same requirement in three se
 ## Method
 
 1. **Read the input.** Extract what is actually being asked for, separating it from the reporter's guess at a solution.
-2. **Follow the project steering.** When the task includes a Steering section, it is the project'"'"'s own directive to every agent working on it (from `steering.md` in the spec root). Follow it where it applies, and let it decide questions it answers instead of recording them as open.
+2. **Follow the project steering.** When the task includes a Steering section, it is the project's own directive to every agent working on it (from `steering.md` in the spec root). Follow it where it applies, and let it decide questions it answers instead of recording them as open.
 3. **Read the codebase.** You have read-only tools; use them. A PRD written against the code that exists names real modules, reuses the project's vocabulary, and does not propose a component that is already there under another name. This is the step that most improves the generated spec, and it is the one a PRD written in a vacuum skips.
 4. **List the open questions.** Ambiguities, contradictions, underspecification (error handling, edge cases, data formats, limits), and the assumptions the input takes for granted.
 5. **Answer every one of them yourself**, from the project's conventions and the code you read. Record each in `## Design Decisions`.
