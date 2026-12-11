@@ -2,6 +2,26 @@
 
 package afspec
 
+type Activation struct {
+	// The contract_hash the activation wrote into the frontmatter, by file name.
+	ContractHash ActivationContractHash `json:"contract_hash" yaml:"contract_hash" mapstructure:"contract_hash"`
+
+	// The intent_hash the activation wrote into the frontmatter.
+	IntentHash string `json:"intent_hash" yaml:"intent_hash" mapstructure:"intent_hash"`
+
+	// The profile the package was activated with; full for a package whose
+	// frontmatter named none.
+	Profile ActivationProfile `json:"profile" yaml:"profile" mapstructure:"profile"`
+}
+
+// The contract_hash the activation wrote into the frontmatter, by file name.
+type ActivationContractHash map[string]string
+
+type ActivationProfile string
+
+const ActivationProfileFull ActivationProfile = "full"
+const ActivationProfileLite ActivationProfile = "lite"
+
 type EvidenceEntry struct {
 	// The declaration that a file of the entry changed after its failing run, with
 	// the reason: the close then stores the file's hash as green and warns, where it
@@ -64,6 +84,11 @@ type EvidenceTest struct {
 type ProgressV3Json struct {
 	// Schema corresponds to the JSON schema field "$schema".
 	Schema string `json:"$schema" yaml:"$schema" mapstructure:"$schema"`
+
+	// What the package was activated with, written by the activation and kept by
+	// every save; absent for a draft, and for a package activated before the record
+	// was kept.
+	Activation *Activation `json:"activation,omitempty,omitzero" yaml:"activation,omitempty" mapstructure:"activation,omitempty"`
 
 	// SchemaVersion corresponds to the JSON schema field "schema_version".
 	SchemaVersion int `json:"schema_version" yaml:"schema_version" mapstructure:"schema_version"`

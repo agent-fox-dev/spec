@@ -316,7 +316,8 @@ func setUpdatedAt(t *testing.T, dir, ts string) {
 func activate(t *testing.T, dir string) {
 	t.Helper()
 	active := activateWithContract(t, dir)
-	active.ContractHash = nil
+	// Such a package has no activation record either: the record came later.
+	active.ContractHash, active.Activation = nil, nil
 	if err := active.Save(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -336,6 +337,18 @@ func activateWithContract(t *testing.T, dir string) *afspec.Spec {
 		t.Fatal(err)
 	}
 	return active
+}
+
+// asActivatedNow makes the package's activation record say what its
+// frontmatter says now, for a test that changes the contract of an active
+// package and stands for its activation with the new one: the record of a
+// package without a contract hash is none, as before the record was kept.
+func asActivatedNow(spec *afspec.Spec) {
+	if spec.ContractHash == nil || spec.Activation == nil {
+		spec.Activation = nil
+		return
+	}
+	spec.Activation.ContractHash = maps.Clone(spec.ContractHash)
 }
 
 // contractPackage adds a package, gives it the plan, and activates it with its

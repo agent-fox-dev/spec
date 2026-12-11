@@ -97,6 +97,12 @@ func (s *Spec) Transition(target, dir string) (*Spec, error) {
 		}
 	}
 
+	// A package that no longer says what it was activated with moves
+	// nowhere: the move would make the edit permanent (ADR 36).
+	if err := s.activationError(); err != nil {
+		return nil, err
+	}
+
 	// Create a deep copy with the new status.
 	// The receiver is not modified — Transition returns a new Spec.
 	// Slice fields and artifact pointers are deep-copied so that mutations
@@ -126,6 +132,13 @@ func (s *Spec) Transition(target, dir string) (*Spec, error) {
 			return nil, err
 		}
 		newSpec.ContractHash = contract
+		// What the activation fixed, kept where the tools write and an
+		// implementer does not: the frontmatter is checked against it.
+		newSpec.Activation = &Activation{
+			Profile:      ActivationProfile(newSpec.profile()),
+			IntentHash:   hash,
+			ContractHash: ActivationContractHash(maps.Clone(contract)),
+		}
 		newSpec.loaded = &immutableSnapshot{
 			SpecID:    newSpec.SpecID,
 			SpecName:  newSpec.SpecName,

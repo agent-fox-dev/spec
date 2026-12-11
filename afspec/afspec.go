@@ -75,6 +75,10 @@ type Spec struct {
 	// Progress is the state of every task, from progress.json, or nil when
 	// the package has no progress file yet: every task is then pending.
 	Progress *ProgressV3Json
+	// Activation is what the package was activated with, from progress.json,
+	// or nil for a draft and for a package activated before the record was
+	// kept. Transition sets it and every save writes it back (ADR 36).
+	Activation *Activation
 
 	// Optional architecture document
 	Architecture string
@@ -212,6 +216,7 @@ func LoadSpec(dir string) (*Spec, error) {
 	}
 	if progress != nil {
 		spec.UpdatedAt = progress.UpdatedAt
+		spec.Activation = progress.Activation.clone()
 	}
 
 	// Capture immutable snapshot for active specs so Save can detect mutations
@@ -309,9 +314,13 @@ func (s *Spec) SaveProgress(dir string) error {
 }
 
 // checkWritable is what Save and SaveProgress refuse: a sealed, superseded or
-// archived package, an active package whose identity changed, and an active
+// archived package, a package whose frontmatter no longer says what it was
+// activated with, an active package whose identity changed, and an active
 // package whose intent drifted.
 func (s *Spec) checkWritable() error {
+	if err := s.activationError(); err != nil {
+		return err
+	}
 	if endsWork(s.Status) {
 		return &LifecycleError{
 			Msg: fmt.Sprintf("cannot save spec in %s state", s.Status),
@@ -476,6 +485,7 @@ func (s *Spec) progressArtifact() *ProgressV3Json {
 		SpecName:      s.SpecName,
 		SchemaVersion: SchemaVersion,
 		UpdatedAt:     s.UpdatedAt,
+		Activation:    s.Activation.clone(),
 		Tasks:         []TaskProgress{},
 	}
 	for _, t := range s.Plan() {

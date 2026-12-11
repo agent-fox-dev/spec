@@ -196,6 +196,7 @@ func TestVerifyEvidence_ListsTheTasksItCannotVerify(t *testing.T) {
 			if !tc.required {
 				spec := loadSpec(t, r.dir)
 				spec.ContractHash = nil
+				asActivatedNow(spec)
 				if err := spec.Save(r.dir); err != nil {
 					t.Fatal(err)
 				}

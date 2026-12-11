@@ -414,6 +414,16 @@ form and the report's suggestions agree; `checkSealing` refuses sealing the
 same way. The refusal is `speca`'s, not the library's `Save`: the library's
 mutations of an active package are as they were.
 
+What activation wrote into the frontmatter is held by a record of its own.
+`Transition` to `active` sets `Spec.Activation` (the profile, the intent hash
+and the contract hash), which every save writes into `progress.json`;
+`(*afspec.Spec).ActivationDrift` (`afspec/activation.go`) names the
+frontmatter fields that no longer agree with it. This refusal is the
+library's: `Save`, `SaveProgress` and `Transition` return a lifecycle error
+while it names any, `specpkg.Writable` is false, and `speca`'s
+`checkActivationRecord` refuses a `--status` call before the checks of its
+target (ADR 36).
+
 The forms that write do so only through the library. The task form:
 `plan.go` chooses the moves and applies them with `TransitionTask` (and, under
 `--force`, `CompleteTaskStates` and `ResetTaskStates`), so the state machine is

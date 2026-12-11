@@ -44,7 +44,8 @@ changes what the tools can promise.
 - **State is a state machine, not a checkbox.** A task is claimed through a
   compare-and-set, so two agents cannot both take it. Readiness follows the
   dependencies. Activation hashes the spec's intent and its contract files,
-  and every later task move is refused while either differs, so the spec
+  and every later task move is refused while either differs, or while the
+  frontmatter no longer says what the package was activated with, so the spec
   cannot be edited to match the code. Progress lives in its own small file, so
   recording work never rewrites the contract.
 
