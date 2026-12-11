@@ -162,37 +162,39 @@ func (r Runner) runCommand(ctx context.Context, tests []string, log io.Writer, l
 				r.Command, afspec.EvidenceTestsPlaceholder)}
 	}
 	full := append(append(append([]string{}, argv[:at]...), tests...), argv[at+1:]...)
-	stdout, err := run(ctx, r.Dir, r.Command, full, log, limit)
+	stdout, failed, err := run(ctx, r.Dir, r.Command, full, log, limit)
 	if err != nil {
 		return nil, err
 	}
-	return parseResults(stdout, tests), nil
+	return parseResults(stdout, tests, failed), nil
 }
 
 // run starts argv in dir with no shell, in a process group of its own, and
-// returns its stdout once it has ended, whatever its exit code; stdout and
-// stderr also go to log. command names the run in a failure, and limit is the
-// time limit ctx carries.
-func run(ctx context.Context, dir, command string, argv []string, log io.Writer, limit time.Duration) ([]byte, error) {
+// returns its stdout once it has ended, and whether it ended in failure: an
+// exit code that is not 0, or a signal. stdout and stderr also go to log.
+// command names the run in a failure, and limit is the time limit ctx
+// carries.
+func run(ctx context.Context, dir, command string, argv []string, log io.Writer, limit time.Duration) ([]byte, bool, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.WaitDelay = dir, 2*time.Second
 	gate.Isolate(cmd)
 	var stdout bytes.Buffer
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, log), log
 	if err := cmd.Start(); err != nil {
-		return nil, &Failure{Kind: NotStarted, Command: command,
+		return nil, false, &Failure{Kind: NotStarted, Command: command,
 			Message: fmt.Sprintf("the evidence command %q could not start: %v", command, err)}
 	}
 	err := cmd.Wait()
 	gate.EndGroup(cmd)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, &Failure{Kind: TimedOut, Command: command,
+		return nil, false, &Failure{Kind: TimedOut, Command: command,
 			Message: fmt.Sprintf("the evidence command %q timed out: it was still running after %s, the --timeout, and was ended with every process it started",
 				command, limit)}
 	}
-	// Any other end, an exit code that is not 0 included, decides nothing:
-	// the result lines are the answer.
-	return stdout.Bytes(), nil
+	// Any other end is the caller's to read with the output: a runner exits
+	// with a failure when a test fails, so the failure alone decides nothing
+	// of a test that was reported.
+	return stdout.Bytes(), err != nil, nil
 }
 
 // resultLine is one line of the evidence command's stdout that reports a test.
@@ -204,9 +206,17 @@ type resultLine struct {
 // parseResults gives every test asked for the status of its result line: a
 // JSON object whose test is the identifier as given and whose status is one
 // of the five. Every other line is ignored, and so is a line for a test not
-// asked for. A test with no line is missing; one with two lines of different
-// status is an error.
-func parseResults(stdout []byte, tests []string) map[string]Status {
+// asked for. One with two lines of different status is an error. A test with
+// no line is missing when the command ended well, and an error when it
+// failed: a command that failed may have stopped before it reached the test,
+// and that is not a test that does not exist.
+//
+// The lines are read from the command's stdout, so a command that lets its
+// tests' own output through to stdout lets a test write a line: the
+// protocol asks the command to keep that output off stdout (docs/speca.md).
+// A line a test forges beside the command's own of another status is the
+// error above.
+func parseResults(stdout []byte, tests []string, failed bool) map[string]Status {
 	asked := make(map[string]bool, len(tests))
 	for _, t := range tests {
 		asked[t] = true
@@ -231,9 +241,12 @@ func parseResults(stdout []byte, tests []string) map[string]Status {
 	}
 	out := make(map[string]Status, len(tests))
 	for _, t := range tests {
-		if s, ok := seen[t]; ok {
+		switch s, ok := seen[t]; {
+		case ok:
 			out[t] = s
-		} else {
+		case failed:
+			out[t] = Error
+		default:
 			out[t] = Missing
 		}
 	}

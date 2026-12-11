@@ -587,11 +587,23 @@ may leave `files` out; the close then warns.
 
 **The tests run** through the package's `evidence_tests` command (format v3
 §7.1): split as the gate splits a command, with no shell, `{tests}` replaced by
-one argument per identifier, started in `--dir`, its exit code deciding
-nothing. Each test takes the status of its result line on stdout,
-`{"test": <identifier>, "status": "pass" | "fail" | "error" | "missing" |
-"skipped"}`; every other line is ignored, a test with no line is `missing`, and
-one with two lines of different status is `error`. A package that names no
+one argument per identifier, started in `--dir`. Each test takes the status
+of its result line on stdout, `{"test": <identifier>, "status": "pass" |
+"fail" | "error" | "missing" | "skipped"}`; every other line is ignored, and
+a test with two lines of different status is `error`. A test with no line is
+`missing` when the command exits 0, and `error` when it ends in failure (an
+exit code that is not 0, or a signal): a command that failed may have stopped
+before it reached the test. The exit code decides nothing else, since a
+runner exits with a failure when a test fails: a test it reported keeps its
+line's status.
+
+**A command keeps its tests' own output off stdout.** The result lines are
+read from stdout, so a command that passes test output through lets a test
+print a result line of its own. Send the tests' output to stderr, which
+`speca` keeps in the same log, and print nothing on stdout but the result
+lines. `speca` cannot check this; a forged line beside the command's own of
+another status makes the test `error`, and one where the command printed
+none stands. A package that names no
 `evidence_tests` in a `--dir` that holds a `go.mod` uses the runner built into
 `speca`: identifiers are `<package>:<Test>` or `<package>:<Test>/<subtest>`,
 the package as `go test` takes it (`./cmd/speca`); it runs `go test -json
@@ -644,7 +656,7 @@ and every check and writes nothing.
 | Stage | When |
 |---|---|
 | `status` | the package cannot take a write (as the task form's step 4), its changed contract included |
-| `evidence` | the package is a draft, or has no `contract_hash`; the task is not `in_progress`; a `covers` the task does not own, or given twice (every one named, before any test runs); a test that had to fail is `pass` (it passes without the implementation, and needs `no_red` if the behaviour already existed), `error` (a build or collection failure is not a failing test), `missing` or `skipped`, and an exempt test that is neither `pass` nor `fail` (every one named); the tests could not be run: no `evidence_tests` and no `go.mod`, a program not found, a command that cannot be split, a timeout |
+| `evidence` | the package is a draft, or has no `contract_hash`; the task is not `in_progress`; a `covers` the task does not own, or given twice (every one named, before any test runs); a test that had to fail is `pass` (it passes without the implementation, and needs `no_red` if the behaviour already existed), `error` (a build or collection failure, or a test command that failed before it reported the test, is not a failing test), `missing` or `skipped`, and an exempt test that is neither `pass` nor `fail` (every one named); the tests could not be run: no `evidence_tests` and no `go.mod`, a program not found, a command that cannot be split, a timeout |
 | `validate` | `progress.json` holds keys its schema does not allow, which the write would delete |
 
 `--evidence` without `--task`, with `--state` or `--force`, with more than one
