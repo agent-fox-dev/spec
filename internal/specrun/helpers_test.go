@@ -29,6 +29,42 @@ var example, _ = filepath.Abs(filepath.Join("..", "..", "afspec", "testdata", "v
 // path.
 var schemas, _ = filepath.Abs(filepath.Join("..", "..", "specification", "schemas"))
 
+// moduleDir is this package's directory and goCache the build cache of the
+// go tool, both read before TestMain gives the process a HOME of its own.
+var (
+	moduleDir, _ = os.Getwd()
+	goCache      = func() string {
+		out, _ := exec.Command("go", "env", "GOCACHE").Output()
+		return strings.TrimSpace(string(out))
+	}()
+)
+
+// realSpeca is the speca command, built once for the tests that run it.
+var realSpeca struct {
+	once sync.Once
+	dir  string
+	err  error
+}
+
+// specaBin is the directory that holds the built speca.
+func specaBin(t *testing.T) string {
+	t.Helper()
+	realSpeca.once.Do(func() {
+		if realSpeca.dir, realSpeca.err = os.MkdirTemp("", "specrun-real-speca"); realSpeca.err != nil {
+			return
+		}
+		cmd := exec.Command("go", "build", "-o", filepath.Join(realSpeca.dir, "speca"), "github.com/agent-fox-dev/spec/cmd/speca")
+		cmd.Dir, cmd.Env = moduleDir, append(os.Environ(), "GOCACHE="+goCache)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			realSpeca.err = fmt.Errorf("building speca: %v\n%s", err, out)
+		}
+	})
+	if realSpeca.err != nil {
+		t.Fatal(realSpeca.err)
+	}
+	return realSpeca.dir
+}
+
 // fakeClaude is the fake claude, built once per run of the package's tests.
 var fakeClaude struct {
 	once sync.Once
@@ -94,7 +130,7 @@ func TestMain(m *testing.M) {
 		}
 		return m.Run()
 	}()
-	for _, dir := range []string{fakeClaude.dir, template.dir} {
+	for _, dir := range []string{fakeClaude.dir, template.dir, realSpeca.dir} {
 		if dir != "" {
 			_ = os.RemoveAll(dir)
 		}
@@ -917,4 +953,15 @@ func (f *fixture) landedLines(t *testing.T) []map[string]any {
 		}
 	}
 	return out
+}
+
+// speca runs the built speca in the fixture's repository, with the
+// environment its specrun has, and fails the test when the call fails.
+func (f *fixture) speca(t *testing.T, args ...string) {
+	t.Helper()
+	cmd := exec.Command(filepath.Join(specaBin(t), "speca"), args...)
+	cmd.Dir, cmd.Env = f.root, f.host().env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("speca %v: %v\n%s", args, err, out)
+	}
 }

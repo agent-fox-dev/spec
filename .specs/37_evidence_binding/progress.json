@@ -3,7 +3,7 @@
   "spec_id": "37",
   "spec_name": "evidence_binding",
   "schema_version": 3,
-  "updated_at": "2026-12-11T19:18:02Z",
+  "updated_at": "2026-12-11T19:25:30Z",
   "tasks": [
     {
       "id": 1,
@@ -511,7 +511,33 @@
     },
     {
       "id": 5,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestAnImplementerWhoChangesATestAfterItFailedIsHeldToSayIt",
+              "passed": {
+                "at": "2026-12-11T19:24:50Z",
+                "tree": "c06b862c9586e21e98baa70e921d57e42b2a1ac4"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "PATH-2",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestMain_RefusesALandingWhoseEvidenceDoesNotHold",
+              "passed": {
+                "at": "2026-12-11T19:24:50Z",
+                "tree": "c06b862c9586e21e98baa70e921d57e42b2a1ac4"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

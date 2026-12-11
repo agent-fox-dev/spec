@@ -374,3 +374,96 @@ func TestMain_KeepsEachRunInADirectoryOfItsOwn(t *testing.T) {
 		t.Errorf("the sessions were given SPECRUN_RUN_ID %q and %q; want %v", starts[0].RunID, starts[1].RunID, ids)
 	}
 }
+
+// An operator's loop refuses a landing whose evidence does not hold. The
+// session implements a package that requires evidence with the real speca,
+// closes one task with --force and merges; specrun finds the landing checks
+// hold, has speca verify the evidence, and stops, naming the task, with
+// nothing recorded as landed. Once the task is closed on evidence, the next
+// run records the landing with its verdict.
+func TestMain_RefusesALandingWhoseEvidenceDoesNotHold(t *testing.T) {
+	if testing.Short() {
+		t.Skip("-short: the evidence runs go test")
+	}
+	f := newFixture(t)
+	f.setenv("PATH", specaBin(t)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	f.setenv("GOCACHE", goCache)
+	writeFile(t, filepath.Join(f.root, "go.mod"), "module example.com/calc\n\ngo 1.27\n")
+	mustMkdir(t, filepath.Join(f.root, "calc"))
+	writeFile(t, filepath.Join(f.root, "calc", "calc.go"), "package calc\n\n// Add adds.\nfunc Add(a, b int) int { return 0 }\n")
+	writeFile(t, filepath.Join(f.root, "calc", "calc_test.go"), `package calc
+
+import "testing"
+
+func TestAdd(t *testing.T) {
+	if got := Add(2, 3); got != 5 {
+		t.Fatalf("Add(2, 3) = %d; want 5", got)
+	}
+}
+`)
+	f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
+
+	covers := func(reason string, ids ...string) string {
+		var entries []map[string]any
+		for _, id := range ids {
+			e := map[string]any{"covers": id, "tests": []string{"./calc:TestAdd"}}
+			if reason != "" {
+				e["no_red"] = reason
+			}
+			entries = append(entries, e)
+		}
+		b, err := json.Marshal(map[string]any{"evidence": entries})
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(f.scratch, ids[0]+".json")
+		writeFile(t, path, string(b))
+		return path
+	}
+	session := filepath.Join(f.scratch, "implement.sh")
+	writeFile(t, session, `set -e
+pkg="$1"
+export GIT_AUTHOR_NAME=Session GIT_AUTHOR_EMAIL=session@example.com GIT_COMMITTER_NAME=Session GIT_COMMITTER_EMAIL=session@example.com
+git switch -q -c feature/01-a
+speca "$pkg" --task 1 --state in_progress > /dev/null
+speca "$pkg" --task 1 --evidence '`+covers("", "REQ-1.1", "REQ-1.2", "REQ-1.3")+`' > /dev/null
+printf 'package calc\n\n// Add adds.\nfunc Add(a, b int) int { return a + b }\n' > calc/calc.go
+speca "$pkg" --task 1 --state done > /dev/null
+speca "$pkg" --task 2 --state in_progress > /dev/null
+speca "$pkg" --task 2 --state done --force > /dev/null
+speca "$pkg" --task 3 --state in_progress > /dev/null
+speca "$pkg" --task 3 --evidence '`+covers("", "PATH-1")+`' > /dev/null
+speca "$pkg" --task 3 --state done > /dev/null
+git add -A
+git commit -q -m "feat: implement 01_a"
+git switch -q main
+git merge -q --no-ff -m "Merge feature/01-a" feature/01-a
+`)
+	f.plan(t, map[string]any{"events": 2, "actions": []string{"script:" + session}, "result": "landed", "exit": 0})
+
+	env, code, stderr := runMain(t)
+	r := env.Result
+	if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" || !strings.Contains(r.Stopped.Detail, "task 2") {
+		t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed, naming task 2\n%s", code, r, env.Error, stderr)
+	}
+	if strings.Contains(r.Stopped.Detail, "TestAdd") {
+		t.Errorf("the stop says %q; want the forced task alone, the tests of the others passing", r.Stopped.Detail)
+	}
+	if lines := f.landedLines(t); len(lines) != 0 {
+		t.Fatalf("landed lines %v; want none", lines)
+	}
+
+	// The task is closed again, this time on evidence.
+	f.speca(t, ".specs/01_a", "--task", "2", "--state", "pending")
+	f.speca(t, ".specs/01_a", "--task", "2", "--state", "in_progress")
+	f.speca(t, ".specs/01_a", "--task", "2", "--evidence", covers("the behaviour came with the close that was forced", "REQ-2.1", "REQ-2.2"))
+	f.speca(t, ".specs/01_a", "--task", "2", "--state", "done")
+	f.commit(t, "fix: close task 2 on its evidence")
+	git(t, f.root, "push", "-q")
+
+	env, code, stderr = runMain(t)
+	lines := f.landedLines(t)
+	if code != 0 || len(lines) != 1 || lines[0]["subject"] != "01_a" || lines[0]["evidence"] != "pass" {
+		t.Fatalf("code %d, landed lines %v, error %+v; want 01_a landed with evidence pass\n%s", code, lines, env.Error, stderr)
+	}
+}
