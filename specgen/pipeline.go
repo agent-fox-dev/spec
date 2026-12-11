@@ -864,15 +864,16 @@ func prefixed(label string) string {
 // in memory is not reviewed — the review would pay to find what the validator
 // already found — and goes on, with a warning, to be written and validated as
 // it is, failing the run as it would without the review. Otherwise the
-// grounding facts are computed once and the rounds run.
-func (e *runEnv) reviewPlan(ctx context.Context, prd PRD, plan afspec.PartialSpec, label string) (afspec.PartialSpec, *Review, error) {
+// grounding facts are computed once and the rounds run. deps are the packages
+// the tasks phase was told the work builds on.
+func (e *runEnv) reviewPlan(ctx context.Context, prd PRD, plan afspec.PartialSpec, deps []string, label string) (afspec.PartialSpec, *Review, error) {
 	if v := afspec.ValidateGenerationStepComplete(afspec.StepTasks, plan); !v.Valid {
 		e.o.Run.Warn(cli.WarnPlanReviewSkipped, "high", "the plan of %s does not validate (%s), so it is not reviewed; "+
 			"the package is written and validated as it is", prd.SpecName, countOf(len(v.Errors), "error"))
 		return plan, nil, nil
 	}
 	facts := groundingFacts(e.o.Workspace, plan.Tasks)
-	reviewed, review, err := e.runPlanRounds(ctx, prd, plan, facts, label)
+	reviewed, review, err := e.runPlanRounds(ctx, prd, plan, facts, deps, label)
 	if err != nil {
 		return plan, nil, err
 	}
@@ -994,7 +995,7 @@ func (e *runEnv) buildPackage(ctx context.Context, prd PRD, label string, sl slo
 		pkg.Artifacts = append(pkg.Artifacts, afspec.ArtifactFileName(step))
 	}
 	if o.AdversarialPlan {
-		reviewed, planReview, err := e.reviewPlan(ctx, prd, partial, label)
+		reviewed, planReview, err := e.reviewPlan(ctx, prd, partial, slices.Concat(e.doc.dependencies(), sl.after), label)
 		if err != nil {
 			return unwritten(pkg), err
 		}

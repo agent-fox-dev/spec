@@ -34,6 +34,9 @@ type planReviewRequest struct {
 type planRevisionRequest struct {
 	planReviewRequest
 	Findings []Finding
+	// Dependencies are the packages the tasks must depend on, by number, as
+	// the tasks phase was given them.
+	Dependencies []string
 }
 
 // newPlanReviewTool is the terminator of round round's plan review. A

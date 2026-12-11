@@ -10,7 +10,7 @@ You may not change:
 - the spec id or the spec name of any artifact;
 - the actors of the execution paths, which the later scopes of a split were already handed.
 
-A revision that changes any of these will be turned back. The revised plan must still pass the format's own rules — the schemas and the cross-file rules C1 to C7 — and a revision that breaks one will be turned back with every broken rule named, until it passes.
+A revision that changes any of these will be turned back. The revised plan must still pass the format's own rules — the schemas and the cross-file rules C1 to C7 — and a revision that breaks one will be turned back with every broken rule named, until it passes. It is also held to what the tasks were held to when they were first written: `test_commands` stay commands of this project's own tooling, and `dependencies` keeps every package the plan depends on now unless a finding shows the plan does not build on it. A revision that swaps in another ecosystem's commands, or drops a dependency the PRD requires, is turned back the same way.
 
 ## Answer every finding
 

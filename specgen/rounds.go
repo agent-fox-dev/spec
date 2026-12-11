@@ -36,9 +36,11 @@ func (e *runEnv) runRounds(ctx context.Context, prd PRD, label string, split *sp
 // runPlanRounds reviews plan, the plan generated from prd, adversarially
 // before its package is written, and returns the last complete plan and the
 // record of how it got there. facts are the plan's grounding facts, computed
-// once before the first round. The rounds are the PRD's: the same triage,
-// repeat rules, convergence and failure handling, on the plan's two phases.
-func (e *runEnv) runPlanRounds(ctx context.Context, prd PRD, plan afspec.PartialSpec, facts []groundingFact, label string) (afspec.PartialSpec, *Review, error) {
+// once before the first round, and deps the packages its tasks must depend
+// on, which a revision is held to as the tasks phase was. The rounds are the
+// PRD's: the same triage, repeat rules, convergence and failure handling, on
+// the plan's two phases.
+func (e *runEnv) runPlanRounds(ctx context.Context, prd PRD, plan afspec.PartialSpec, facts []groundingFact, deps []string, label string) (afspec.PartialSpec, *Review, error) {
 	request := func(doc afspec.PartialSpec, round, limit int, earlier []Finding) planReviewRequest {
 		return planReviewRequest{reviewRequest: e.reviewRequest(prd, nil, round, limit, earlier), Plan: &doc, Facts: facts}
 	}
@@ -49,7 +51,7 @@ func (e *runEnv) runPlanRounds(ctx context.Context, prd PRD, plan afspec.Partial
 			return e.reviewer.ReviewPlan(ctx, request(doc, round, limit, earlier))
 		},
 		revise: func(ctx context.Context, doc afspec.PartialSpec, round, limit int, earlier, findings []Finding) (afspec.PartialSpec, []Disposition, agentrun.Result, error) {
-			return e.reviewer.RevisePlan(ctx, planRevisionRequest{planReviewRequest: request(doc, round, limit, earlier), Findings: findings})
+			return e.reviewer.RevisePlan(ctx, planRevisionRequest{planReviewRequest: request(doc, round, limit, earlier), Findings: findings, Dependencies: deps})
 		},
 		incomplete: func(round int, phase, reason string) {
 			e.o.Run.Warn(cli.WarnPlanReviewIncomplete, "high",

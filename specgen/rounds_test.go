@@ -622,11 +622,25 @@ func TestRunRounds_ReportEachPhaseWithItsScopeAndRound(t *testing.T) {
 func planRounds(t *testing.T, rv *scriptedReviewer, limit int, label string) (*runEnv, afspec.PartialSpec, *Review) {
 	t.Helper()
 	e := roundEnv(t, rv, limit)
-	plan, review, err := e.runPlanRounds(context.Background(), roundPRD(), *planUnderReview(t), nil, label)
+	plan, review, err := e.runPlanRounds(context.Background(), roundPRD(), *planUnderReview(t), nil, nil, label)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return e, plan, review
+}
+
+// A plan revision is told which packages the tasks must depend on, as the
+// tasks phase was, so its audit can hold the revised plan to them.
+func TestRunPlanRounds_HandARevisionTheRequiredDependencies(t *testing.T) {
+	rv := &scriptedReviewer{t: t, planReviews: []reviewOutcome{{severities: []string{"major"}}, {}},
+		planRevisions: []revisionOutcome{{}}}
+	e := roundEnv(t, rv, 2)
+	if _, _, err := e.runPlanRounds(context.Background(), roundPRD(), *planUnderReview(t), nil, []string{"07", "09"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(rv.planReviseReqs) != 1 || !slices.Equal(rv.planReviseReqs[0].Dependencies, []string{"07", "09"}) {
+		t.Errorf("the revision was handed %+v; want the dependencies 07 and 09", rv.planReviseReqs)
+	}
 }
 
 // The plan rounds are the PRD's: the same ids, answers, convergence and
@@ -710,7 +724,7 @@ func TestRunPlanRounds_AnUnfinishedPhaseStopsTheRounds(t *testing.T) {
 			e := roundEnv(t, rv, 3)
 			e.o.TotalBudgetUSD = tc.budget
 			original := *planUnderReview(t)
-			plan, review, err := e.runPlanRounds(context.Background(), roundPRD(), original, nil, "")
+			plan, review, err := e.runPlanRounds(context.Background(), roundPRD(), original, nil, nil, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -751,7 +765,7 @@ func TestRunPlanRounds_ReportEachPhaseWithItsScopeAndRound(t *testing.T) {
 		var stderr lockedWriter
 		e := roundEnv(t, rv, 2)
 		e.o.Progress = cli.NewProgress(&stderr, "spec", false, false, false)
-		if _, _, err := e.runPlanRounds(context.Background(), roundPRD(), *planUnderReview(t), nil, label); err != nil {
+		if _, _, err := e.runPlanRounds(context.Background(), roundPRD(), *planUnderReview(t), nil, nil, label); err != nil {
 			t.Fatal(err)
 		}
 		prefix := ""
