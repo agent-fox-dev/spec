@@ -307,6 +307,21 @@ func TestValidateCrossFile_WarnsWithoutFailing(t *testing.T) {
 				s.Tasks.Tasks = append(s.Tasks.Tasks, task)
 			}
 		}},
+		{"a requirement id that skips a number", "requirement REQ-3 is at position 2", func(s *Spec) {
+			renumber(s, "REQ-2", "REQ-3")
+		}},
+		{"a criterion id out of order", "criterion REQ-1.2 is at position 1 of REQ-1", func(s *Spec) {
+			c := s.Requirements.Requirements[0].Criteria
+			c[0], c[1] = c[1], c[0]
+		}},
+		{"a path id that does not start at 1", "path PATH-2 is at position 1", func(s *Spec) {
+			s.Requirements.ExecutionPaths[0].Id = "PATH-2"
+		}},
+		{"task ids out of array order", "task 2 is at position 1", func(s *Spec) {
+			tasks := s.Tasks.Tasks
+			tasks[0], tasks[1] = tasks[1], tasks[0]
+			tasks[0].DependsOn, tasks[1].DependsOn = []int{}, []int{}
+		}},
 		{"an error outcome without a contract", "describes an error outcome but has no contract", func(s *Spec) {
 			c := &s.Requirements.Requirements[0].Criteria[2] // the ubiquitous one
 			c.Action = "for any malformed input, reject the request as invalid"
@@ -327,6 +342,43 @@ func TestValidateCrossFile_WarnsWithoutFailing(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// renumber gives the requirement with the id from the id to, its criteria and
+// every reference to either with it.
+func renumber(s *Spec, from, to string) {
+	swap := func(id string) string {
+		if id == from || strings.HasPrefix(id, from+".") {
+			return to + strings.TrimPrefix(id, from)
+		}
+		return id
+	}
+	for i := range s.Requirements.Requirements {
+		r := &s.Requirements.Requirements[i]
+		r.Id = swap(r.Id)
+		for j := range r.Criteria {
+			r.Criteria[j].Id = swap(r.Criteria[j].Id)
+			if r.Criteria[j].Check.SameAs != nil {
+				same := swap(*r.Criteria[j].Check.SameAs)
+				r.Criteria[j].Check.SameAs = &same
+			}
+		}
+	}
+	for i := range s.Tasks.Tasks {
+		for j, id := range s.Tasks.Tasks[i].Criteria {
+			s.Tasks.Tasks[i].Criteria[j] = swap(id)
+		}
+	}
+}
+
+// A package whose ids count up from 1 in the order of its arrays has no
+// warning about them.
+func TestValidateCrossFile_SaysNothingOfIdsInSequence(t *testing.T) {
+	for _, w := range loadFixture(t, fixtureValidSpec).ValidateCrossFile().Warnings {
+		if w.Check == "id_sequence" {
+			t.Errorf("unexpected warning: %+v", w)
+		}
 	}
 }
 
