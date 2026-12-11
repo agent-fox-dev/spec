@@ -8,3 +8,9 @@ hack/*
 # build output
 /build/
 coverage.txt
+# the tools, built in place with go build ./cmd/<name>
+/spec
+/speca
+/specp
+/specr
+/specrun
