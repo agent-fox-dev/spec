@@ -134,7 +134,7 @@ raw JSON.
 | `spec_id`, `spec_name`, `title`, `status` | from the PRD frontmatter |
 | `valid` | whether the package passes the format's validation. An invalid package still renders in full, with a `spec_invalid` warning naming the failing rules |
 | `scope` | `spec` (the whole package) or `task` |
-| `task` | the task the render is scoped to: `id`, `title`, `kind` (`implement`, or `integration` for the derived last task), `state`, `depends_on`, `ready`; present exactly when `scope` is `task` |
+| `task` | the task the render is scoped to: `id`, `title`, `kind` (`implement`, or `integration` for the derived last task), `state`, `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`; present exactly when `scope` is `task` |
 | `sections` | the sections the Markdown holds, in order |
 | `max_tokens` | the `--max-tokens` budget, when there was one |
 | `reduced` | what the budget dropped: `architecture`, `check_detail`; absent when nothing was |

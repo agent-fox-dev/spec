@@ -1021,7 +1021,7 @@ type TaskInfo struct {
 	Title     string         `json:"title" description:"the task title"`
 	Kind      string         `json:"kind" description:"implement for a task of tasks.json, or integration for the derived last task of a full package"`
 	State     string         `json:"state" description:"pending, in_progress, done or dropped, from progress.json"`
-	DependsOn []int          `json:"depends_on,omitempty" description:"the tasks that must be done first"`
+	DependsOn []int          `json:"depends_on,omitzero" description:"the tasks that must be done first, as tasks.json states them: [] for a task that waits for nothing, absent for one that states none and so waits for the task before it"`
 	Ready     bool           `json:"ready,omitempty" description:"true for a pending task whose dependencies are all done; absent otherwise"`
 	Evidence  []TaskEvidence `json:"evidence,omitempty" description:"speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none"`
 	Forced    string         `json:"forced,omitempty" description:"speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"`

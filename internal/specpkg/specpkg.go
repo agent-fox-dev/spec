@@ -60,7 +60,7 @@ func TaskInfos(spec *afspec.Spec) []envelope.TaskInfo {
 func TaskInfo(spec *afspec.Spec, t afspec.PlannedTask) envelope.TaskInfo {
 	return envelope.TaskInfo{
 		ID: t.Id, Title: t.Title, Kind: string(t.Kind), State: string(t.State),
-		DependsOn: append([]int(nil), t.DependsOn...),
+		DependsOn: slices.Clone(t.DependsOn), // an empty list stays one: it means none, a missing one the task before
 		Ready:     spec.IsReady(t.Id),
 	}
 }
