@@ -685,7 +685,8 @@ refused without `--force`, and so is sealing one with a task that holds
 
 Per-file JSON Schema validation (`*.v3.json`): `prd-frontmatter.v3.json`,
 `requirements.v3.json`, `tasks.v3.json` and, when the file is present,
-`progress.v3.json`. Rejects unknown fields, missing required fields, bad
+`progress.v3.json`. Rejects unknown fields (rule `unknown_field`, on
+`prd.md` for a key of the frontmatter), missing required fields, bad
 enums, a criterion without a check, a path without a smoke check, a check
 that mixes its two forms.
 

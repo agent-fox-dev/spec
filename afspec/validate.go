@@ -326,7 +326,7 @@ func (s *Spec) ValidateSchema() ValidationResult {
 	}
 	// Keys on disk that no schema allows: the decode dropped them, so the
 	// schema run above never saw them.
-	for _, artifact := range []string{RequirementsFileName, TasksFileName, ProgressFileName} {
+	for _, artifact := range []string{"prd.md", RequirementsFileName, TasksFileName, ProgressFileName} {
 		for _, key := range s.unknown[artifact] {
 			errors = append(errors, ValidationEntry{
 				Category: "schema", Check: "unknown_field", Artifact: artifact,

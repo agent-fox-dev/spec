@@ -38,6 +38,10 @@ type prdFrontmatter struct {
 	// version (migrate.go) that needs the fields this version has no field
 	// for.
 	Raw map[string]any `yaml:"-"`
+	// Unknown are the keys the frontmatter's schema does not allow, as JSON
+	// pointers. The decode above drops them and a save renders the
+	// frontmatter from the fields it knows, so Validate reports them.
+	Unknown []string `yaml:"-"`
 }
 
 // parsePRD splits a prd.md file into its YAML frontmatter and Markdown body.
@@ -101,6 +105,7 @@ func parsePRD(data []byte, filePath string) (*prdFrontmatter, string, error) {
 	if yaml.Unmarshal([]byte(frontmatterStr), &all) == nil {
 		fm.Extensions = frontmatterExtensions(all)
 		fm.Raw = all
+		fm.Unknown = UnknownFields(all, &PrdFrontmatterV3Json{})
 	}
 
 	// Validate required fields

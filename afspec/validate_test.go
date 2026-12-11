@@ -502,6 +502,42 @@ func TestValidate_ReportsAnUnknownKeyOnDisk(t *testing.T) {
 	}
 }
 
+// The frontmatter of prd.md is held to its schema like the JSON artifacts: a
+// key it does not allow is an error on prd.md, and an x- key is kept and
+// reported by nobody.
+func TestValidate_ReportsAnUnknownKeyOfTheFrontmatter(t *testing.T) {
+	withKey := func(line string) ValidationResult {
+		dir := copyFixture(t, fixtureValidSpec)
+		path := filepath.Join(dir, "prd.md")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edited := strings.Replace(string(raw), "schema_version: 3\n", "schema_version: 3\n"+line+"\n", 1)
+		if edited == string(raw) {
+			t.Fatal("the fixture's frontmatter has no schema_version line to add a key after")
+		}
+		if err := os.WriteFile(path, []byte(edited), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return loadFixture(t, dir).Validate()
+	}
+
+	res := withKey("owner: someone")
+	found := false
+	for _, e := range res.Errors {
+		if e.Check == "unknown_field" && e.Artifact == "prd.md" && strings.Contains(e.Message, "/owner") {
+			found = true
+		}
+	}
+	if !found || res.Valid {
+		t.Errorf("valid=%v errors=%+v, want an unknown_field error on prd.md for /owner", res.Valid, res.Errors)
+	}
+	if res := withKey("x-owner: someone"); slices.Contains(errorChecks(res), "unknown_field") {
+		t.Errorf("an extension key is reported: %+v", res.Errors)
+	}
+}
+
 func TestValidateStructured_ShapesEachKindOfEntry(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		out := loadFixture(t, withRender(t, copyFixture(t, fixtureValidSpec))).ValidateStructured()

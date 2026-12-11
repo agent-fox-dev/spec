@@ -36,11 +36,11 @@ func (sc *statusCall) raise() {
 }
 
 // unknownKeys names, as "artifact key", each key the package holds that the
-// schema does not allow, and that a write of it would drop. The library reports
-// those of the JSON artifacts; the frontmatter of prd.md is looked at
-// here, since a write renders it again from the fields it knows.
+// schema does not allow, and that a write of it would drop: those of the JSON
+// artifacts and of the frontmatter of prd.md, which a write renders again
+// from the fields it knows.
 func (sc *statusCall) unknownKeys() []string {
-	return append(unknownKeys(sc.spec.Validate().Errors), frontmatterUnknownKeys(sc.dir)...)
+	return unknownKeys(sc.spec.Validate().Errors)
 }
 
 // checkActivationRecord refuses a call that would write the status of a
@@ -79,14 +79,11 @@ func (sc *statusCall) checkActivation() *cli.ErrorInfo {
 			"`## Intent`, spelled exactly so and on a line of its own — and describe the intent under it; activation records the hash of that section", sc.name), nil)
 	}
 	v := sc.spec.Validate()
-	keys := append(unknownKeys(v.Errors), frontmatterUnknownKeys(sc.dir)...)
-	if v.Valid && len(keys) == 0 {
+	keys := unknownKeys(v.Errors)
+	if v.Valid {
 		return nil
 	}
 	rules := specpkg.Rules(v.Errors)
-	if len(keys) > 0 && !slices.Contains(rules, "unknown_field") {
-		rules = append(rules, "unknown_field")
-	}
 	dropped := ""
 	if len(keys) > 0 {
 		dropped = "; the write drops these keys: " + strings.Join(keys, ", ")

@@ -64,7 +64,7 @@ func (sc *statusCall) recordSupersedes() *envelope.Change {
 	case specpkg.IntentDrift(by):
 		return notRecorded("its ## Intent has changed since it was activated, and the library refuses every save of such a package")
 	}
-	if keys := append(unknownKeys(by.Validate().Errors), frontmatterUnknownKeys(sc.byDir)...); len(keys) > 0 {
+	if keys := unknownKeys(by.Validate().Errors); len(keys) > 0 {
 		return notRecorded("it holds keys the schema does not allow, which a save would drop: " + strings.Join(keys, ", "))
 	}
 	change := &envelope.Change{Kind: "supersedes", Spec: by.SpecID, Added: oldID}

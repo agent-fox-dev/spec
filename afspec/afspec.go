@@ -160,6 +160,9 @@ func LoadSpec(dir string) (*Spec, error) {
 	// Validate. That is what lets an empty scaffold load and be reported as
 	// incomplete rather than failing to decode.
 	unknown := map[string][]string{}
+	if len(fm.Unknown) > 0 {
+		unknown["prd.md"] = fm.Unknown
+	}
 	extensions := map[string]extensionSet{}
 	if len(fm.Extensions) > 0 {
 		extensions["prd.md"] = extensionSet{"": fm.Extensions}
