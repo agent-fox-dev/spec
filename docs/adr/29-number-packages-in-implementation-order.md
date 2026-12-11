@@ -58,6 +58,11 @@ all depend on lower numbers only.
   from a package to one that depends on it, so the two rules agree.
 - A spec root written before this rule may now carry the warning. Nothing
   needs to change in it.
+- A scope of a split keeps the number it was reserved under when its build
+  fails: the plan records it, and the next run writes the scope under it.
+  Without that, a scope that failed beside a later one would be numbered
+  after the package that builds on it, and a dependency that names its
+  number would find nothing.
 - The order of a split is still the model's judgement. The warning catches
   a forward dependency once it is written; it cannot tell that two scopes
   are in the wrong order when neither names the other.

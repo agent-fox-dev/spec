@@ -219,6 +219,29 @@ func TestReserveSpecDir_GivesConcurrentRunsDistinctNumbers(t *testing.T) {
 	}
 }
 
+// A number is taken again while no package carries it, in the spec root or
+// under archive/, whatever higher numbers are in use.
+func TestReserveSpecNumber_TakesANumberOnlyWhileItIsFree(t *testing.T) {
+	specs := filepath.Join(t.TempDir(), ".specs")
+	for _, dir := range []string{"01_first", "05_later", filepath.Join("archive", "03_old")} {
+		if err := os.MkdirAll(filepath.Join(specs, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		id   string
+		want bool
+	}{{"02", true}, {"02", false}, {"03", false}, {"05", false}, {"04", true}, {"x", false}} {
+		got, err := reserveSpecNumber(specs, tc.id, "scope")
+		if err != nil || got != tc.want {
+			t.Errorf("reserveSpecNumber(%s) = %v, %v; want %v", tc.id, got, err, tc.want)
+		}
+		if tc.want && !exists(filepath.Join(specs, tc.id+"_scope")) {
+			t.Errorf("%s was reported taken for the scope and its directory is not there", tc.id)
+		}
+	}
+}
+
 // A lock left by a run that died holding it is broken; a fresh one is
 // another run's and is waited for.
 func TestReserveSpecDir_BreaksAStaleLock(t *testing.T) {

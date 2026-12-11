@@ -138,11 +138,14 @@ func (e *runEnv) writeSplit(ctx context.Context, plan *SplitPlan, first *PRD, re
 			// Another scope failed while this PRD was written.
 			break
 		}
-		sl, err := e.reservePackage(prd, label)
+		sl, err := e.reservePackage(prd, label, sc.Reserved)
 		if err != nil {
 			fail(i, err)
 			break
 		}
+		// The number is the scope's from here on, whatever becomes of the
+		// build: a later run takes it again.
+		e.recordReservation(plan, i, sl.specID, label)
 		// A kept part of a PRD document builds on the parts it comes after,
 		// whose packages are earlier ones of this split.
 		reserved[i] = sl.specID
@@ -244,6 +247,20 @@ func (e *runEnv) recordScope(plan *SplitPlan, i int, specID, dirName string, inv
 	}
 	if err := plan.save(e.specsDir); err != nil {
 		e.o.Run.Warn(cli.WarnSplitPlanUpdateFailed, "high", "the split plan could not be updated after %s: %v", label, err)
+	}
+}
+
+// recordReservation records the number reserved for scope i in the plan and
+// saves it. A dry run reserves nothing and records nothing.
+func (e *runEnv) recordReservation(plan *SplitPlan, i int, specID, label string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.o.DryRun || plan.Scopes[i].Reserved == specID {
+		return
+	}
+	plan.Scopes[i].Reserved = specID
+	if err := plan.save(e.specsDir); err != nil {
+		e.o.Run.Warn(cli.WarnSplitPlanUpdateFailed, "high", "the split plan could not be updated with the number of %s: %v", label, err)
 	}
 }
 

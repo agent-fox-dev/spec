@@ -1106,6 +1106,7 @@ const (
 	WarnNameFlagIgnored          WarnCode = "name_flag_ignored"
 	WarnRepoMapBuildFailed       WarnCode = "repo_map_build_failed"
 	WarnScopeRenamed             WarnCode = "scope_renamed"
+	WarnScopeRenumbered          WarnCode = "scope_renumbered"
 	WarnScopeCountMismatch       WarnCode = "scope_count_mismatch"
 	WarnRelevantFilesUnavailable WarnCode = "relevant_files_unavailable"
 	WarnToolErrors               WarnCode = "tool_errors"

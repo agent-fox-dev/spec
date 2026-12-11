@@ -17,6 +17,7 @@ import (
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/agentrun"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/specpkg"
 )
 
 // The tests below drive the real pipeline over an input the PRD phase reports
@@ -219,6 +220,84 @@ func TestRun_AStoppedSplitResumesFromItsPlan(t *testing.T) {
 	// not available to the scopes written now.
 	if w, ok := warning(o.Run, cli.WarnRelevantFilesUnavailable); !ok || w.Severity != "low" {
 		t.Errorf("warnings = %+v", o.Run.Warnings())
+	}
+}
+
+// A scope whose generation fails beside a later one that is written gives
+// its directory back and keeps its number: the next run writes it under that
+// number, before the package that was numbered after it, as the plan orders
+// them.
+func TestRun_AFailedScopeKeepsItsNumberForTheNextRun(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// third is the third scope's package, and afterFirst and afterResume
+		// the states of the split after each run.
+		third                   packageShape
+		afterFirst, afterResume string
+	}{
+		{"the later scope stands alone", packageShape{}, "done,failed,done", "done,done,done"},
+		// The dependency finds nothing while the second scope has no package,
+		// so the third is written and does not validate; it does once the
+		// second is written under the number it names.
+		{"the later scope depends on it", packageShape{dependsOn: "02"}, "done,failed,invalid", "done,done,invalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := newWorkspace(t)
+			specs := filepath.Join(ws.Root(), ".specs")
+			inner := splitAuthor(t)
+			inner.shapes = map[string]packageShape{"widget_adopt": tc.third}
+			a := &concurrentAuthor{inner: inner, failGenerate: map[string]error{"widget_github": errors.New("the provider went away")}}
+			// The second scope fails only once the third has its number.
+			a.beforeGenerate = func(req artifactRequest) {
+				if req.SpecName != "widget_github" {
+					return
+				}
+				deadline := time.Now().Add(10 * time.Second)
+				for !exists(filepath.Join(specs, "03_widget_adopt")) {
+					if time.Now().After(deadline) {
+						t.Error("the third scope was never reserved")
+						return
+					}
+					time.Sleep(5 * time.Millisecond)
+				}
+			}
+			o := fileOptions(ws, a)
+			o.MaxParallel = 3
+			got, err := Run(context.Background(), o)
+			if err == nil || !strings.Contains(err.Error(), "scope 2 of 3 (widget_github)") {
+				t.Fatalf("err = %v, want the second scope's failure", err)
+			}
+			if scopeStates(got) != tc.afterFirst {
+				t.Fatalf("states %s; want %s", scopeStates(got), tc.afterFirst)
+			}
+			if dirs := specDirs(t, ws); dirs != "01_widget_core,03_widget_adopt,widget_core"+SplitPlanSuffix {
+				t.Fatalf("the spec root holds %s; want the second scope's directory given back", dirs)
+			}
+
+			shapes := splitAuthor(t)
+			shapes.shapes = inner.shapes
+			got, err = Run(context.Background(), fileOptions(ws, shapes))
+			if err != nil {
+				t.Fatalf("resume: %v", err)
+			}
+			if dirs := specDirs(t, ws); dirs != threePackages {
+				t.Errorf("the spec root holds %s, want %s", dirs, threePackages)
+			}
+			if got.SpecID != "02" || scopeStates(got) != tc.afterResume || got.Split[1].SpecID != "02" || got.Split[2].SpecID != "03" {
+				t.Errorf("the resumed run wrote %s, split %+v; want the second scope as 02", got.SpecID, got.Split)
+			}
+			third, err := afspec.LoadSpec(filepath.Join(specs, "03_widget_adopt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			verdict, err := specpkg.Verdict(specs, third)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report := specpkg.ReportOf(verdict); !report.Valid {
+				t.Errorf("03_widget_adopt does not validate beside 02_widget_github: %d error(s)", report.ErrorCount)
+			}
+		})
 	}
 }
 

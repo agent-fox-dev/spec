@@ -340,6 +340,12 @@ type PlanScope struct {
 	// Invalid records a package that was written and does not validate. It
 	// is on disk and is not written again; a person fixes it.
 	Invalid bool `json:"invalid,omitempty"`
+	// Reserved is the number taken for the scope's package before any of its
+	// phases ran. It outlives a build that fails and gives its directory
+	// back, so the next run writes the scope under the same number: the
+	// scopes after it, which may be on disk by then, were numbered after it
+	// and may name it as a dependency (ADR 29).
+	Reserved string `json:"reserved,omitempty"`
 }
     PlanScope is one spec of the split.
 

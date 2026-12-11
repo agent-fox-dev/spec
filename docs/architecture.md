@@ -188,7 +188,9 @@ builder's package initialisation was most of what a start cost them.
    requirements phases do not wait for them; the check across specs still
    waits for the packages before it, and a resumed split reviews only the
    plans of the packages it writes.
-4. For each package: a spec number is reserved by creating its directory; the
+4. For each package: a spec number is reserved by creating its directory (a
+   scope of a split records it in the plan and, after a failed build, takes
+   the same number again on the next run, `reserveSpecNumber`); the
    **requirements** and **tasks** phases run in that order, each a fresh agent
    that sees the PRD and the artifacts before it (the requirements phase is
    told the profile and writes a check on every criterion and a smoke check

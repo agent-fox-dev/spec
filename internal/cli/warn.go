@@ -25,6 +25,7 @@ const (
 	WarnNameFlagIgnored          = envelope.WarnNameFlagIgnored
 	WarnRepoMapBuildFailed       = envelope.WarnRepoMapBuildFailed
 	WarnScopeRenamed             = envelope.WarnScopeRenamed
+	WarnScopeRenumbered          = envelope.WarnScopeRenumbered
 	WarnScopeCountMismatch       = envelope.WarnScopeCountMismatch
 	WarnRelevantFilesUnavailable = envelope.WarnRelevantFilesUnavailable
 	WarnToolErrors               = envelope.WarnToolErrors
@@ -73,6 +74,7 @@ var warnStages = map[WarnCode]string{
 	WarnNameFlagIgnored:          "usage",
 	WarnRepoMapBuildFailed:       "repo_map",
 	WarnScopeRenamed:             "prd",
+	WarnScopeRenumbered:          "scaffold",
 	WarnPRDSpecRefUnknown:        "prd",
 	WarnPRDSplitSuggested:        "prd",
 	WarnPRDSplitIncomplete:       "prd",
