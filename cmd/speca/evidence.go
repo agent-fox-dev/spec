@@ -85,6 +85,11 @@ func readEvidenceFile(path string) ([]fileEntry, *cli.ErrorInfo) {
 			switch {
 			case test == "" || len([]rune(test)) > maxIdentifierChars:
 				faults = append(faults, fmt.Sprintf("%s has a test identifier of %d characters, and one has 1 to %d", at, len([]rune(test)), maxIdentifierChars))
+			case strings.HasPrefix(test, "-"):
+				// The runners hand the identifier to go test (and to the custom
+				// runner) as an argument, so a leading dash turns it into a flag
+				// (-run=..., -count=...) that the tool reads and we never meant.
+				faults = append(faults, fmt.Sprintf("%s has a test identifier that begins with a dash, %q: go test would read it as a flag", at, test))
 			case strings.ContainsAny(test, "\r\n"):
 				faults = append(faults, fmt.Sprintf("%s has a test identifier with a line break, %q", at, test))
 			}
