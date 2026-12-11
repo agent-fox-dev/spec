@@ -174,6 +174,12 @@ drop keys the schema does not allow, `evidence` that a test broke its rule, a
 criterion has no evidence entry, or the tests could not be run. Never get past
 one with `--force`.
 
+One refusal is not a verdict on the call: the category `conflict`
+(`retryable: true`) says another call changed the package's `progress.json`
+while this one ran, and nothing was written. Read the package again
+(`speca <package>`) and repeat the call if it still applies: a claim of a
+task the other call took is then refused as taken.
+
 ## What `--validate` checks
 
 `speca <package> --validate` gives the format's whole verdict in one call: the

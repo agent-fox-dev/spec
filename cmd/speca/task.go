@@ -153,12 +153,17 @@ func (c *call) onDisk(dir string, failure *cli.ErrorInfo) (*Result, *cli.ErrorIn
 }
 
 // writeProgress writes the package's progress file. What the library refuses
-// on lifecycle or intent grounds is the status refusal it is; a failure to
-// write is a disk failure, and says what the caller may find.
+// on lifecycle or intent grounds is the status refusal it is; a progress file
+// another call changed since this one read it is a conflict, and nothing is
+// written over it (ADR 37); a failure to write is a disk failure, and says
+// what the caller may find.
 func writeProgress(spec *afspec.Spec, name string) *cli.ErrorInfo {
 	err := saveProgress(spec, spec.Dir)
 	if err == nil {
 		return nil
+	}
+	if refusal := conflictRefusal(name, err, "task"); refusal != nil {
+		return refusal
 	}
 	var lifecycle *afspec.LifecycleError
 	var intent *afspec.IntentError
@@ -168,6 +173,21 @@ func writeProgress(spec *afspec.Spec, name string) *cli.ErrorInfo {
 	return &cli.ErrorInfo{Stage: "write", Category: envelope.CategoryDisk,
 		Message: fmt.Sprintf("%s could not be written: %v. A failure while writing the temporary file leaves the package unchanged; "+
 			"a failure during the final rename may have replaced progress.json, so run `speca %s` to see the state", name, err, name)}
+}
+
+// conflictRefusal is the refusal of a write the library did not make because
+// the package's progress file changed since the call read it, at the given
+// stage; nil for any other error. The caller runs the call again: it then
+// reads the package as the other call left it.
+func conflictRefusal(name string, err error, stage string) *cli.ErrorInfo {
+	var conflict *afspec.ConflictError
+	if !errors.As(err, &conflict) {
+		return nil
+	}
+	return &cli.ErrorInfo{Stage: stage, Category: envelope.CategoryConflict,
+		Message: fmt.Sprintf("%s was changed by another call while this one ran: its %s is no longer the one this call read, "+
+			"so nothing was written; run `speca %s` to see the state, and the call again if it still applies",
+			name, afspec.ProgressFileName, name)}
 }
 
 // unwritable refuses a package that cannot take a write: one that is sealed,

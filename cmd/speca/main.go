@@ -153,8 +153,9 @@ Forms:
                            The integration task of a full package, which the
                            plan derives, is moved like any other
                            Claiming a task that is in_progress is refused, which
-                           is how a second agent learns it is taken (calls made
-                           at the same moment are not locked against each other)
+                           is how a second agent learns it is taken; of two
+                           calls made at the same moment one writes, and the
+                           other is refused as a conflict and writes nothing
                            In a package that requires evidence (active, with a
                            contract_hash), done closes a task only when every
                            criterion it owns (for the integration task, every

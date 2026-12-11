@@ -402,6 +402,19 @@ type CheckKind string
 const CheckKindIntegration CheckKind = "integration"
 const CheckKindProperty CheckKind = "property"
 const CheckKindUnit CheckKind = "unit"
+type ConflictError struct {
+	Msg string
+	Err *SpecError
+}
+    ConflictError is returned by a save when the package's progress.json is no
+    longer the one the Spec read: another writer changed it meanwhile. Nothing
+    was written. Loading the package again and repeating the call is the way on;
+    the state machine then judges the move on what the file holds now.
+
+func (e *ConflictError) Error() string
+
+func (e *ConflictError) Unwrap() error
+
 type CoverageReport struct {
 	Covered   []string
 	Uncovered []string

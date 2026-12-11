@@ -283,6 +283,9 @@ func (sc *statusCall) sentence(changes []envelope.Change) string {
 // intent refuses despite the checks is a refusal at stage status; anything else
 // is the disk's, in the library's words.
 func writeFailure(name string, err error) *cli.ErrorInfo {
+	if refusal := conflictRefusal(name, err, "status"); refusal != nil {
+		return refusal
+	}
 	var lifecycleErr *afspec.LifecycleError
 	var intentErr *afspec.IntentError
 	if errors.As(err, &lifecycleErr) || errors.As(err, &intentErr) {

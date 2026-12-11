@@ -424,6 +424,15 @@ while it names any, `specpkg.Writable` is false, and `speca`'s
 `checkActivationRecord` refuses a `--status` call before the checks of its
 target (ADR 36).
 
+A save does not write over a change it did not read. `LoadSpec` keeps a stamp
+of `progress.json` (`afspec/stale.go`), and `writeUnchanged` wraps
+`SaveProgress` and the full save: under `lockPackage`, a `flock` on the
+package directory (`afspec/lock_unix.go`), it reads the file again, returns a
+`*ConflictError` when it is another, and otherwise writes and takes the stamp
+of what it wrote. `speca` turns the error into a retryable refusal of the
+category `conflict` (`conflictRefusal` in `cmd/speca/task.go`), for the task
+form, the evidence form and the status form (ADR 37).
+
 The forms that write do so only through the library. The task form:
 `plan.go` chooses the moves and applies them with `TransitionTask` (and, under
 `--force`, `CompleteTaskStates` and `ResetTaskStates`), so the state machine is
