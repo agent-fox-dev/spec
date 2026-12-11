@@ -333,6 +333,10 @@
                     "tests"
                   ]
                 }
+              },
+              "forced": {
+                "type": "string",
+                "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
               }
             },
             "required": [
@@ -496,6 +500,10 @@
                       "tests"
                     ]
                   }
+                },
+                "forced": {
+                  "type": "string",
+                  "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
                 }
               },
               "required": [

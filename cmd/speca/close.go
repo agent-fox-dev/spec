@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
@@ -35,9 +36,12 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 		case afspec.TaskStatePending:
 			setEvidence(plan.after, m.id, nil)
 			setTouched(plan.after, m.id, nil)
+			setForced(plan.after, m.id, nil)
 		case afspec.TaskStateDone:
 			if c.opts.force {
 				plan.moves[i].forced = true
+				at := time.Now().UTC().Format(time.RFC3339)
+				setForced(plan.after, m.id, &at)
 				plan.warnings = append(plan.warnings, plannedWarning{cli.WarnTaskEvidenceForced, "high", fmt.Sprintf(
 					"task %d was closed with --force, without the checks of its evidence: none of its tests was run, and its evidence is as it was", m.id)})
 				continue
@@ -294,6 +298,16 @@ func hasOrHave(n int) string {
 		return "has"
 	}
 	return "have"
+}
+
+// setForced records in p when the task with the given id was closed without
+// the checks of its evidence, nil for a task that was not.
+func setForced(p *afspec.ProgressV3Json, id int, at *string) {
+	for i := range p.Tasks {
+		if p.Tasks[i].Id == id {
+			p.Tasks[i].Forced = at
+		}
+	}
 }
 
 // setEvidence sets the evidence of the task with the given id in p, nil for

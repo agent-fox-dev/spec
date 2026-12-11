@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/agent-fox-dev/spec/afspec"
 )
 
 // Each target has checks of its own. Activation needs an intent, which --force
@@ -47,6 +49,9 @@ func TestStatus_RefusesWhatTheChecksOfTheTargetRefuse(t *testing.T) {
 		"sealing with a key in the frontmatter": {func(t *testing.T, root string) {
 			withFrontmatterKey(t, activePackage(t, root, "03_a", "03", "a", planTask(1, "done", nil), integrationTask("done")))
 		}, []string{"03_a", "--status", "sealed"}, "status", "lifecycle", []string{"prd.md", "badkey"}, true},
+		"sealing with a task closed with --force": {func(t *testing.T, root string) {
+			forceTask(t, activePackage(t, root, "03_a", "03", "a", planTask(1, "done", nil), planTask(2, "done", nil), integrationTask("done")), 2)
+		}, []string{"03_a", "--status", "sealed"}, "status", "lifecycle", []string{"03_a", "task 2", "--force"}, true},
 		"archiving with a key in tasks.json": {func(t *testing.T, root string) { addUnknownKey(t, packageWith(t, root, "04_s", "04", "s", "sealed")) },
 			[]string{"04_s", "--status", "archived"}, "status", "lifecycle", []string{"tasks.json", "traceability"}, true},
 		"archiving with a key in requirements.json": {func(t *testing.T, root string) {
@@ -107,6 +112,11 @@ func TestStatus_ForceGoesPastTheChecksItOverrides(t *testing.T) {
 			withFrontmatterKey(t, dir)
 			return dir
 		}, "03_a", "sealed", "spec_invalid", "validate", []string{"badkey"}, "badkey"},
+		"sealing with a task closed with --force": {func(t *testing.T, root string) string {
+			dir := activePackage(t, root, "03_a", "03", "a", planTask(1, "done", nil), planTask(2, "done", nil), integrationTask("done"))
+			forceTask(t, dir, 2)
+			return dir
+		}, "03_a", "sealed", "task_evidence_forced", "task", []string{"task 2"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := newRepo(t)
@@ -127,4 +137,12 @@ func TestStatus_ForceGoesPastTheChecksItOverrides(t *testing.T) {
 			}
 		})
 	}
+}
+
+// forceTask records the task of the package in dir as closed with --force.
+func forceTask(t *testing.T, dir string, id int) {
+	t.Helper()
+	editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) {
+		m["tasks"].([]any)[id-1].(map[string]any)["forced"] = "2026-12-11T10:00:00Z"
+	})
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
 )
@@ -153,5 +155,91 @@ func TestVerifyEvidence_AnswersNotRunWhenNothingCanBeChecked(t *testing.T) {
 				t.Error("no summary")
 			}
 		})
+	}
+}
+
+// In a package that requires evidence, a done task that was closed with
+// --force, or that has no evidence, cannot be verified: it is listed with the
+// reason, the tests of the other tasks run all the same, and the verdict is
+// fail. A package that requires none is answered as it always was.
+func TestVerifyEvidence_ListsTheTasksItCannotVerify(t *testing.T) {
+	byHand := func(t *testing.T, r *evidenceRepo) {
+		editJSON(t, filepath.Join(r.dir, afspec.ProgressFileName), func(m map[string]any) {
+			m["tasks"].([]any)[1].(map[string]any)["state"] = "done"
+		})
+	}
+	forced := func(t *testing.T, r *evidenceRepo) {
+		for _, argv := range [][]string{{"in_progress"}, {"done", "--force"}} {
+			if env, code := r.move(t, "2", argv[0], argv[1:]...); code != cli.ExitOK {
+				t.Fatalf("moving task 2 to %v: %+v", argv, env.Error)
+			}
+		}
+	}
+	for name, tc := range map[string]struct {
+		close      func(t *testing.T, r *evidenceRepo)
+		required   bool
+		unverified string
+		verdict    string
+	}{
+		"a forced task":                          {forced, true, "forced", "fail"},
+		"a task without evidence":                {byHand, true, "no evidence", "fail"},
+		"a task without evidence, none required": {byHand, false, "", "pass"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newEvidenceRepo(t, true)
+			r.recordAll(t)
+			r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+			if env, code := r.move(t, "1", "done"); code != cli.ExitOK {
+				t.Fatalf("closing task 1: %+v", env.Error)
+			}
+			tc.close(t, r)
+			if !tc.required {
+				spec := loadSpec(t, r.dir)
+				spec.ContractHash = nil
+				if err := spec.Save(r.dir); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.forget(t)
+			env, raw, code, _ := runRaw(t, "--dir", r.root, "05", "--verify-evidence")
+			check := result(t, env).EvidenceCheck
+			if code != cli.ExitOK || check == nil || check.Verdict != tc.verdict {
+				t.Fatalf("code %d, error %+v, evidence_check %+v; want %s", code, env.Error, check, tc.verdict)
+			}
+			if len(check.Tasks) == 0 || check.Tasks[0].ID != 1 || check.Tasks[0].Evidence[0].Tests[0].Status != "pass" {
+				t.Fatalf("tasks %+v; want task 1 first, with its tests' statuses", check.Tasks)
+			}
+			if asked := r.askedTests(t); len(asked) != 3 {
+				t.Errorf("the tests run %v; want the three of task 1", asked)
+			}
+			if tc.unverified == "" {
+				if len(check.Tasks) != 1 || strings.Contains(string(raw["evidence_check"]), "unverified") {
+					t.Errorf("evidence_check %s; want task 1 alone and no unverified task", raw["evidence_check"])
+				}
+				return
+			}
+			var tasks struct {
+				Tasks []struct {
+					ID         int               `json:"id"`
+					Unverified string            `json:"unverified"`
+					Evidence   []json.RawMessage `json:"evidence"`
+				} `json:"tasks"`
+			}
+			if err := json.Unmarshal(raw["evidence_check"], &tasks); err != nil {
+				t.Fatal(err)
+			}
+			if len(tasks.Tasks) != 2 || tasks.Tasks[1].ID != 2 || tasks.Tasks[1].Unverified != tc.unverified || len(tasks.Tasks[1].Evidence) != 0 || tasks.Tasks[0].Unverified != "" {
+				t.Errorf("evidence_check %s; want task 2 unverified as %q, with no tests", raw["evidence_check"], tc.unverified)
+			}
+		})
+	}
+
+	// With no done task that has evidence, and none required, nothing is
+	// checked.
+	root := newRepo(t)
+	activePackage(t, root, "03_a", "03", "a", planTask(1, "done", nil), integrationTask("pending"))
+	_, r := succeeds(t, root, "03_a", "--verify-evidence")
+	if r.EvidenceCheck == nil || r.EvidenceCheck.Verdict != "not_run" || len(r.EvidenceCheck.Tasks) != 0 {
+		t.Errorf("evidence_check %+v; want not_run and no task", r.EvidenceCheck)
 	}
 }

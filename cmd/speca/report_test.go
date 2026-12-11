@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"path/filepath"
 	"reflect"
@@ -546,5 +547,63 @@ func TestReport_ASuggestedStatusCallIsNeverRefused(t *testing.T) {
 	}
 	if suggested["--status active"] == 0 || suggested["--status sealed"] == 0 {
 		t.Errorf("suggestions made: %v; the property was checked of none of one kind", suggested)
+	}
+}
+
+// summarised lays out a package that requires evidence with one of each thing
+// the summary counts: task 1 closed on three entries, one exempt and naming
+// no files, one with a declared change; task 2 closed with --force; the
+// integration task pending.
+func summarised(t *testing.T) *evidenceRepo {
+	t.Helper()
+	r := newEvidenceRepo(t, true)
+	r.write(t, "a/x_test.go", "one")
+	r.write(t, "a/y_test.go", "two")
+	entries := []entry{
+		{Covers: "REQ-1.1", Tests: []string{"T1"}, NoRed: "the behaviour was there"},
+		{Covers: "REQ-1.2", Tests: []string{"T2"}, Files: []string{"a/x_test.go"}},
+		{Covers: "REQ-1.3", Tests: []string{"T3"}, Files: []string{"a/y_test.go"}},
+	}
+	r.answer(t, map[string]string{"T1": "pass", "T2": "fail", "T3": "fail"})
+	steps := []func() (envelope.AdminEnvelope, int){
+		func() (envelope.AdminEnvelope, int) { return r.record(t, 1, r.file(t, entries...)) },
+		func() (envelope.AdminEnvelope, int) {
+			r.write(t, "a/x_test.go", "one, corrected")
+			entries[1].ChangedAfterRed = "the assertion compared the wrong field"
+			return r.record(t, 1, r.file(t, entries...))
+		},
+		func() (envelope.AdminEnvelope, int) {
+			r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+			return r.move(t, "1", "done")
+		},
+		func() (envelope.AdminEnvelope, int) { return r.move(t, "2", "in_progress") },
+		func() (envelope.AdminEnvelope, int) { return r.move(t, "2", "done", "--force") },
+	}
+	for i, step := range steps {
+		if env, code := step(); code != cli.ExitOK {
+			t.Fatalf("step %d: code %d, error %+v", i+1, code, env.Error)
+		}
+	}
+	return r
+}
+
+// The report of a package that requires evidence counts what weakens it: the
+// forced closes, the exemptions, the declared changes, the entries that name
+// no files and the tests never seen failing. A package that requires none
+// has no such count.
+func TestReport_SummarisesThePackagesEvidence(t *testing.T) {
+	r := summarised(t)
+	_, raw := rawRun(t, "--dir", r.root, "05")
+	var got map[string]int
+	if err := json.Unmarshal(raw["evidence_summary"], &got); err != nil {
+		t.Fatalf("evidence_summary is %s (%v)", raw["evidence_summary"], err)
+	}
+	want := map[string]int{"done_tasks": 2, "forced": 1, "no_red": 1, "changed_after_red": 1, "files_unnamed": 1, "tests_without_failing_run": 1}
+	if !maps.Equal(got, want) {
+		t.Errorf("evidence_summary %v; want %v", got, want)
+	}
+
+	if _, raw := rawRun(t, "--dir", newRepo(t), "09"); raw["evidence_summary"] != nil {
+		t.Errorf("a package that requires no evidence has the summary %s; want none", raw["evidence_summary"])
 	}
 }

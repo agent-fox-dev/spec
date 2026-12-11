@@ -25,18 +25,34 @@ func executeVerify(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	name := specpkg.Display(dir, c.root)
 	check := envelope.EvidenceCheck{Tasks: []envelope.EvidenceCheckTask{}}
 
+	// A done task of a package that requires evidence which was closed
+	// without the checks, or has no evidence, cannot be verified: it is
+	// listed with the reason and none of its tests is run (ADR 35).
 	type held struct {
-		id      int
-		entries []afspec.EvidenceEntry
+		id         int
+		entries    []afspec.EvidenceEntry
+		unverified string
 	}
 	var done []held
 	var tests []string
+	unverified := false
 	for _, t := range spec.Plan() {
 		entries := spec.TaskEvidence(t.Id)
-		if t.State != afspec.TaskStateDone || len(entries) == 0 {
+		if t.State != afspec.TaskStateDone {
 			continue
 		}
-		done = append(done, held{t.Id, entries})
+		if spec.RequiresEvidence() && (spec.TaskForced(t.Id) != nil || len(entries) == 0) {
+			why := "no evidence"
+			if spec.TaskForced(t.Id) != nil {
+				why = "forced"
+			}
+			done, unverified = append(done, held{id: t.Id, unverified: why}), true
+			continue
+		}
+		if len(entries) == 0 {
+			continue
+		}
+		done = append(done, held{id: t.Id, entries: entries})
 		for _, e := range entries {
 			for _, test := range e.Tests {
 				if !slices.Contains(tests, test.Test) {
@@ -57,8 +73,11 @@ func executeVerify(c *call, dir string) (*Result, *cli.ErrorInfo) {
 			c.run.Warn(w.code, w.severity, "%s", w.message)
 		}
 		check.Verdict, check.Log = envelope.GateVerdictPass, ran.log
+		if unverified {
+			check.Verdict = envelope.GateVerdictFail
+		}
 		for _, h := range done {
-			task := envelope.EvidenceCheckTask{ID: h.id}
+			task := envelope.EvidenceCheckTask{ID: h.id, Unverified: h.unverified, Evidence: []envelope.EvidenceCheckEntry{}}
 			for _, e := range h.entries {
 				entry := envelope.EvidenceCheckEntry{Covers: e.Covers}
 				for _, test := range e.Tests {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -1101,7 +1102,25 @@ func TestTask_ForceClosesWithoutTheChecks(t *testing.T) {
 			if got := r.evidenceOnDisk(t, 1); !reflect.DeepEqual(got, kept) {
 				t.Errorf("evidence %+v after the forced close; want it as it was, %+v", got, kept)
 			}
+			// The record keeps that the task was forced, and when.
+			forced, _ := r.rawTask(t, 1)["forced"].(string)
+			if _, err := time.Parse(time.RFC3339, forced); err != nil {
+				t.Errorf("progress.json records forced as %q; want the time of the close", forced)
+			}
+			_, raw := rawRun(t, "--dir", r.root, "05")
+			var tasks []map[string]any
+			if err := json.Unmarshal(raw["tasks"], &tasks); err != nil || len(tasks) == 0 || tasks[0]["forced"] != forced || forced == "" {
+				t.Errorf("the report shows task 1 as %v (%v); want forced %q", tasks, err, forced)
+			}
 		})
+	}
+
+	// A package whose tasks close without evidence has no check to go past.
+	root := newRepo(t)
+	dir := activePackage(t, root, "03_a", "03", "a", planTask(1, "in_progress", nil), integrationTask("pending"))
+	succeeds(t, root, "03_a", "--task", "1", "--state", "done", "--force")
+	if strings.Contains(readFile(t, filepath.Join(dir, afspec.ProgressFileName)), "forced") {
+		t.Errorf("progress.json of a package that needs no evidence records a forced close:\n%s", readFile(t, filepath.Join(dir, afspec.ProgressFileName)))
 	}
 }
 
@@ -1109,19 +1128,25 @@ func TestTask_ForceClosesWithoutTheChecks(t *testing.T) {
 // again; a task dropped needs none.
 func TestTask_ReopeningATaskRemovesItsEvidence(t *testing.T) {
 	for name, tc := range map[string]struct {
-		close bool
-		argv  []string
+		close  bool
+		argv   []string
+		forced bool
 	}{
-		"in progress to pending":        {false, nil},
-		"done to pending":               {true, nil},
-		"done to pending, with --force": {true, []string{"--force"}},
+		"in progress to pending":        {close: false},
+		"done to pending":               {close: true},
+		"done to pending, with --force": {close: true, argv: []string{"--force"}},
+		"forced done to pending":        {close: true, forced: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newEvidenceRepo(t, true)
 			r.recordAll(t)
 			if tc.close {
 				r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
-				if env, code := r.move(t, "1", "done"); code != cli.ExitOK {
+				var how []string
+				if tc.forced {
+					how = []string{"--force"}
+				}
+				if env, code := r.move(t, "1", "done", how...); code != cli.ExitOK {
 					t.Fatalf("closing: %+v", env.Error)
 				}
 			}
@@ -1130,6 +1155,9 @@ func TestTask_ReopeningATaskRemovesItsEvidence(t *testing.T) {
 			}
 			if got := r.evidenceOnDisk(t, 1); got != nil {
 				t.Errorf("evidence %+v; want none", got)
+			}
+			if forced, ok := r.rawTask(t, 1)["forced"]; ok {
+				t.Errorf("forced is still %v; want it removed with the evidence", forced)
 			}
 		})
 	}

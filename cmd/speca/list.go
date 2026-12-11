@@ -110,5 +110,6 @@ func packageInfo(dir string, spec *afspec.Spec, archived bool) envelope.PackageI
 		info.NextTask = &task
 	}
 	info.Archived = archived
+	info.EvidenceSummary = evidenceSummary(spec)
 	return info
 }

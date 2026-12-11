@@ -328,6 +328,44 @@
             "type": "boolean",
             "description": "true when the package is active and has a contract_hash, so that each task closes on evidence: a test per criterion seen failing, then passing; absent otherwise; the report and the verdict"
           },
+          "evidence_summary": {
+            "type": "object",
+            "description": "for a package that requires evidence, what its record of evidence holds, counted: the done tasks, the forced closes, the exemptions, the declared changes, the entries that name no files and the tests never seen failing; absent otherwise; the report only",
+            "properties": {
+              "done_tasks": {
+                "type": "integer",
+                "description": "the tasks that are done"
+              },
+              "forced": {
+                "type": "integer",
+                "description": "the tasks closed with --force, without the checks of their evidence"
+              },
+              "no_red": {
+                "type": "integer",
+                "description": "the evidence entries exempt from a failing run"
+              },
+              "changed_after_red": {
+                "type": "integer",
+                "description": "the evidence entries that declare a test file changed after its failing run"
+              },
+              "files_unnamed": {
+                "type": "integer",
+                "description": "the evidence entries of implement tasks that name no test files"
+              },
+              "tests_without_failing_run": {
+                "type": "integer",
+                "description": "the distinct tests of implement tasks that were never recorded failing"
+              }
+            },
+            "required": [
+              "done_tasks",
+              "forced",
+              "no_red",
+              "changed_after_red",
+              "files_unnamed",
+              "tests_without_failing_run"
+            ]
+          },
           "supersedes": {
             "type": "array",
             "description": "the spec ids this package supersedes; absent when it supersedes none",
@@ -482,6 +520,10 @@
                       "tests"
                     ]
                   }
+                },
+                "forced": {
+                  "type": "string",
+                  "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
                 }
               },
               "required": [
@@ -655,6 +697,10 @@
                     "tests"
                   ]
                 }
+              },
+              "forced": {
+                "type": "string",
+                "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
               }
             },
             "required": [
@@ -1054,6 +1100,10 @@
                           "tests"
                         ]
                       }
+                    },
+                    "forced": {
+                      "type": "string",
+                      "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
                     }
                   },
                   "required": [
@@ -1061,6 +1111,44 @@
                     "title",
                     "kind",
                     "state"
+                  ]
+                },
+                "evidence_summary": {
+                  "type": "object",
+                  "description": "for a package that requires evidence, the evidence_summary of its report; absent otherwise",
+                  "properties": {
+                    "done_tasks": {
+                      "type": "integer",
+                      "description": "the tasks that are done"
+                    },
+                    "forced": {
+                      "type": "integer",
+                      "description": "the tasks closed with --force, without the checks of their evidence"
+                    },
+                    "no_red": {
+                      "type": "integer",
+                      "description": "the evidence entries exempt from a failing run"
+                    },
+                    "changed_after_red": {
+                      "type": "integer",
+                      "description": "the evidence entries that declare a test file changed after its failing run"
+                    },
+                    "files_unnamed": {
+                      "type": "integer",
+                      "description": "the evidence entries of implement tasks that name no test files"
+                    },
+                    "tests_without_failing_run": {
+                      "type": "integer",
+                      "description": "the distinct tests of implement tasks that were never recorded failing"
+                    }
+                  },
+                  "required": [
+                    "done_tasks",
+                    "forced",
+                    "no_red",
+                    "changed_after_red",
+                    "files_unnamed",
+                    "tests_without_failing_run"
                   ]
                 },
                 "archived": {
@@ -1354,6 +1442,10 @@
                         "tests"
                       ]
                     }
+                  },
+                  "forced": {
+                    "type": "string",
+                    "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
                   }
                 },
                 "required": [
@@ -1361,6 +1453,44 @@
                   "title",
                   "kind",
                   "state"
+                ]
+              },
+              "evidence_summary": {
+                "type": "object",
+                "description": "for a package that requires evidence, the evidence_summary of its report; absent otherwise",
+                "properties": {
+                  "done_tasks": {
+                    "type": "integer",
+                    "description": "the tasks that are done"
+                  },
+                  "forced": {
+                    "type": "integer",
+                    "description": "the tasks closed with --force, without the checks of their evidence"
+                  },
+                  "no_red": {
+                    "type": "integer",
+                    "description": "the evidence entries exempt from a failing run"
+                  },
+                  "changed_after_red": {
+                    "type": "integer",
+                    "description": "the evidence entries that declare a test file changed after its failing run"
+                  },
+                  "files_unnamed": {
+                    "type": "integer",
+                    "description": "the evidence entries of implement tasks that name no test files"
+                  },
+                  "tests_without_failing_run": {
+                    "type": "integer",
+                    "description": "the distinct tests of implement tasks that were never recorded failing"
+                  }
+                },
+                "required": [
+                  "done_tasks",
+                  "forced",
+                  "no_red",
+                  "changed_after_red",
+                  "files_unnamed",
+                  "tests_without_failing_run"
                 ]
               },
               "archived": {
@@ -1576,7 +1706,7 @@
             "properties": {
               "verdict": {
                 "type": "string",
-                "description": "pass when every test is pass, fail when one is not, not_run when no done task has evidence or the tests could not be run"
+                "description": "pass when every test is pass, fail when one is not or a task is unverified, not_run when no done task has evidence or the tests could not be run"
               },
               "reason": {
                 "type": "string",
@@ -1584,7 +1714,7 @@
               },
               "tasks": {
                 "type": "array",
-                "description": "each done task that has evidence, in plan order, with its tests' statuses; [] when none was checked",
+                "description": "each done task that has evidence, in plan order, with its tests' statuses, and in a package that requires evidence each done task that cannot be verified; [] when none was checked",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -1592,9 +1722,13 @@
                       "type": "integer",
                       "description": "the task id"
                     },
+                    "unverified": {
+                      "type": "string",
+                      "description": "in a package that requires evidence, why the task cannot be verified: forced for a task closed with --force, no evidence for a done task without any; absent for a task whose tests ran"
+                    },
                     "evidence": {
                       "type": "array",
-                      "description": "each entry of its evidence",
+                      "description": "each entry of its evidence; [] for an unverified task",
                       "items": {
                         "type": "object",
                         "properties": {
