@@ -515,7 +515,7 @@ func TestTask_UnknownKeys(t *testing.T) {
 		valid bool
 	}{
 		"in tasks.json":      {addUnknownKey, "tasks.json", "traceability", false},
-		"in the frontmatter": {withFrontmatterKey, "prd.md", "badkey", true},
+		"in the frontmatter": {withFrontmatterKey, "prd.md", "badkey", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := newRepo(t)
@@ -530,9 +530,7 @@ func TestTask_UnknownKeys(t *testing.T) {
 			if ws := warningsOf(env, "spec_invalid"); len(ws) != 0 && (ws[0].Severity == "high" || strings.Contains(ws[0].Message, tc.key)) {
 				t.Errorf("warnings %+v; the write does not touch %s, so it deletes nothing of it", ws, tc.file)
 			}
-			// The library reports a key of the JSON artifacts, not one of the
-			// frontmatter, so only the first leaves the package invalid, after
-			// the move as before it.
+			// The key leaves the package invalid, after the move as before it.
 			fresh, _, _ := run(t, "--dir", root, "09")
 			if v := result(t, fresh).Valid; v == nil || *v != tc.valid {
 				t.Errorf("after the move the package is valid %v; want %v, as it was", v, tc.valid)

@@ -458,9 +458,9 @@ package's `supersedes` (`Save`), then `MoveUnderArchive`. The library calls and 
 read-back are variables, as `Save` is in the task form, so that a test can fail them. A
 move that fails after the status was written returns a result and the call that
 finishes it, and `Result.Resumable` says so to the shell, which reports it in the
-error. `cmd/speca` shares `unknownKeys` and `frontmatterUnknownKeys` with the task
-form, since the library does not report the keys of the `prd.md` frontmatter that
-every write drops.
+error. `cmd/speca` shares `unknownKeys` with the task form: the keys the library
+reports as `unknown_field`, those of the `prd.md` frontmatter included, which
+every status write would drop.
 
 Readiness is not decided here: `IsReady` and `NextTask` are
 `afspec`'s. `speca` uses both; `specr` reports `IsReady` on each task it lists,

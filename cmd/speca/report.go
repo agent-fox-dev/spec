@@ -32,7 +32,7 @@ func statusSuggestion(r *Result, spec *afspec.Spec) []cli.Next {
 	if specpkg.Legacy(spec) {
 		return nil
 	}
-	holdsKeys := slices.Contains(r.FailingRules, "unknown_field") || len(frontmatterUnknownKeys(spec.Dir)) > 0
+	holdsKeys := slices.Contains(r.FailingRules, "unknown_field")
 	if len(r.ActivationDrift) > 0 {
 		return nil // no lifecycle move is taken until the frontmatter is restored
 	}

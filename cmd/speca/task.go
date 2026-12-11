@@ -3,15 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/goccy/go-yaml"
 
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
@@ -334,39 +330,6 @@ func unknownKeysOf(entries []afspec.ValidationEntry, artifact string) []string {
 		} else {
 			out = append(out, e.Message)
 		}
-	}
-	return out
-}
-
-// frontmatterUnknownKeys names, as "prd.md /key", each key in the frontmatter of
-// the prd.md in dir that the schema does not allow. A save writes the
-// frontmatter again from the fields it knows, so such a key is deleted as the
-// ones in the other artifacts are; the library does not report it, so it is
-// looked for here, in the frontmatter as parsePRD finds it. A prd.md that cannot
-// be read or parsed has none to report: the package would not have loaded.
-func frontmatterUnknownKeys(dir string) []string {
-	data, err := os.ReadFile(filepath.Join(dir, "prd.md"))
-	if err != nil {
-		return nil
-	}
-	rest, ok := strings.CutPrefix(string(data), "---")
-	if !ok {
-		return nil
-	}
-	rest = strings.TrimPrefix(rest, "\n")
-	block, _, found := strings.Cut(rest, "\n---\n")
-	if !found {
-		if block, found = strings.CutSuffix(rest, "\n---"); !found {
-			return nil
-		}
-	}
-	var raw map[string]any
-	if yaml.Unmarshal([]byte(block), &raw) != nil {
-		return nil
-	}
-	var out []string
-	for _, key := range afspec.UnknownFields(raw, &afspec.PrdFrontmatterV3Json{}) {
-		out = append(out, "prd.md "+key)
 	}
 	return out
 }
