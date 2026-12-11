@@ -444,7 +444,11 @@ Each round is a `plan_review` phase (tool `submit_plan_review`) and, when it
 raised anything, a `plan_revision` phase (tool `submit_plan_revision`), each a
 fresh conversation with the whole of every per-phase ceiling, the read-only
 file tools and the code-search index. Neither is shown the input or
-`--context`: the plan answers to the PRD.
+`--context`: the plan answers to the PRD. A revised plan passes every check
+the first submission passed: the schemas, the cross-file rules, and the two
+audits of the tasks (the project's own `test_commands`, and a dependency on
+every package a PRD document says the work builds on). One that fails any is
+turned back in the phase with all of them named.
 
 A plan review or revision that does not finish — its budget, turns,
 `--phase-timeout`, a model or API error, or a `--total-budget` already spent

@@ -74,8 +74,12 @@ func planRevisionSchema() *schema.Schema {
 // revision may not — the PRD, the spec's identity, the actors of the
 // execution paths, which the later scopes of a split were handed — or whose
 // plan breaks the format's own rules, so the phase asks again until it
-// passes. The answers are checked as a PRD revision's are.
-func newPlanRevisionTool(sink *planRevisionSink, prd PRD, current *afspec.PartialSpec, findings []Finding, ws *workspace.Workspace) core.Tool {
+// passes. The revised tasks are also held to audit, the audit the first tasks
+// submission passed (the project's own commands, the dependencies the PRD
+// document requires), nil for none: a revision is not a way around it. The
+// answers are checked as a PRD revision's are.
+func newPlanRevisionTool(sink *planRevisionSink, prd PRD, current *afspec.PartialSpec, findings []Finding,
+	ws *workspace.Workspace, audit func(map[string]any) error) core.Tool {
 	// identity holds the changes to a spec id or name that PrepareArguments
 	// took out of a submission so its schema check could pass; Execute turns
 	// the submission back for them. A phase submits one call at a time.
@@ -133,6 +137,7 @@ func newPlanRevisionTool(sink *planRevisionSink, prd PRD, current *afspec.Partia
 			sort.Strings(problems)
 
 			revised := *current
+			var tasksContent map[string]any
 			for _, a := range planArtifacts {
 				var content map[string]any
 				if err := json.Unmarshal(raw[a.arg], &content); err != nil || content == nil {
@@ -159,6 +164,7 @@ func newPlanRevisionTool(sink *planRevisionSink, prd PRD, current *afspec.Partia
 					revised.Requirements = v
 				case *afspec.TasksV3Json:
 					revised.Tasks = v
+					tasksContent = content
 				}
 			}
 			var answers []Disposition
@@ -169,8 +175,18 @@ func newPlanRevisionTool(sink *planRevisionSink, prd PRD, current *afspec.Partia
 			if len(problems) > 0 {
 				return refusePlan(problems)
 			}
+			// Every problem at once, as the first submission is told them: the
+			// format's rules and the audit.
 			if v := afspec.ValidateGenerationStepComplete(afspec.StepTasks, revised); !v.Valid {
-				return refusePlan([]string{"the revised plan breaks the format's rules, each to fix:\n" + ruleLines(v.Errors)})
+				problems = append(problems, "the revised plan breaks the format's rules, each to fix:\n"+ruleLines(v.Errors))
+			}
+			if audit != nil && tasksContent != nil {
+				if err := audit(tasksContent); err != nil {
+					problems = append(problems, "the revised tasks do not fit the project:\n"+err.Error())
+				}
+			}
+			if len(problems) > 0 {
+				return refusePlan(problems)
 			}
 
 			normalizeAnswers(answers)

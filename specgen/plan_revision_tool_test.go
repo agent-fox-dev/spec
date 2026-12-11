@@ -2,6 +2,7 @@ package specgen
 
 import (
 	"encoding/json"
+	"github.com/agent-fox-dev/spec/internal/project"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func revisePlan(t *testing.T, plan *afspec.PartialSpec, findings []Finding, arti
 	for k, v := range extra {
 		payload[k] = v
 	}
-	tool := newPlanRevisionTool(&sink, PRD{Body: "## Intent\n\nThe loader loads.\n"}, plan, findings, nil)
+	tool := newPlanRevisionTool(&sink, PRD{Body: "## Intent\n\nThe loader loads.\n"}, plan, findings, nil, nil)
 	return tool.Execute(t.Context(), mustJSON(t, payload)), &sink
 }
 
@@ -110,6 +111,64 @@ func TestPlanRevisionTool_ChangesThePlanAndNothingElse(t *testing.T) {
 			got, _, recorded := sink.get()
 			if tc.says == nil {
 				if !r.OK || !recorded || !strings.Contains(got.Tasks.Tasks[0].Title, "in afspec/afspec.go") {
+					t.Errorf("turned back or not recorded: %+v", r)
+				}
+				return
+			}
+			if r.OK || recorded {
+				t.Fatalf("accepted: %+v", r)
+			}
+			for _, s := range tc.says {
+				if !strings.Contains(r.Detail, s) {
+					t.Errorf("the error does not say %q: %s", s, r.Detail)
+				}
+			}
+		})
+	}
+}
+
+// A revised plan is held to what the first tasks submission is: the project's
+// own commands, and a dependency on every package the PRD document says the
+// work builds on. A revision that breaks either is turned back with what it
+// broke, beside any rule of the format it broke too.
+func TestPlanRevisionTool_HoldsTheRevisedTasksToTheAuditsOfTheFirst(t *testing.T) {
+	plan := planUnderReview(t)
+	findings := planFindings("grounding")
+	audit := joinAudits(project.DetectProfile(newWorkspace(t).Root()).AuditTasks, dependencyAudit([]string{"07"}))
+	retitled := func(a map[string]map[string]any) {
+		task := a["tasks"]["tasks"].([]any)[0].(map[string]any)
+		task["title"] = task["title"].(string) + " in afspec/afspec.go"
+	}
+	depends := func(a map[string]map[string]any) {
+		a["tasks"]["dependencies"] = []any{map[string]any{"spec": "07", "reason": "its loader"}}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(a map[string]map[string]any)
+		says []string // nil when accepted
+	}{
+		{"the project's commands and the dependency", func(a map[string]map[string]any) { retitled(a); depends(a) }, nil},
+		{"commands of another ecosystem", func(a map[string]map[string]any) {
+			retitled(a)
+			depends(a)
+			a["tasks"]["test_commands"] = map[string]any{"all_tests": "pytest -q", "linter": "ruff check ."}
+		}, []string{"pytest", "go test ./... -count=1"}},
+		{"a required dependency dropped", retitled, []string{"builds on spec 07"}},
+		{"a dropped dependency and a broken rule", func(a map[string]map[string]any) {
+			retitled(a)
+			a["tasks"]["tasks"].([]any)[0].(map[string]any)["criteria"] = []any{"REQ-99.1"}
+		}, []string{"builds on spec 07", "C4", "REQ-99.1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := planAsSubmitted(t, plan)
+			tc.edit(a)
+			var sink planRevisionSink
+			tool := newPlanRevisionTool(&sink, PRD{Body: "## Intent\n\nThe loader loads.\n"}, plan, findings, nil, audit)
+			r := tool.Execute(t.Context(), mustJSON(t, map[string]any{
+				"requirements": a["requirements"], "tasks": a["tasks"], "dispositions": []any{fixed("R1-F1")}}))
+			_, _, recorded := sink.get()
+			if tc.says == nil {
+				if !r.OK || !recorded {
 					t.Errorf("turned back or not recorded: %+v", r)
 				}
 				return

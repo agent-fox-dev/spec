@@ -297,7 +297,8 @@ func (a *agentAuthor) RevisePlan(ctx context.Context, req planRevisionRequest) (
 	var sink planRevisionSink
 	res, err := a.run(ctx, a.reviewPhase(agentrun.PhasePlanRevision, planRevisionSystemPrompt(),
 		planRevisionUserPrompt(req), req.reviewRequest, ToolSubmitPlanRevision,
-		newPlanRevisionTool(&sink, req.PRD, req.Plan, req.Findings, a.ws)))
+		newPlanRevisionTool(&sink, req.PRD, req.Plan, req.Findings, a.ws,
+			joinAudits(req.Profile.AuditTasks, dependencyAudit(req.Dependencies)))))
 	if err != nil {
 		return afspec.PartialSpec{}, nil, res, err
 	}
