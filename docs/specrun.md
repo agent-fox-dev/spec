@@ -104,11 +104,18 @@ Each step is **implement the next package**:
    | the working tree is clean | `working tree not clean` |
    | `HEAD` is not the commit it was before the step | `HEAD did not move` |
    | the package has no task `pending` or `in_progress`, read through `afspec` | `tasks still open` |
+   | a package with a `dropped` task has a task `done`, and an open issue of its own (labelled `af:from-<id>`, or titled `<NN_name>: …`) | `no task done`, `tasks dropped with no open item` |
    | for a package that requires evidence: `speca <package> --verify-evidence` answers `pass` | `evidence failed`, `evidence not run` |
 
    The first check that fails stops the loop with exit code 1, and
-   `result.stopped.reason` names it. The last one is made only when the four
-   before it hold ([Verifying the evidence](#verifying-the-evidence)). When the session's last `result` event
+   `result.stopped.reason` names it. The last two are made only when the four
+   before them hold ([Verifying the evidence](#verifying-the-evidence)). A
+   dropped task is work the package does not do, so it does not land a
+   package by itself: a session that drops every task has implemented
+   nothing (`no task done`), and one that drops some must leave an open issue
+   that tracks what was left out (`tasks dropped with no open item`; a forge
+   that cannot be listed stops with the same reason and its error).
+   `result.stopped.detail` names the dropped tasks. When the session's last `result` event
    says it ended in an error (`is_error`), the reason is that error instead,
    because the check only says where the error left the work:
    `the session ended with an API error (<status>): <first line>` when the
@@ -288,6 +295,7 @@ tree not clean`, outcome `stopped`). Then the issue decides:
 
 | The issue | Outcome | The loop |
 |---|---|---|
+| closed, and no commit the base branch gained in the step names it (`#N` in its message, or an `AF-Run:` trailer whose `repair.issue` is N) | `stopped` | stops with reason `issue closed with no commit that names it`: closing an issue repairs nothing |
 | closed, and the `AF-Run:` trailer of the commit at the tip of the base branch holds `{"repair": {"issue": N, "outcome": "already_fixed"}}` for it | `already_fixed` | goes on |
 | closed, any other way | `fixed` | goes on |
 | open, with `af:repair-failed` | `failed` | stops with reason `repair failed` (exit 1, stage `defect`, the issue in `result.stopped.issues`) when its severity is in `--stop-on`; goes on otherwise |
@@ -296,7 +304,9 @@ tree not clean`, outcome `stopped`). Then the issue decides:
 The step's ledger line has kind `repair`, the issue number as its subject and
 that outcome. A repair recorded as running at the start of a run is done,
 with a ledger line of outcome `fixed` and no session, when its issue is
-closed by then; `failed`, as above, when it carries `af:repair-failed`;
+closed by then and a commit since the repair began names it; let go, with
+no ledger line and no session, when the issue is closed and no such commit
+exists (someone closed it; nothing was repaired); `failed`, as above, when it carries `af:repair-failed`;
 dropped, without a ledger line, when it is a security defect this run's
 flags do not allow; and run again otherwise. The rest of a queue left in the state is checked when
 it runs, after the label rules owed and the stop check: an issue closed
@@ -359,8 +369,9 @@ running step against the repository before it chooses one:
   session starts for it (it is not counted in this run's `landed`, nor against
   `--max`); the line carries this run's `run_id` and, as `resumed_from`, the
   run that started the step, whose directory holds its session's files. A
-  package that requires evidence is held to [the check of its
-  evidence](#verifying-the-evidence) first: when it does not pass, the run
+  package that dropped a task is held to the check of its dropped tasks
+  first, and one that requires evidence to [the check of its
+  evidence](#verifying-the-evidence): when it does not pass, the run
   stops with its reason, nothing is recorded, and the step stays the one to
   take up;
 - a package that still exists is run again: af-impl continues its branch

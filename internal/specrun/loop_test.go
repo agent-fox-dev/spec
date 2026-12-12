@@ -257,6 +257,48 @@ func TestLoop_StopsAtTheFirstLandingCheckThatFails(t *testing.T) {
 	}
 }
 
+// A dropped task is work the package does not do: a package lands with one
+// only when another task is done and an open issue of the package tracks what
+// was left out. A session that drops every task has implemented nothing.
+func TestLoop_HoldsALandingToTheTasksItDropped(t *testing.T) {
+	for name, tc := range map[string]struct {
+		action string
+		issue  []string // the labels of an open issue, when there is one
+		reason string
+	}{
+		"every task dropped":                            {"drop", []string{"af:defect", "af:severity-minor", "af:from-01"}, "no task done"},
+		"one task dropped, nothing opened":              {"drop_one", nil, "tasks dropped with no open item"},
+		"one task dropped, an issue of another package": {"drop_one", []string{"af:defect", "af:severity-minor", "af:from-02"}, "tasks dropped with no open item"},
+		"one task dropped, an open item tracks it":      {"drop_one", []string{"af:defect", "af:severity-minor", "af:from-01"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPackage(t, "01_a", "01", "pending")
+			if tc.issue != nil {
+				f.forge.add("what task 1 left out", "open", tc.issue...)
+			}
+			f.plan(t, map[string]any{"events": 1, "actions": []string{"branch", tc.action, "merge"}, "exit": 0})
+			env, code, stderr := runMain(t, "--stop-on", "")
+			r := env.Result
+			if tc.reason == "" {
+				if code != 0 || r == nil || strings.Join(r.Landed, ",") != "01_a" {
+					t.Fatalf("code %d, result %+v, error %+v; want 01_a landed\n%s", code, r, env.Error, stderr)
+				}
+				return
+			}
+			if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != tc.reason || len(r.Landed) != 0 {
+				t.Fatalf("code %d, result %+v, error %+v; want a stop: %s\n%s", code, r, env.Error, tc.reason, stderr)
+			}
+			if !strings.Contains(r.Stopped.Detail, "task") {
+				t.Errorf("detail %q; want the dropped tasks named", r.Stopped.Detail)
+			}
+			if lines := f.ledgerLines(t); len(lines) != 1 || lines[0]["outcome"] != "stopped" {
+				t.Errorf("ledger %v; want one line, stopped", lines)
+			}
+		})
+	}
+}
+
 // --max N ends the loop once N packages have landed in this run.
 func TestLoop_EndsAfterMaxPackagesLanded(t *testing.T) {
 	for _, n := range []int{1, 2, 5} {

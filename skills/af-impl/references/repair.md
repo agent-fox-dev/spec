@@ -31,8 +31,8 @@ Start from the base branch, up to date with its remote and clean, and create
    area it exercises, as [test-first.md](test-first.md) says. Run it on the
    unchanged code and keep the command and its output.
 2. When it fails, fix the code until it passes, touching only what the fix
-   needs. Commit as `fix: <subject>`, the body naming the issue, the test and
-   its failure before the fix.
+   needs. Commit as `fix: <subject>`, the body naming the issue as
+   `#<number>`, the test and its failure before the fix.
 3. When it passes on the unchanged code, the defect is already gone: fix
    nothing, commit only the test as `test: <subject>`, the body saying the
    defect was already gone and the test is the evidence. The outcome is

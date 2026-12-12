@@ -181,6 +181,29 @@ func act(action, specDir string) {
 		}
 		git("add", "-A")
 		git("commit", "-q", "-m", "feat: "+action+" "+specDir)
+	case "drop", "drop_one":
+		// Every task dropped, or the first one dropped and the rest done.
+		plan := spec.Plan()
+		var rest []int
+		for i, t := range plan {
+			if action == "drop_one" && i > 0 {
+				rest = append(rest, t.Id)
+				continue
+			}
+			if progress, err := spec.TransitionTask(t.Id, string(afspec.TaskStateDropped)); err == nil {
+				spec.Progress = progress
+			} else {
+				fmt.Fprintln(os.Stderr, "fakeclaude:", err)
+			}
+		}
+		if len(rest) > 0 {
+			spec.Progress = spec.CompleteTaskStates(rest)
+		}
+		if err := spec.SaveProgress(specDir); err != nil {
+			fmt.Fprintln(os.Stderr, "fakeclaude:", err)
+		}
+		git("add", "-A")
+		git("commit", "-q", "-m", "feat: "+action+" "+specDir)
 	case "merge":
 		git("switch", "-q", "main")
 		args := []string{"merge", "-q", "--no-ff", "-m", "Merge " + branch}
