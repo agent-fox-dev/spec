@@ -232,7 +232,11 @@ func (r *run) resume() (*afspec.NextPackage, *Stopped) {
 		return nil, nil
 	}
 	if len(spec.OpenTasks()) == 0 && r.movedPast(run.Head) {
-		evidence, reason, detail := r.verifyEvidence(run.SpecDir)
+		evidence := ""
+		reason, detail := r.droppedTasks(run.SpecDir)
+		if reason == "" {
+			evidence, reason, detail = r.verifyEvidence(run.SpecDir)
+		}
 		if reason != "" {
 			earlier, _ := readLedger(r.logDir)
 			step := stepName(len(earlier)+1, run.Kind, run.Subject)

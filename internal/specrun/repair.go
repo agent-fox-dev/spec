@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -216,7 +217,7 @@ func (r *run) repair(issue int) *Stopped {
 	var failedIssue *StopIssue
 	o, reason := r.runSession(step, fmt.Sprintf("/af-impl --repair %d", issue))
 	if reason == "" {
-		outcome, failedIssue, reason = r.repairLeft(issue)
+		outcome, failedIssue, reason = r.repairLeft(issue, head)
 		if reason != reasonRepairFailed {
 			reason = o.explain(reason)
 		}
@@ -253,15 +254,18 @@ const (
 	outcomeFailed       = "failed"
 	reasonRepairFailed  = "repair failed"
 	reasonIssueOpen     = "issue neither closed nor marked failed"
+	// The issue is closed and no commit since the step began names it.
+	reasonNoRepairCommit = "issue closed with no commit that names it"
 )
 
 // repairLeft checks what a repair session left, from the repository and the
 // forge, not from the session's account: the base branch checked out and the
-// tree clean, then the issue closed (fixed, or already_fixed when the merge
-// commit's AF-Run trailer says so for this issue) or open and marked
-// af:repair-failed (failed, which stops the loop when its severity is in
-// --stop-on). Anything else is the reason the loop stops.
-func (r *run) repairLeft(issue int) (outcome string, failed *StopIssue, reason string) {
+// tree clean, then the issue closed with a commit since before that names it
+// (fixed, or already_fixed when the merge commit's AF-Run trailer says so for
+// this issue) or open and marked af:repair-failed (failed, which stops the
+// loop when its severity is in --stop-on). Anything else is the reason the
+// loop stops: closing an issue repairs nothing.
+func (r *run) repairLeft(issue int, before string) (outcome string, failed *StopIssue, reason string) {
 	switch w, err := worktreeOf(r.root); {
 	case err != nil || w.branch != r.base:
 		return outcomeStopped, nil, reasonNotOnBase
@@ -273,6 +277,8 @@ func (r *run) repairLeft(issue int) (outcome string, failed *StopIssue, reason s
 		return outcomeStopped, nil, err.Error()
 	}
 	switch {
+	case is.State != "open" && !r.namedSince(issue, before):
+		return outcomeStopped, nil, reasonNoRepairCommit
 	case is.State != "open":
 		return r.repairOutcome(issue), nil, ""
 	case slices.Contains(is.Labels, "af:repair-failed"):
@@ -282,6 +288,52 @@ func (r *run) repairLeft(issue int) (outcome string, failed *StopIssue, reason s
 		return outcomeFailed, nil, ""
 	}
 	return outcomeStopped, nil, reasonIssueOpen
+}
+
+// namedSince reports whether a commit the checked-out branch gained since
+// the commit before names the issue: in its message as #<number>, or in an
+// AF-Run trailer as the repair's issue. A repair commits its fix, or the test
+// that shows the defect is gone, and merges with that trailer; an issue
+// closed with no such commit was closed, not repaired. With no commit to
+// count from, nothing is named.
+func (r *run) namedSince(issue int, before string) bool {
+	if before == "" {
+		return false
+	}
+	out, err := gitOutput(r.root, "log", "--format=%B%x00", before+"..HEAD")
+	if err != nil {
+		return false
+	}
+	for _, message := range strings.Split(out, "\x00") {
+		if namesIssue(message, issue) {
+			return true
+		}
+	}
+	return false
+}
+
+// namesIssue reports whether a commit message names the issue: as #<number>,
+// not part of a longer number or word, or as the repair of an AF-Run trailer.
+func namesIssue(message string, issue int) bool {
+	ref := regexp.MustCompile(`(^|[^0-9A-Za-z_])#` + strconv.Itoa(issue) + `($|[^0-9])`)
+	if ref.MatchString(message) {
+		return true
+	}
+	for _, line := range strings.Split(message, "\n") {
+		value, ok := strings.CutPrefix(strings.TrimSpace(line), "AF-Run:")
+		if !ok {
+			continue
+		}
+		var t struct {
+			Repair struct {
+				Issue int `json:"issue"`
+			} `json:"repair"`
+		}
+		if json.Unmarshal([]byte(strings.TrimSpace(value)), &t) == nil && t.Repair.Issue == issue {
+			return true
+		}
+	}
+	return false
 }
 
 // findIssue reads one issue, open or closed, from the forge.
@@ -330,7 +382,9 @@ func (r *run) repairOutcome(issue int) string {
 }
 
 // rerunRepair is a repair recorded as running at start: done when its issue
-// is closed, with a ledger line of outcome fixed; failed, as a repair that
+// is closed and a commit since it began names the issue, with a ledger line
+// of outcome fixed; let go, with no line, when the issue is closed and no
+// such commit exists; failed, as a repair that
 // failed, when the session marked it af:repair-failed before it was
 // recorded; dropped when this run may not repair it; and run again
 // otherwise.
@@ -354,6 +408,13 @@ func (r *run) rerunRepair(issue int) *Stopped {
 		r.finishStep(kindRepair, subject)
 	}
 	switch {
+	case is.State != "open" && !r.namedSince(issue, r.state.Running.Head):
+		// Closed by someone, with nothing merged for it since the repair
+		// began: it is no longer this run's to repair, and was not repaired.
+		fmt.Fprintf(r.stderr, "%s: #%d is closed, and no commit since its repair began names it: it is not recorded as repaired\n", tool, issue)
+		r.state.Running = nil
+		r.saveState()
+		return nil
 	case is.State != "open":
 		record(outcomeFixed)
 		return nil

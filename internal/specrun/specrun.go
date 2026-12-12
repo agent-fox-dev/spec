@@ -716,9 +716,12 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	if reason == "" {
 		reason = o.explain(r.landed(filepath.Join(r.root, filepath.FromSlash(next.Dir)), before))
 	}
-	// A package that passed the landing checks is landed only once its
-	// evidence holds on the base branch.
+	// A package that passed the landing checks is landed only once what it
+	// dropped is accounted for and its evidence holds on the base branch.
 	evidence, detail := "", ""
+	if reason == "" {
+		reason, detail = r.droppedTasks(next.Dir)
+	}
 	if reason == "" {
 		evidence, reason, detail = r.verifyEvidence(next.Dir)
 	}

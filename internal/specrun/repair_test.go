@@ -83,7 +83,7 @@ func TestRepair_RunsTheQueueAfterAReconcile(t *testing.T) {
 	f.addPackage(t, "02_b", "02", "pending")
 	minor := f.forge.add("00_zero: minor", "open", "af:defect", "af:severity-minor", "af:from-00")
 	correctness := f.forge.add("00_zero: correctness", "open", "af:defect", "af:severity-correctness", "af:from-00")
-	repairPlan(t, f, map[string]any{"close": true})
+	repairPlan(t, f, map[string]any{"merge": true, "close": true})
 	if _, code, stderr := runMain(t, "--reconcile-every", "1", "--repair-max", "5"); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr)
 	}
@@ -109,7 +109,7 @@ func TestRepair_ARestartGoesOnWithTheRestOfTheQueue(t *testing.T) {
 	f.addPackage(t, "01_a", "01", "pending")
 	minor := f.forge.add("00_zero: minor", "open", "af:defect", "af:severity-minor", "af:from-00")
 	correctness := f.forge.add("00_zero: correctness", "open", "af:defect", "af:severity-correctness", "af:from-00")
-	repairPlan(t, f, map[string]any{"silence_s": 30}, map[string]any{"close": true})
+	repairPlan(t, f, map[string]any{"silence_s": 30}, map[string]any{"merge": true, "close": true})
 	if _, code, _ := runMain(t, "--reconcile-every", "1", "--repair-max", "5", "--stall", "1s"); code != 1 {
 		t.Fatalf("code %d; want the first repair to stall", code)
 	}
@@ -175,6 +175,40 @@ func TestRepair_RecordsTheOutcomeOfAClosedIssue(t *testing.T) {
 				t.Errorf("package sessions %v; want 02 after the repair", got)
 			}
 		})
+	}
+}
+
+// Closing an issue repairs nothing: a repair that leaves its issue closed and
+// no commit naming it stops the loop, and is not recorded fixed.
+func TestRepair_AClosedIssueWithNoCommitForItIsNotFixed(t *testing.T) {
+	f, n := repairFixture(t, "af:defect", "af:severity-minor")
+	repairPlan(t, f, map[string]any{"close": true})
+	env, code, _ := runMain(t, "--reconcile-every", "1", "--repair-max", "5")
+	s := env.Result.Stopped
+	if code != 1 || s == nil || s.Kind != "repair" || s.Subject != fmt.Sprint(n) || s.Reason != "issue closed with no commit that names it" {
+		t.Fatalf("code %d, stopped %+v; want the repair of #%d stopped for the missing commit", code, s, n)
+	}
+	if lines := repairLines(f, t); len(lines) != 1 || lines[0]["outcome"] != "stopped" {
+		t.Errorf("repair lines %v; want one, stopped", lines)
+	}
+}
+
+// A commit message names an issue as #N, or as the repair of its AF-Run
+// trailer; a longer number or a word that holds the digits is another issue.
+func TestNamesIssue(t *testing.T) {
+	for message, want := range map[string]bool{
+		"fix: #12":                       true,
+		"fix: the parser\n\nCloses #12.": true,
+		"Merge fix/12-x\n\nAF-Run: {\"repair\":{\"issue\":12,\"outcome\":\"fixed\"}}": true,
+		"fix: #123":              false,
+		"fix: issue 12":          false,
+		"fix: PR#12a see abc#12": false,
+		"Merge fix/12-x\n\nAF-Run: {\"repair\":{\"issue\":13,\"outcome\":\"fixed\"}}": false,
+		"": false,
+	} {
+		if got := namesIssue(message, 12); got != want {
+			t.Errorf("namesIssue(%q, 12) = %v; want %v", message, got, want)
+		}
 	}
 }
 
@@ -245,29 +279,43 @@ func TestRepair_StopsWhenTheSessionLeftSomethingElse(t *testing.T) {
 	}
 }
 
-// A repair recorded as running is done at the next start when its issue is
-// closed, and is run again when it is open.
+// A repair recorded as running is checked at the next start: fixed, with no
+// session, when its issue is closed and a commit since it began names the
+// issue; let go, with no session and no line, when the issue is closed and
+// nothing was committed for it; run again when the issue is open.
 func TestRepair_ARunningRepairIsCheckedAtTheNextStart(t *testing.T) {
-	for _, closed := range []bool{true, false} {
-		t.Run(fmt.Sprint("closed ", closed), func(t *testing.T) {
+	for name, tc := range map[string]struct {
+		closed, committed bool
+		sessions, lines   int
+	}{
+		"closed, with a commit for it": {true, true, 0, 1},
+		"closed, with no commit":       {true, false, 0, 0},
+		"open":                         {false, false, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
 			f, n := repairFixture(t, "af:defect", "af:severity-minor")
-			if closed {
+			head := git(t, f.root, "rev-parse", "HEAD")
+			if tc.closed {
 				f.forge.issue(n).State = "closed"
 			}
-			writeFile(t, f.statePath(), fmt.Sprintf(`{"done":[],"since_reconcile":0,"running":{"kind":"repair","subject":"%d","started_at":"2026-11-12T08:00:00Z","pid":0}}`, n))
-			repairPlan(t, f, map[string]any{"close": true})
+			if tc.committed {
+				f.commit(t, fmt.Sprintf("fix: #%d", n))
+				git(t, f.root, "push", "-q")
+			}
+			writeFile(t, f.statePath(), fmt.Sprintf(`{"done":[],"since_reconcile":0,"running":{"kind":"repair","subject":"%d","started_at":"2026-11-12T08:00:00Z","head":%q,"pid":0}}`, n, head))
+			repairPlan(t, f, map[string]any{"merge": true, "close": true})
 			if _, code, stderr := runMain(t, "--max", "1", "--repair-max", "0"); code != 0 {
 				t.Fatalf("code %d\n%s", code, stderr)
 			}
-			got := prompts(f.starts(t))
-			if closed {
-				if len(got) == 0 || strings.HasPrefix(got[0], "repair") || len(repairLines(f, t)) != 1 || repairLines(f, t)[0]["outcome"] != "fixed" {
-					t.Errorf("sessions %v, repair lines %v; want no repair session and one fixed line", got, repairLines(f, t))
+			sessions := 0
+			for _, p := range prompts(f.starts(t)) {
+				if p == fmt.Sprint("repair ", n) {
+					sessions++
 				}
-				return
 			}
-			if len(got) == 0 || got[0] != fmt.Sprint("repair ", n) {
-				t.Errorf("sessions %v; want the repair run again first", got)
+			lines := repairLines(f, t)
+			if sessions != tc.sessions || len(lines) != tc.lines || (len(lines) == 1 && lines[0]["outcome"] != "fixed") {
+				t.Errorf("%d repair sessions, repair lines %v; want %d sessions and %d lines, fixed", sessions, lines, tc.sessions, tc.lines)
 			}
 		})
 	}
@@ -283,13 +331,13 @@ func TestRepair_RepairsASeriousDefectInsteadOfStopping(t *testing.T) {
 		code       int
 		want       []string // the sessions, with the defects as their severities
 	}{
-		"data-loss and security, both fixed": {[]string{"data-loss", "security"}, map[string]any{"close": true}, 0,
+		"data-loss and security, both fixed": {[]string{"data-loss", "security"}, map[string]any{"merge": true, "close": true}, 0,
 			[]string{".specs/01_a", "repair security", "repair data-loss", ".specs/02_b"}},
 		"data-loss, the repair failed": {[]string{"data-loss"}, map[string]any{"fail": true}, 1,
 			[]string{".specs/01_a", "repair data-loss"}},
 		"data-loss, the repair left it open and clean": {[]string{"data-loss"}, map[string]any{"merge": true}, 1,
 			[]string{".specs/01_a", "repair data-loss"}},
-		"a correctness defect alone": {[]string{"correctness"}, map[string]any{"close": true}, 0,
+		"a correctness defect alone": {[]string{"correctness"}, map[string]any{"merge": true, "close": true}, 0,
 			[]string{".specs/01_a", ".specs/02_b"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -328,7 +376,7 @@ func TestRepair_LeavesASecurityDefectToAPerson(t *testing.T) {
 	f.addPackage(t, "02_b", "02", "pending")
 	security := f.forge.add("01_a: security", "open", "af:defect", "af:severity-security", "af:from-01")
 	f.forge.add("01_a: data-loss", "open", "af:defect", "af:severity-data-loss", "af:from-01")
-	repairPlan(t, f, map[string]any{"close": true})
+	repairPlan(t, f, map[string]any{"merge": true, "close": true})
 	env, code, _ := runMain(t, "--repair")
 	s := env.Result.Stopped
 	if code != 1 || s == nil || s.Reason != "serious defect" || !slices.ContainsFunc(s.Issues, func(i StopIssue) bool { return i.Number == security }) {
@@ -444,7 +492,7 @@ func TestRepair_ARestartRepairsOnlyWhatItMayStill(t *testing.T) {
 			f.addPackage(t, "01_a", "01", "pending")
 			first := f.forge.add("00_zero: first", "open", append(slices.Clone(tc.labels), "af:from-00")...)
 			second := f.forge.add("00_zero: second", "open", "af:defect", "af:severity-minor", "af:from-00")
-			repairPlan(t, f, map[string]any{"silence_s": 30}, map[string]any{"close": true})
+			repairPlan(t, f, map[string]any{"silence_s": 30}, map[string]any{"merge": true, "close": true})
 			argv := append([]string{"--reconcile-every", "1", "--repair-max", "5", "--stop-on", ""}, tc.first...)
 			if _, code, _ := runMain(t, append(argv, "--stall", "1s")...); code != 1 {
 				t.Fatalf("code %d; want the first repair to stall", code)

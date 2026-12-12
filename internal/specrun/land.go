@@ -17,13 +17,17 @@ import (
 // The landing checks, in the order they are made, by the words that name a
 // failed one.
 const (
-	reasonNotOnBase   = "not on the base branch"
-	reasonDirty       = "working tree not clean"
-	reasonHeadStill   = "HEAD did not move"
-	reasonTasksOpen   = "tasks still open"
-	reasonStalled     = "stalled"
-	reasonNoSession   = "the session could not start"
-	reasonInterrupted = "interrupted"
+	reasonNotOnBase = "not on the base branch"
+	reasonDirty     = "working tree not clean"
+	reasonHeadStill = "HEAD did not move"
+	reasonTasksOpen = "tasks still open"
+	// The two checks of a package's dropped tasks, made with the forge once
+	// the four above hold.
+	reasonNoTaskDone    = "no task done"
+	reasonDroppedNoItem = "tasks dropped with no open item"
+	reasonStalled       = "stalled"
+	reasonNoSession     = "the session could not start"
+	reasonInterrupted   = "interrupted"
 	// A session that ended in an error and left the step unfinished stops
 	// with one of these, then a colon and the first line of what it said.
 	reasonSessionError = "the session ended with an error"
@@ -183,6 +187,59 @@ func (r *run) landed(dir, before string) string {
 		return reasonTasksOpen
 	}
 	return ""
+}
+
+// droppedTasks holds a package that passed the landing checks to what it
+// dropped: a dropped task is work the package does not do, so the package
+// lands only when at least one task is done and an open issue of the package
+// (af:from-<id>, or titled for it) tracks what was left out. A session that
+// drops every task has not implemented the package, whatever it merged. It
+// returns "" for a package that dropped nothing, or the reason the step stops
+// with and the tasks it is about.
+func (r *run) droppedTasks(specDir string) (reason, detail string) {
+	spec, err := afspec.LoadSpec(filepath.Join(r.root, filepath.FromSlash(specDir)))
+	if err != nil {
+		return "", ""
+	}
+	var dropped []string
+	done := 0
+	for _, t := range spec.Plan() {
+		switch t.State {
+		case afspec.TaskStateDropped:
+			dropped = append(dropped, fmt.Sprint(t.Id))
+		case afspec.TaskStateDone:
+			done++
+		}
+	}
+	if len(dropped) == 0 {
+		return "", ""
+	}
+	which := fmt.Sprintf("%s dropped %s", specDir, countedTasks(dropped))
+	if done == 0 {
+		return reasonNoTaskDone, which + " and did none"
+	}
+	open, err := r.listOpen(nil)
+	if err != nil {
+		if r.ctx.Err() != nil {
+			return reasonInterrupted, ""
+		}
+		return fmt.Sprintf("%s: listing the open issues: %v", reasonDroppedNoItem, err), which
+	}
+	if len(issuesOf(open, spec.SpecID, filepath.Base(specDir))) == 0 {
+		return reasonDroppedNoItem, fmt.Sprintf("%s, and no open issue carries af:from-%s or is titled %q",
+			which, spec.SpecID, filepath.Base(specDir)+": …")
+	}
+	return "", ""
+}
+
+// countedTasks is "task 2" or "tasks 1, 2 and 3".
+func countedTasks(ids []string) string {
+	switch len(ids) {
+	case 1:
+		return "task " + ids[0]
+	default:
+		return "tasks " + strings.Join(ids[:len(ids)-1], ", ") + " and " + ids[len(ids)-1]
+	}
 }
 
 // wouldVerify is the call a step for the package in specDir would end with,
