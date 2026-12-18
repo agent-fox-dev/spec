@@ -1,0 +1,167 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "40",
+  "spec_name": "evidence_beyond_gate",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./afspec/... ./cmd/speca/... ./internal/specrun/... ./internal/gate/... ./envelope/... ./specification/schemas/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "39",
+      "reason": "the verify forms with --all, their counts and the faults specrun names, which gain the environment tests"
+    },
+    {
+      "spec": "28",
+      "reason": "the evidence form, the close and the progress records, which gain the environment record and the commit of a failing run"
+    },
+    {
+      "spec": "37",
+      "reason": "the tree id of a run and the files of an entry, which the replay checks against"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Add the environment of a check and the new evidence records to the format",
+      "criteria": [
+        "REQ-6",
+        "REQ-1.1"
+      ],
+      "steps": [
+        "Add the task's behaviours to afspec/validate_test.go and the new afspec/evidence_test.go, and confirm they fail",
+        "Add environment (string, pattern ^[a-z0-9]+(-[a-z0-9]+)*$, 1 to 40 characters) to the check and the smoke definitions of afspec/schemas/requirements.v3.json and specification/schemas/requirements.v3.json, byte for byte the same, and add it to the properties a same_as check may not carry",
+        "Add environment_run {environment, status (pass, fail, error, missing, skipped), at, commit, dirty}, every field required, to evidence_test, and commit (^[0-9a-f]{40}([0-9a-f]{24})?$), patch (^[0-9a-f]{64}$) and patch_not_stored (const true), the last two excluding each other, to evidence_run, in afspec/schemas/progress.v3.json and specification/schemas/progress.v3.json",
+        "Give the Go types of afspec/requirements.v3.go and afspec/progress.v3.go the fields as make json-gen writes them",
+        "Add afspec.Spec.EntryEnvironment(taskID int, covers string) string: the environment of the covered criterion's own check, of the criterion or path its same_as names, or of the covered path's smoke check for the integration task",
+        "Describe environment, environment_run, commit, patch, patch_not_stored and the package's red/ directory in specification/spec-format-v3.md (§3, §6.2.2, §6.3.1 and §8.3)"
+      ],
+      "touches": [
+        "afspec/schemas/requirements.v3.json",
+        "specification/schemas/requirements.v3.json",
+        "afspec/schemas/progress.v3.json",
+        "specification/schemas/progress.v3.json",
+        "afspec/requirements.v3.go",
+        "afspec/progress.v3.go",
+        "afspec/evidence.go",
+        "afspec/evidence_test.go",
+        "afspec/validate_test.go",
+        "specification/spec-format-v3.md"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Record the tests of an environment where they run, and report the environments",
+      "criteria": [
+        "REQ-2",
+        "REQ-1.2"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/verify_test.go, cmd/speca/main_test.go, cmd/speca/report_test.go and cmd/speca/list_test.go, and confirm they fail",
+        "Add the flags --environment <name> and --strict-environments to cmd/speca/main.go with the usage rules of REQ-2.5; --strict-environments is accepted here and given its effect in the next task",
+        "In the verify form, with --environment, refuse a package that does not require evidence (stage evidence) or whose contract drifted (stage status); collect the tests of done tasks' entries whose EntryEnvironment is the name; with none answer not_run with the reason and write nothing",
+        "Run those tests through the package's runner, answer as the one-package form does over them, and record on each test environment_run {environment, status, at, commit from gate.ReadTree's Commit, dirty when the working tree's tree id differs from the commit's tree}, replacing an earlier record, through the library's progress save, writing no other file",
+        "Add environments [{name, criteria, current}] to the report and to each entry of the list, in name order and absent when no check names an environment; a criterion is current when every test of its entries has a pass record that is not stale, using the staleness of the next task once it exists and the record's commit equal to HEAD until then",
+        "Document --environment, the record and environments in docs/speca.md, the new fields in docs/api.md, and the call in skills/_shared/references/speca-specr.md, where the verify form now writes progress.json under --environment"
+      ],
+      "touches": [
+        "cmd/speca/main.go",
+        "cmd/speca/main_test.go",
+        "cmd/speca/verify.go",
+        "cmd/speca/verify_test.go",
+        "cmd/speca/report.go",
+        "cmd/speca/report_test.go",
+        "cmd/speca/list.go",
+        "cmd/speca/list_test.go",
+        "envelope/admin_result.go",
+        "envelope/evidence_check.go",
+        "docs/speca.md",
+        "docs/api.md",
+        "skills/_shared/references/speca-specr.md"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Hold an environment test to its record at the close and in the verify forms",
+      "criteria": [
+        "REQ-3"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/task_test.go, cmd/speca/verify_test.go and internal/specrun/loop_test.go, and confirm they fail",
+        "At --state done, leave the tests of an entry whose EntryEnvironment is not empty out of the run and out of the passing run, and keep requiring their failing run or no_red as for any entry",
+        "Add the staleness of a pass record: stale when git diff between the record's commit's tree and the working tree as gate reads it, restricted to the paths of the task's touches and leaving out the package's progress.json and red/, is not empty, or when git cat-file cannot find the commit; current otherwise",
+        "In both verify forms without --environment, run no environment test; list each with status environment, its environment and its record; give each done task unverified_environments; give the check environments [{name, current, stale, missing}] counted by test; keep environment tests out of counts and out of the verdict",
+        "With --strict-environments, answer fail with a reason naming each environment and its stale and missing counts when either is above 0, in the one-package form and for each package of --all",
+        "In internal/specrun/land.go, leave tests whose status is environment out of the faults the stop names",
+        "Document the close of an environment entry, current, stale and missing, and --strict-environments in docs/speca.md, and record the decision in docs/adr/42-record-the-checks-the-gate-cannot-run-where-they-run.md"
+      ],
+      "touches": [
+        "cmd/speca/close.go",
+        "cmd/speca/task_test.go",
+        "cmd/speca/verify.go",
+        "cmd/speca/verify_test.go",
+        "envelope/evidence_check.go",
+        "internal/specrun/land.go",
+        "internal/specrun/loop_test.go",
+        "docs/speca.md",
+        "docs/adr/42-record-the-checks-the-gate-cannot-run-where-they-run.md"
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Record a failing run's commit and the patch of its working tree",
+      "criteria": [
+        "REQ-4"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/evidence_test.go, and confirm they fail",
+        "Add to internal/gate a function that writes git's binary diff from a commit's tree to the working tree's tree as ReadTreeWithout reads it, leaving out the files it is given, without changing the repository's index or object store, as ReadTreeWithout already avoids",
+        "When the evidence form records a failing run in a work tree whose HEAD names a commit, record commit; when the working tree's tree differs from the commit's, make the patch leaving out the package's progress.json and red/, and when it is at most 1,048,576 bytes write it to <package>/red/<sha256>.patch, unless that file exists, and record patch as its hash",
+        "When the patch is larger than 1,048,576 bytes, write nothing under red/, record patch_not_stored true and warn evidence_red_not_stored at low, naming the task, the size and the limit; add the warning code to envelope and internal/cli with its stage",
+        "Under --dry-run write no patch; outside a work tree or before the first commit record neither field, as today",
+        "Update skills/_shared/references/speca-specr.md and skills/af-impl/references/test-first.md: the evidence form now writes the package's red/ beside progress.json, which is committed with it; and document the record in docs/speca.md"
+      ],
+      "touches": [
+        "internal/gate/tree.go",
+        "cmd/speca/evidence.go",
+        "cmd/speca/evidence_test.go",
+        "envelope/warn.go",
+        "internal/cli/warn.go",
+        "skills/_shared/references/speca-specr.md",
+        "skills/af-impl/references/test-first.md",
+        "docs/speca.md"
+      ],
+      "depends_on": [
+        1
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Make a task's failing runs again with speca --replay-red",
+      "criteria": [
+        "REQ-5"
+      ],
+      "steps": [
+        "Add the task's behaviours to the new cmd/speca/replay_test.go and the usage rows to cmd/speca/main_test.go, and confirm they fail",
+        "Add the form speca <package> --replay-red --task N [--timeout <d>] to cmd/speca/main.go, refusing it without --task or a package or with another form as a usage error",
+        "In the new cmd/speca/replay.go, group the task's tests by failing run (commit, patch) in the order the tests first name it; answer not_run for a task with no failing run, a run with no commit, a commit git cat-file cannot find, a patch file that is missing, or patch_not_stored",
+        "For each run, make a temporary directory under os.TempDir, export the commit into it with git archive piped to tar, apply the patch with git apply --binary run in that directory, read its tree id as the gate does for tree_matches, run the run's tests through the package's evidence runner with that directory as its root and --timeout per call, and remove the directory with a deferred removal however the call ends",
+        "Answer result.replay {verdict, reason, runs: [{commit, patch, tree_matches, tests: [{test, status}]}]}: not_reproduced when a test passes, naming each; else not_run when a test is error, missing or skipped, naming each; else reproduced; exit 0 for every verdict",
+        "Document --replay-red and its result in docs/speca.md and docs/api.md, and run make doc and commit what it regenerates"
+      ],
+      "touches": [
+        "cmd/speca/main.go",
+        "cmd/speca/main_test.go",
+        "cmd/speca/replay.go",
+        "cmd/speca/replay_test.go",
+        "cmd/speca/e2e_test.go",
+        "envelope/admin_result.go",
+        "docs/speca.md",
+        "docs/api.md",
+        "docs/generated"
+      ]
+    }
+  ]
+}
