@@ -3,7 +3,7 @@
   "spec_id": "40",
   "spec_name": "evidence_beyond_gate",
   "schema_version": 3,
-  "updated_at": "2026-12-18T12:54:01Z",
+  "updated_at": "2026-12-18T12:58:02Z",
   "tasks": [
     {
       "id": 1,
@@ -691,7 +691,35 @@
     },
     {
       "id": 6,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "no_red": "the smoke check runs the path on the behaviour tasks 2 and 3 delivered; written after it, it passes on its first run",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestAnOperatorRecordsAClusterTestThatGoesStaleWhenTheCodeChanges",
+              "passed": {
+                "at": "2026-12-18T12:57:56Z",
+                "tree": "7606267f56cbe468a0412bf19f42c9cf7c057448"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "PATH-2",
+          "no_red": "the smoke check runs the path on the behaviour tasks 4 and 5 delivered; written after it, it passes on its first run",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestAnImplementerMakesAFailingRunAgainAfterTheTaskIsClosed",
+              "passed": {
+                "at": "2026-12-18T12:57:56Z",
+                "tree": "7606267f56cbe468a0412bf19f42c9cf7c057448"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

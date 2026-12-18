@@ -438,6 +438,13 @@ type calcRepo struct {
 
 func newCalcRepo(t *testing.T) *calcRepo {
 	t.Helper()
+	return newCalcRepoWith(t, func(string) {})
+}
+
+// newCalcRepoWith is newCalcRepo with edit applied to the package before it
+// is committed and activated.
+func newCalcRepoWith(t *testing.T, edit func(dir string)) *calcRepo {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("-short: the evidence runs go test")
 	}
@@ -468,6 +475,7 @@ func TestAdd(t *testing.T) {
 	first := task(1, "REQ-1.1")
 	first["touches"] = []any{"calc/calc.go", "calc/calc_test.go"}
 	setTasks(t, r.dir, first, task(2, "REQ-1.2", "REQ-1.3", "REQ-2"))
+	edit(r.dir)
 	gitInit(t, r.root)
 	for _, argv := range [][]string{{"05", "--render"}, {"05", "--status", "active"}, {"05", "--task", "1", "--state", "in_progress"}} {
 		succeeds(t, r.root, argv...)
@@ -531,6 +539,120 @@ func TestAnImplementerClosesATaskOnItsEvidenceAndChecksItAgain(t *testing.T) {
 		if got := readFile(t, filepath.Join(r.dir, f)); got != string(want) {
 			t.Errorf("%s changed after activation", f)
 		}
+	}
+}
+
+// commit commits every change of the calc repository.
+func (r *calcRepo) commit(t *testing.T, message string) {
+	t.Helper()
+	git(t, r.root, "add", "-A")
+	git(t, r.root, "commit", "-q", "-m", message)
+}
+
+// An implementer whose criterion needs a cluster records its test failing
+// there and closes the task without it; an operator on the cluster records
+// its pass, which the report counts; once a file the task touches changes,
+// the record is stale, which fails the evidence check only when asked to.
+func TestAnOperatorRecordsAClusterTestThatGoesStaleWhenTheCodeChanges(t *testing.T) {
+	r := newCalcRepoWith(t, func(dir string) { setEnvironments(t, dir, map[string]string{"REQ-1.1": "cluster"}) })
+	writeFile(t, filepath.Join(r.root, "calc", "cluster_test.go"), `package calc
+
+import (
+	"os"
+	"testing"
+)
+
+func TestAddOnTheCluster(t *testing.T) {
+	if os.Getenv("CLUSTER") != "1" {
+		t.Skip("needs the cluster")
+	}
+	if got := Add(2, 3); got != 5 {
+		t.Fatalf("Add(2, 3) = %d; want 5", got)
+	}
+}
+`)
+	file := filepath.Join(t.TempDir(), "map.json")
+	writeFile(t, file, `{"evidence": [{"covers": "REQ-1.1", "tests": ["./calc:TestAddOnTheCluster"]}]}`)
+	t.Setenv("CLUSTER", "1")
+	succeeds(t, r.root, "05", "--task", "1", "--evidence", file)
+
+	r.setAdd(t, "a + b")
+	t.Setenv("CLUSTER", "")
+	succeeds(t, r.root, "05", "--task", "1", "--state", "done")
+	test := loadSpec(t, r.dir).TaskEvidence(1)[0].Tests[0]
+	if onDisk(t, r.dir)[1] != "done" || test.Failed == nil || test.Passed != nil {
+		t.Fatalf("task 1 is %s with %+v; want done, the cluster test with a failing run and no passing run", onDisk(t, r.dir)[1], test)
+	}
+	r.commit(t, "Add adds")
+
+	t.Setenv("CLUSTER", "1")
+	_, recorded := succeeds(t, r.root, "05", "--verify-evidence", "--environment", "cluster")
+	head := git(t, r.root, "rev-parse", "HEAD")
+	run := loadSpec(t, r.dir).TaskEvidence(1)[0].Tests[0].EnvironmentRun
+	if recorded.EvidenceCheck.Verdict != "pass" || run == nil || run.Environment != "cluster" || run.Status != afspec.EnvironmentRunStatusPass ||
+		run.Commit != head || run.Dirty {
+		t.Fatalf("the cluster run answers %+v and records %+v; want pass, {cluster, pass, %s, clean}", recorded.EvidenceCheck, run, head)
+	}
+	_, report := succeeds(t, r.root, "05")
+	if want := []envelope.EnvironmentCriteria{{Name: "cluster", Criteria: 1, Current: 1}}; !reflect.DeepEqual(report.Environments, want) {
+		t.Errorf("the report's environments %+v; want %+v", report.Environments, want)
+	}
+
+	t.Setenv("CLUSTER", "")
+	appendFile(t, filepath.Join(r.root, "calc", "calc.go"), "\n// Sub is next.\n")
+	r.commit(t, "a touched file changes")
+	_, verified := succeeds(t, r.root, "05", "--verify-evidence")
+	listed := checkedTestOf(verified.EvidenceCheck, "./calc:TestAddOnTheCluster")
+	if verified.EvidenceCheck.Verdict != "pass" || listed.Status != "environment" || listed.Record != "stale" {
+		t.Errorf("--verify-evidence answers %+v with the test %+v; want pass, the test environment and stale", verified.EvidenceCheck, listed)
+	}
+	_, strict := succeeds(t, r.root, "05", "--verify-evidence", "--strict-environments")
+	if strict.EvidenceCheck.Verdict != "fail" || !strings.Contains(strict.EvidenceCheck.Reason, "cluster (1 stale, 0 missing)") {
+		t.Errorf("--strict-environments answers %+v; want fail naming cluster's stale record", strict.EvidenceCheck)
+	}
+}
+
+// An implementer records a new test failing before committing it, commits
+// the test, the code and the patch the evidence wrote, and closes the task;
+// the failing run, rebuilt from its commit and its patch, fails again, and
+// making it again changes nothing in the repository.
+func TestAnImplementerMakesAFailingRunAgainAfterTheTaskIsClosed(t *testing.T) {
+	r := newCalcRepo(t)
+	writeFile(t, filepath.Join(r.root, "calc", "x_test.go"), `package calc
+
+import "testing"
+
+func TestAddSmall(t *testing.T) {
+	if got := Add(1, 1); got != 2 {
+		t.Fatalf("Add(1, 1) = %d; want 2", got)
+	}
+}
+`)
+	file := filepath.Join(t.TempDir(), "map.json")
+	writeFile(t, file, `{"evidence": [{"covers": "REQ-1.1", "tests": ["./calc:TestAddSmall"]}]}`)
+	succeeds(t, r.root, "05", "--task", "1", "--evidence", file)
+	failed := *loadSpec(t, r.dir).TaskEvidence(1)[0].Tests[0].Failed
+	if failed.Commit == nil || failed.Patch == nil {
+		t.Fatalf("the failing run %+v; want its commit and its patch", failed)
+	}
+
+	r.setAdd(t, "a + b")
+	r.commit(t, "Add adds")
+	succeeds(t, r.root, "05", "--task", "1", "--state", "done")
+	r.commit(t, "task 1 done")
+	patch := ".specs/05_calc/red/" + *failed.Patch + ".patch"
+	if got := git(t, r.root, "ls-files", ".specs/05_calc/red"); got != patch {
+		t.Fatalf("the repository holds %q under red/; want %s", got, patch)
+	}
+
+	before := treeBytes(t, r.root)
+	_, replayed := succeeds(t, r.root, "05", "--replay-red", "--task", "1")
+	got := replayed.Replay
+	if got.Verdict != "reproduced" || len(got.Runs) != 1 || !got.Runs[0].TreeMatches || got.Runs[0].Tests[0].Status != "fail" {
+		t.Errorf("replay %+v; want reproduced on the recorded tree, TestAddSmall failing", got)
+	}
+	if !maps.Equal(before, treeBytes(t, r.root)) {
+		t.Error("the replay changed the repository")
 	}
 }
 
