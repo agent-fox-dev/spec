@@ -273,6 +273,8 @@ The rendered sentence is derived; the fields are the source of truth.
 | `action` | string | yes | What the system must do. Testable and unambiguous. |
 | `contract` | string | `unwanted` | What the caller observes, and what the check asserts: return value, exit code, status code, emitted event. Required for `unwanted`; recommended whenever the result is consumed by something else. |
 | `check` | object | yes | How the criterion is verified (§6.2.2). |
+| `amends` | array of strings | no | The criteria of earlier packages that this criterion changes on purpose, each `{spec_id}:REQ-{N}.{C}` (`^[0-9]{2,3}:REQ-[0-9]+\.[0-9]+$`): 1 to 20 entries, unique. Requires `amends_reason`. |
+| `amends_reason` | string | with `amends` | Why the earlier behaviour changes, 1 to 500 characters. Requires `amends`. |
 
 | `pattern` | Rendered sentence |
 |---|---|
@@ -287,6 +289,18 @@ When `contract` is present the renderer appends a second line:
 
 Removed from v2: `guard` and the `complex_event` pattern. A criterion that
 needed both is written with the two conditions in `condition`.
+
+**Amending an earlier criterion.** An earlier package's text and evidence are
+never edited once it is active. A later package that changes a behaviour an
+earlier criterion asks for says so with `amends`, and every target must be a
+criterion of a package it depends on, directly or transitively, or of a
+package under `archive/` (§10.3). While the amending package is `active`,
+`sealed` or `archived`, a test that the earlier package's evidence maps only
+to amended criteria is reported `amended` and is not run, and the earlier
+package's report lists the criteria amended and by what; its render does not
+change. This is also how a recorded test is renamed or removed: the package
+that does it amends the criteria the old test covers. The two fields are
+optional, so every package that validated without them validates the same.
 
 #### 6.2.2 Check
 
@@ -753,6 +767,12 @@ transitively (`cross_spec_handoff_direction`, an error of the sender); a
 (`cross_spec_handoff_taken`, an error of the taker); and an inbound handoff
 no task of the receiver takes is the warning `handoff_not_taken`, an error
 when the caller asks for strict handoffs.
+
+The amendment rule (§6.2.1): each entry of a criterion's `amends` names a
+criterion that exists in a package the amending package depends on, directly
+or transitively, or in a package under `archive/`, and never the amending
+package itself (`cross_spec_amends_target`, an error of the amending
+package, on `requirements.json`).
 
 ### 10.4 Steering version
 

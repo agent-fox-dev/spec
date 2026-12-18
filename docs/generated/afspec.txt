@@ -71,6 +71,10 @@ const AffectedTestsBase = "{base}"
     AffectedTestsBase is the placeholder the affected-tests command holds
     exactly once, for the commit a change starts from.
 
+const CheckAmendsTarget = "cross_spec_amends_target"
+    CheckAmendsTarget is the cross-spec rule that a criterion amends only a
+    criterion of a package it depends on, or of an archived one.
+
 const CheckDependencyOrder = "cross_spec_dependency_order"
     CheckDependencyOrder is the check of the warning that a package depends on
     one with a higher number.
@@ -430,6 +434,15 @@ type CoverageReport struct {
 type Criterion struct {
 	// Action corresponds to the JSON schema field "action".
 	Action string `json:"action" yaml:"action" mapstructure:"action"`
+
+	// The criteria of earlier packages whose behaviour this criterion changes, each
+	// as <spec id>:REQ-N.M: a package this one depends on, directly or transitively,
+	// or one under archive/. Their tests then no longer have to pass. Requires
+	// amends_reason.
+	Amends []string `json:"amends,omitempty,omitzero" yaml:"amends,omitempty" mapstructure:"amends,omitempty"`
+
+	// Why this criterion changes the criteria it amends. Requires amends.
+	AmendsReason *string `json:"amends_reason,omitempty,omitzero" yaml:"amends_reason,omitempty" mapstructure:"amends_reason,omitempty"`
 
 	// Check corresponds to the JSON schema field "check".
 	Check Check `json:"check" yaml:"check" mapstructure:"check"`
@@ -1675,7 +1688,7 @@ type ValidationResult struct {
     ValidationResult holds the results of spec validation. Valid is true if and
     only if Errors is empty; warnings never block.
 
-func CrossSpecFindings(specs []*Spec, spec *Spec) ValidationResult
+func CrossSpecFindings(specs []*Spec, spec *Spec, archived ...*Spec) ValidationResult
     CrossSpecFindings runs the cross-spec rules over specs, the packages of
     one spec root, spec among them, and keeps the findings that concern spec.
     The graph is made of the dependencies the packages hold. The library tags
@@ -1683,17 +1696,21 @@ func CrossSpecFindings(specs []*Spec, spec *Spec) ValidationResult
     the package that decides them, so those are kept for it. The cycle names no
     package, and a package with no edge cannot be on one, so it is kept for any
     package with an edge. A warning tagged with the package's id is kept for it.
+    archived are the packages under archive/, which only the rule on the targets
+    of amends reads.
 
 func StrictHandoffs(v ValidationResult) ValidationResult
     StrictHandoffs is v with each handoff_not_taken warning made an error,
     as a caller that will not start a package leaving a handoff untaken asks.
 
-func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph) ValidationResult
+func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec) ValidationResult
     ValidateCrossSpec checks the rules that span specs: every declared
     dependency exists, the dependency graph is acyclic, and each dependency
     edge between two packages that have execution paths is reflected by a shared
     actor in their paths (error). A dependency on a package with a higher number
-    is a warning (ADR 29).
+    is a warning (ADR 29). A criterion amends only a criterion of a package it
+    depends on, or of one of the archived packages, which only that rule reads
+    (error).
 
     The v2 glossary comparison is gone with the glossary; the v1 external-API
     signature and return-contract comparisons were gone before it.
@@ -1722,8 +1739,9 @@ func ValidateGenerationStepComplete(step GenerationStep, partial PartialSpec) Va
 func ValidateInRoot(specsDir string, spec *Spec) (ValidationResult, error)
     ValidateInRoot is spec's own validation and the cross-spec rules that
     concern it, over the packages under specsDir that load (spec in place of
-    the one at its directory), for a caller that needs the verdict without the
-    commands that give it. It fails only when specsDir cannot be read.
+    the one at its directory) and, as the targets of amends, those under its
+    archive/, for a caller that needs the verdict without the commands that give
+    it. It fails only when specsDir cannot be read.
 
 type WaitingPackage struct {
 	// Dir is the package directory, as the display function shows it.
