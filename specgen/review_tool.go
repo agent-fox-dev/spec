@@ -27,8 +27,27 @@ var severities = []string{envelope.SeverityCritical, envelope.SeverityMajor, env
 // rubrics are the standards a finding of the PRD review applies.
 var rubrics = []string{envelope.RubricPRD, envelope.RubricSteering}
 
-// reviewSink is the guarded destination the review tool writes into.
-type reviewSink = sink[[]Finding]
+// reviewSink is the guarded destination the review tool writes into: the
+// findings it accepted, and how many it dropped before triage.
+type reviewSink struct {
+	sink[[]Finding]
+	dropped int
+}
+
+// record keeps an accepted submission: its findings and how many it
+// dropped.
+func (s *reviewSink) record(findings []Finding, dropped int) {
+	s.mu.Lock()
+	s.val, s.done, s.dropped = findings, true, dropped
+	s.mu.Unlock()
+}
+
+// droppedCount is how many findings the accepted submission dropped.
+func (s *reviewSink) droppedCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dropped
+}
 
 // rubricDescriptions say what each rubric is, for a schema's enum.
 var rubricDescriptions = map[string]string{
@@ -108,6 +127,11 @@ type findingsContract struct {
 	steering          string
 	// extra says what else is wrong with the finding at position pos.
 	extra func(f *Finding, pos int) []string
+	// drop, when set, says whether a finding is dropped before any check:
+	// not recorded, not numbered, and counted.
+	drop func(f *Finding) bool
+	// settle, when set, sets what the run decides of an accepted finding.
+	settle func(f *Finding)
 }
 
 // findingsTool is the terminator of a review round: the PRD's or the plan's.
@@ -143,13 +167,21 @@ func findingsTool(c findingsContract, sink *reviewSink, round int, earlier []Fin
 
 			var problems []string
 			unsupported := false
+			findings := []Finding{}
+			dropped := 0
 			for i := range payload.Findings {
-				p, empty := checkFinding(&payload.Findings[i], i+1, round, earlier, byID, c.steering, c.rubrics)
+				f := &payload.Findings[i]
+				if c.drop != nil && c.drop(f) {
+					dropped++
+					continue
+				}
+				p, empty := checkFinding(f, i+1, round, earlier, byID, c.steering, c.rubrics)
 				problems = append(problems, p...)
 				if c.extra != nil {
-					problems = append(problems, c.extra(&payload.Findings[i], i+1)...)
+					problems = append(problems, c.extra(f, i+1)...)
 				}
 				unsupported = unsupported || empty
+				findings = append(findings, *f)
 			}
 			if len(problems) > 0 {
 				msg := "the review was not accepted: " + strings.Join(problems, "; ") + "."
@@ -159,15 +191,14 @@ func findingsTool(c findingsContract, sink *reviewSink, round int, earlier []Fin
 				return core.ErrResult("invalid_findings", msg)
 			}
 
-			findings := payload.Findings
-			if findings == nil {
-				findings = []Finding{}
-			}
 			for i := range findings {
+				if c.settle != nil {
+					c.settle(&findings[i])
+				}
 				findings[i].ID = fmt.Sprintf("R%d-F%d", round, i+1)
 			}
-			sink.set(findings)
-			res := core.OKResult(map[string]any{"accepted": true, "findings": len(findings)})
+			sink.record(findings, dropped)
+			res := core.OKResult(map[string]any{"accepted": true, "findings": len(findings), "dropped": dropped})
 			res.Terminate = true
 			return res
 		},

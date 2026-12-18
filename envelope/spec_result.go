@@ -212,6 +212,12 @@ type Review struct {
 	// criteria its discrimination rubric reads, absent when it reads them
 	// all.
 	DiscriminationSeed *uint64 `json:"discrimination_seed,omitempty"`
+	// DroppedCount is the sum of the rounds' Dropped.
+	DroppedCount int `json:"dropped_count,omitempty"`
+	// DiscriminationCriticalUnresolvedCount counts the critical
+	// discrimination findings answered escalated or left unanswered: a check
+	// the package still holds that a wrong implementation passes.
+	DiscriminationCriticalUnresolvedCount int `json:"discrimination_critical_unresolved_count,omitempty"`
 	// Rounds are the rounds in order. The --detail summary view leaves them
 	// out and keeps the counts.
 	Rounds []ReviewRound `json:"rounds,omitempty"`
@@ -224,6 +230,10 @@ type ReviewRound struct {
 	// finding.
 	Clean    bool            `json:"clean"`
 	Findings []ReviewFinding `json:"findings"`
+	// Dropped counts the findings the round's review submitted and the run
+	// dropped before triage: a discrimination finding with no
+	// counterexample.
+	Dropped int `json:"dropped,omitempty"`
 }
 
 // ReviewFinding is one flaw a reviewer reported and what became of it.

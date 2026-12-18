@@ -382,6 +382,38 @@ func TestBuildReview_RecordsTheAnswersAndDerivesTheTotals(t *testing.T) {
 			t.Fatalf("review = %+v for %d findings in %d rounds", v, total, len(rounds))
 		}
 	}
+
+	// The rounds' dropped findings are summed, and a critical discrimination
+	// finding is unresolved while it is escalated or unanswered.
+	discrimination := []Finding{
+		finding("R1-F1", "critical", "discrimination"), finding("R1-F2", "critical", "discrimination"),
+		finding("R1-F3", "critical", "discrimination"), finding("R1-F4", "critical", "discrimination"),
+		finding("R1-F5", "major", "discrimination"), finding("R1-F6", "critical", "zero_decision"),
+	}
+	answer(discrimination, []Disposition{
+		withID(answered(envelope.DispositionFixed), "R1-F1"),
+		withID(answered(envelope.DispositionContested), "R1-F2"),
+		withID(answered(envelope.DispositionEscalated), "R1-F3"),
+		withID(answered(envelope.DispositionEscalated), "R1-F5"),
+		withID(answered(envelope.DispositionEscalated), "R1-F6"),
+	})
+	plan := buildReview([]ReviewRound{{Round: 1, Findings: discrimination, Dropped: 2}, {Round: 2, Findings: []Finding{}, Dropped: 1}},
+		2, envelope.ReviewStopRoundsExhausted)
+	if plan.DroppedCount != 3 || plan.DiscriminationCriticalUnresolvedCount != 2 {
+		t.Errorf("dropped_count %d, unresolved %d; want 3 and 2", plan.DroppedCount, plan.DiscriminationCriticalUnresolvedCount)
+	}
+	if sum := plan.FixedCount + plan.ContestedCount + plan.EscalatedCount + plan.DeclinedCount + plan.UnansweredCount; sum != plan.FindingsCount || sum != 6 {
+		t.Errorf("findings %d, the five counts sum to %d; want 6", plan.FindingsCount, sum)
+	}
+	raw, err := json.Marshal(review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"dropped_count", "discrimination_critical_unresolved_count", "discrimination_seed", `"dropped"`, "counterexample"} {
+		if strings.Contains(string(raw), key) {
+			t.Errorf("a review with no such value carries %s: %s", key, raw)
+		}
+	}
 }
 
 // withID is d answering the finding id.

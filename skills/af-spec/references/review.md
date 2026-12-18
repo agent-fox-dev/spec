@@ -189,6 +189,17 @@ you wrote. A finding about the code is settled by reading the code. A finding
 with no evidence, or with a quote that is not in the file it names, is
 `contested` on that ground.
 
+Hold each `discrimination` finding to its rubric before you answer it:
+
+- one whose `counterexample` is empty is **dropped**: it is not answered and
+  not numbered, and you count it;
+- one whose `counterexample` is longer than 300 characters, or whose
+  `section` is a task or no criterion or path of the plan, goes back to the
+  reviewer to correct;
+- set its severity from what its `section` names, whatever the reviewer
+  wrote: `critical` on an `unwanted` criterion, `major` on any other
+  criterion and on a path.
+
 ## 4. Answer every finding
 
 Give every finding exactly one answer:
@@ -209,7 +220,8 @@ Give every finding exactly one answer:
   is out of scope, or name the package that carries it. A `critical` finding
   and a `steering` finding are never declined.
 
-You do not change a finding's severity or its rubric.
+You do not change a finding's severity or its rubric, beyond the severity a
+`discrimination` finding takes from what it names.
 
 Then take the verdict again (§9: `--render`, then `--validate`) and repair
 until it is clean: a fix that breaks a rule is not a fix.
@@ -226,4 +238,9 @@ round raises nothing `critical` or `major`, or the rounds are spent.
 In §11's report: the rounds run and why the review stopped, the findings by
 severity and rubric, and the count of each answer. Name every `escalated`
 finding with the decision taken, and every `declined` one with its reason.
+Give the number of `discrimination` findings dropped for want of a
+counterexample, say whether the criteria the rubric read were all of them or
+20 chosen at random, and name every unresolved critical `discrimination`
+finding, one answered `escalated` or not at all: it is reported, and it does
+not stop the activation.
 When no review ran because the agent cannot start a fresh subagent, say so.

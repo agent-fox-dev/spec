@@ -207,3 +207,111 @@ func TestPlanReviewTool_HoldsASteeringFindingToItsDirective(t *testing.T) {
 	f.Severity = "minor"
 	planCase(t, plan, steeringBody, f)
 }
+
+// discriminationFinding is a well-formed discrimination finding on section.
+func discriminationFinding(section, severity string) reviewInput {
+	return reviewInput{Severity: severity, Rubric: "discrimination", Section: section, Flaw: "The check passes a wrong default.",
+		Evidence: "the pseudocode asserts the value the test set", Remedy: "assert the production default",
+		Counterexample: "returns the value the test itself set"}
+}
+
+// A discrimination finding with no counterexample is dropped before triage
+// and counted; the others are numbered without a gap, and a counterexample
+// on a finding of another rubric is not kept.
+func TestPlanReviewTool_DropsADiscriminationFindingWithNoCounterexample(t *testing.T) {
+	plan := planUnderReview(t)
+	blank := discriminationFinding("REQ-1.1", "major")
+	blank.Counterexample = "  "
+	other := planFinding()
+	other.Counterexample = "x"
+	kept := discriminationFinding("REQ-1.1", "major")
+	kept.Counterexample = "x"
+	for _, tc := range []struct {
+		name           string
+		submitted      []reviewInput
+		rubric, example string
+		dropped        int
+	}{
+		{"a blank counterexample", []reviewInput{blank, planFinding()}, "zero_decision", "", 1},
+		{"a counterexample", []reviewInput{kept}, "discrimination", "x", 0},
+		{"another rubric's counterexample", []reviewInput{other}, "zero_decision", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sink reviewSink
+			if r := submitReview(t, newPlanReviewTool(&sink, 1, nil, plan, planFacts, ""), tc.submitted); !r.OK {
+				t.Fatalf("turned back: %+v", r)
+			}
+			got, _ := sink.get()
+			if len(got) != 1 || got[0].ID != "R1-F1" || got[0].Rubric != tc.rubric || got[0].Counterexample != tc.example {
+				t.Errorf("recorded %+v; want one finding R1-F1, %s, counterexample %q", got, tc.rubric, tc.example)
+			}
+			if n := sink.droppedCount(); n != tc.dropped {
+				t.Errorf("dropped %d, want %d", n, tc.dropped)
+			}
+		})
+	}
+}
+
+// A counterexample is at most 300 characters; a longer one turns the
+// submission back, so the reviewer can shorten it.
+func TestPlanReviewTool_HoldsACounterexampleToThreeHundredCharacters(t *testing.T) {
+	plan := planUnderReview(t)
+	for _, tc := range []struct {
+		length int
+		says   []string
+	}{{1, nil}, {300, nil}, {301, []string{"finding 1", "300"}}} {
+		t.Run(fmt.Sprint(tc.length), func(t *testing.T) {
+			f := discriminationFinding("REQ-1.1", "major")
+			f.Counterexample = strings.Repeat("é", tc.length)
+			planCase(t, plan, "", f, tc.says...)
+		})
+	}
+}
+
+// A discrimination finding is about a check, so its section is a criterion
+// or an execution path, never a task.
+func TestPlanReviewTool_TakesADiscriminationFindingOnACriterionOrAPath(t *testing.T) {
+	plan := planUnderReview(t)
+	for _, tc := range []struct {
+		section string
+		says    []string
+	}{
+		{"task 1", []string{"finding 1", "criterion id or an execution path id"}},
+		{"REQ-9.9", []string{"finding 1", "criterion id or an execution path id"}},
+		{"REQ-1.1", nil},
+		{"PATH-1", nil},
+	} {
+		t.Run(tc.section, func(t *testing.T) {
+			planCase(t, plan, "", discriminationFinding(tc.section, "major"), tc.says...)
+		})
+	}
+}
+
+// The run sets a discrimination finding's severity from what it names:
+// critical on an unwanted criterion, major on any other and on a path.
+func TestPlanReviewTool_SetsADiscriminationFindingsSeverity(t *testing.T) {
+	plan := planUnderReview(t)
+	minor := planFinding()
+	minor.Severity = "minor"
+	for _, tc := range []struct {
+		name string
+		f    reviewInput
+		want string
+	}{
+		{"unwanted, submitted minor", discriminationFinding("REQ-1.2", "minor"), "critical"},
+		{"unwanted, submitted major", discriminationFinding("REQ-1.2", "major"), "critical"},
+		{"event driven, submitted critical", discriminationFinding("REQ-1.1", "critical"), "major"},
+		{"a path, submitted minor", discriminationFinding("PATH-1", "minor"), "major"},
+		{"zero_decision, submitted minor", minor, "minor"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sink reviewSink
+			if r := submitReview(t, newPlanReviewTool(&sink, 1, nil, plan, planFacts, ""), []reviewInput{tc.f}); !r.OK {
+				t.Fatalf("turned back: %+v", r)
+			}
+			if got, _ := sink.get(); len(got) != 1 || got[0].Severity != tc.want {
+				t.Errorf("recorded %+v; want severity %s", got, tc.want)
+			}
+		})
+	}
+}

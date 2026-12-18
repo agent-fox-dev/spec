@@ -1710,6 +1710,58 @@ func TestRun_ReviewsThePlanBetweenTheTasksAndTheArchitecture(t *testing.T) {
 	}
 }
 
+// A plan review drops a discrimination finding with no counterexample,
+// records one on an unwanted criterion as critical, and when the revision
+// escalates it the run still writes and activates the package, with the
+// finding counted unresolved in its result.
+func TestRun_RecordsAnUnresolvedDiscriminationFindingAndStillActivates(t *testing.T) {
+	artifacts, _ := loadFixture(t, "01", "test_feature")
+	o := planOptions(t, newAuthor(t, "01", "test_feature"), nil, 1)
+	finding := func(section, counterexample string) map[string]any {
+		return map[string]any{"severity": "minor", "rubric": "discrimination", "section": section,
+			"flaw": "the check passes a loader that never reports the missing file", "evidence": "the pseudocode asserts only s == nil",
+			"remedy": "assert the LoadError names requirements.json", "reopens": "", "counterexample": counterexample}
+	}
+	const counterexample = "LoadSpec returns (nil, errors.New(\"x\")) for every directory"
+	// The escalation's decision is taken provisionally, in the revised plan.
+	const decision = "Provisional: the LoadError names the missing file."
+	revised := deepCopy(t, artifacts[afspec.StepRequirements])
+	unwanted := revised["requirements"].([]any)[0].(map[string]any)["criteria"].([]any)[1].(map[string]any)
+	unwanted["contract"] = decision
+	runner, p := fauxRunner(t, o.Workspace,
+		toolCall("r1", ToolSubmitPlanReview, map[string]any{"findings": []any{
+			finding("REQ-1.1", " "), finding("REQ-1.2", counterexample)}}),
+		toolCall("v1", ToolSubmitPlanRevision, map[string]any{
+			"requirements": revised,
+			"tasks":        artifacts[afspec.StepTasks],
+			"dispositions": []any{escalate("R1-F1", "Must the loader name the missing file?",
+				[]string{"Name it in the LoadError.", "Leave the error as it is."}, decision, "the PRD does not say")},
+		}),
+	)
+	o.reviewer = &agentAuthor{runner: runner, ws: o.Workspace}
+
+	got, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	loaded, err := afspec.LoadSpec(filepath.Join(o.Workspace.Root(), got.SpecDir))
+	if err != nil || loaded.Status != "active" || got.Status != "active" {
+		t.Fatalf("the package is %v (%v); want it written and active", got.Status, err)
+	}
+	review := got.PlanReview
+	if review == nil || review.DroppedCount != 1 || review.DiscriminationCriticalUnresolvedCount != 1 || len(review.Rounds) != 1 {
+		t.Fatalf("plan review = %+v; want one round, 1 dropped and 1 critical finding unresolved", review)
+	}
+	f := review.Rounds[0].Findings
+	if len(f) != 1 || f[0].ID != "R1-F1" || f[0].Rubric != "discrimination" || f[0].Severity != "critical" ||
+		f[0].Section != "REQ-1.2" || f[0].Counterexample != counterexample || f[0].Disposition != "escalated" {
+		t.Errorf("findings = %+v; want R1-F1, discrimination, critical, REQ-1.2, its counterexample, escalated", f)
+	}
+	if prompt := transcript(p.Requests()[0]); !strings.Contains(prompt, "REQ-1.1, REQ-1.2, REQ-1.3, REQ-2.1") {
+		t.Errorf("the plan review was not given the criteria the rubric reads:\n%s", prompt)
+	}
+}
+
 // The two review flags are independent, and a run with neither runs the
 // phases it always ran.
 func TestRun_TheTwoReviewsAreIndependent(t *testing.T) {

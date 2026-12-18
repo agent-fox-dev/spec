@@ -3,7 +3,7 @@
   "spec_id": "38",
   "spec_name": "check_discrimination",
   "schema_version": 3,
-  "updated_at": "2026-12-18T10:39:07Z",
+  "updated_at": "2026-12-18T10:46:02Z",
   "tasks": [
     {
       "id": 1,
@@ -196,7 +196,105 @@
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_DropsADiscriminationFindingWithNoCounterexample",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_HoldsACounterexampleToThreeHundredCharacters",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_TakesADiscriminationFindingOnACriterionOrAPath",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_SetsADiscriminationFindingsSeverity",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./specgen:TestBuildReview_RecordsTheAnswersAndDerivesTheTotals",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_RecordsAnUnresolvedDiscriminationFindingAndStillActivates",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 5,

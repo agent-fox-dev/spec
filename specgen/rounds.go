@@ -23,8 +23,9 @@ func (e *runEnv) runRounds(ctx context.Context, prd PRD, label string, split *sp
 	return runStage(ctx, e, prd, label, stage[PRD]{
 		scope: prd.SpecName, noun: "the PRD",
 		reviewPhase: agentrun.PhasePRDReview, revisionPhase: agentrun.PhasePRDRevision,
-		review: func(ctx context.Context, doc PRD, round, limit int, earlier []Finding) ([]Finding, agentrun.Result, error) {
-			return e.reviewer.Review(ctx, e.reviewRequest(doc, split, round, limit, earlier))
+		review: func(ctx context.Context, doc PRD, round, limit int, earlier []Finding) ([]Finding, int, agentrun.Result, error) {
+			findings, res, err := e.reviewer.Review(ctx, e.reviewRequest(doc, split, round, limit, earlier))
+			return findings, 0, res, err
 		},
 		revise: func(ctx context.Context, doc PRD, round, limit int, earlier, findings []Finding) (PRD, []Disposition, agentrun.Result, error) {
 			return e.reviewer.Revise(ctx, revisionRequest{reviewRequest: e.reviewRequest(doc, split, round, limit, earlier), Findings: findings})
@@ -51,7 +52,7 @@ func (e *runEnv) runPlanRounds(ctx context.Context, prd PRD, plan afspec.Partial
 	reviewed, review, err := runStage(ctx, e, plan, label, stage[afspec.PartialSpec]{
 		scope: prd.SpecName, noun: "the plan",
 		reviewPhase: agentrun.PhasePlanReview, revisionPhase: agentrun.PhasePlanRevision,
-		review: func(ctx context.Context, doc afspec.PartialSpec, round, limit int, earlier []Finding) ([]Finding, agentrun.Result, error) {
+		review: func(ctx context.Context, doc afspec.PartialSpec, round, limit int, earlier []Finding) ([]Finding, int, agentrun.Result, error) {
 			return e.reviewer.ReviewPlan(ctx, request(doc, round, limit, earlier))
 		},
 		revise: func(ctx context.Context, doc afspec.PartialSpec, round, limit int, earlier, findings []Finding) (afspec.PartialSpec, []Disposition, agentrun.Result, error) {
@@ -76,7 +77,9 @@ func (e *runEnv) runPlanRounds(ctx context.Context, prd PRD, plan afspec.Partial
 type stage[T any] struct {
 	scope, noun                string
 	reviewPhase, revisionPhase string
-	review                     func(ctx context.Context, doc T, round, limit int, earlier []Finding) ([]Finding, agentrun.Result, error)
+	// review answers the round's findings and how many it dropped before
+	// triage.
+	review func(ctx context.Context, doc T, round, limit int, earlier []Finding) ([]Finding, int, agentrun.Result, error)
 	revise                     func(ctx context.Context, doc T, round, limit int, earlier, findings []Finding) (T, []Disposition, agentrun.Result, error)
 	incomplete                 func(round int, phase, reason string)
 }
@@ -113,7 +116,7 @@ func runStage[T any](ctx context.Context, e *runEnv, doc T, label string, s stag
 			break
 		}
 		done := o.Progress.Begin("%sreviewing %s (round %d of %d)", prefixed(label), s.noun, round, limit)
-		findings, stats, err := s.review(ctx, doc, round, limit, earlier)
+		findings, dropped, stats, err := s.review(ctx, doc, round, limit, earlier)
 		recordPhase(o.Run, stats, s.scope)
 		done(cli.PhaseSummary(stats))
 		if err != nil {
@@ -127,7 +130,7 @@ func runStage[T any](ctx context.Context, e *runEnv, doc T, label string, s stag
 			findings = []Finding{}
 		}
 		clean := !serious(findings)
-		rounds = append(rounds, ReviewRound{Round: round, Clean: clean, Findings: findings})
+		rounds = append(rounds, ReviewRound{Round: round, Clean: clean, Findings: findings, Dropped: dropped})
 		state := "not clean"
 		if clean {
 			state = "clean"
@@ -360,8 +363,12 @@ func buildReview(rounds []ReviewRound, limit int, stop string) *Review {
 	r := &Review{RoundsRun: len(rounds), RoundsAllowed: limit, StopReason: stop, Rounds: rounds}
 	for i := range rounds {
 		rounds[i].Clean = !serious(rounds[i].Findings)
+		r.DroppedCount += rounds[i].Dropped
 		for _, f := range rounds[i].Findings {
 			r.FindingsCount++
+			if criticalUnresolved(f) {
+				r.DiscriminationCriticalUnresolvedCount++
+			}
 			switch f.Disposition {
 			case envelope.DispositionFixed:
 				r.FixedCount++
@@ -377,4 +384,18 @@ func buildReview(rounds []ReviewRound, limit int, stop string) *Review {
 		}
 	}
 	return r
+}
+
+// criticalUnresolved reports whether f is a critical discrimination finding
+// the package still holds: escalated, or not answered at all. A fixed or
+// contested one is resolved, and a critical one cannot be declined.
+func criticalUnresolved(f Finding) bool {
+	if f.Rubric != envelope.RubricDiscrimination || f.Severity != envelope.SeverityCritical {
+		return false
+	}
+	switch f.Disposition {
+	case envelope.DispositionFixed, envelope.DispositionContested, envelope.DispositionDeclined:
+		return false
+	}
+	return true
 }

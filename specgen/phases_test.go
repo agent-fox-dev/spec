@@ -50,7 +50,7 @@ var everyPhase = []struct {
 		return err
 	}},
 	{"plan_review", []string{ToolSubmitPlanReview}, func(ctx context.Context, a *agentAuthor, ws *workspace.Workspace) error {
-		_, _, err := a.ReviewPlan(ctx, planReviewRequest{reviewRequest: reviewRequest{Root: ws.Root(), Round: 1, Limit: 1},
+		_, _, _, err := a.ReviewPlan(ctx, planReviewRequest{reviewRequest: reviewRequest{Root: ws.Root(), Round: 1, Limit: 1},
 			Plan: &afspec.PartialSpec{}})
 		return err
 	}},

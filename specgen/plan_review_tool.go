@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/agent-fox-dev/agentkit-go/core"
 
@@ -15,6 +16,10 @@ import (
 
 // ToolSubmitPlanReview is the terminating tool of the plan review phase.
 const ToolSubmitPlanReview = "submit_plan_review"
+
+// maxCounterexample is the most characters a discrimination finding's
+// counterexample holds: an implementation named, not described.
+const maxCounterexample = 300
 
 // planRubrics are the standards a finding of the plan review applies.
 var planRubrics = []string{envelope.RubricZeroDecision, envelope.RubricGrounding, envelope.RubricSteering, envelope.RubricDiscrimination}
@@ -43,9 +48,13 @@ type planRevisionRequest struct {
 }
 
 // newPlanReviewTool is the terminator of round round's plan review. A
-// finding is held to the PRD review's rules and to two of the plan's own: its
-// section names a place in the plan, and a grounding finding about a missing
-// path names a path the grounding facts list.
+// finding is held to the PRD review's rules and to the plan's own: its
+// section names a place in the plan, a grounding finding about a missing
+// path names a path the grounding facts list, and a discrimination finding
+// names the implementation its check lets through and the criterion or path
+// that check is of. One with no counterexample is a preference, and is
+// dropped before triage; the run sets the severity of the others from what
+// they name.
 func newPlanReviewTool(sink *reviewSink, round int, earlier []Finding, plan *afspec.PartialSpec, facts []groundingFact, steering string) core.Tool {
 	places := placesOf(plan)
 	listed := map[string]bool{}
@@ -77,19 +86,46 @@ func newPlanReviewTool(sink *reviewSink, round int, earlier []Finding, plan *afs
 						"the plan's tasks name", pos, named))
 				}
 			}
+			if f.Rubric == envelope.RubricDiscrimination {
+				if n := utf8.RuneCountInString(f.Counterexample); n > maxCounterexample {
+					problems = append(problems, fmt.Sprintf("finding %d has a counterexample of %d characters, and one is "+
+						"at most %d: name the implementation in fewer words", pos, n, maxCounterexample))
+				}
+				if !places.namesCheck(f.Section) {
+					problems = append(problems, fmt.Sprintf("finding %d is a discrimination finding with section %q: a "+
+						"discrimination finding names a criterion id or an execution path id of this plan, whose check it "+
+						"is about", pos, f.Section))
+				}
+			}
 			return problems
+		},
+		drop: func(f *Finding) bool {
+			f.Counterexample = strings.TrimSpace(f.Counterexample)
+			return strings.TrimSpace(f.Rubric) == envelope.RubricDiscrimination && f.Counterexample == ""
+		},
+		settle: func(f *Finding) {
+			switch {
+			case f.Rubric != envelope.RubricDiscrimination:
+				f.Counterexample = ""
+			case places.unwanted[firstWord(f.Section)]:
+				f.Severity = envelope.SeverityCritical
+			default:
+				f.Severity = envelope.SeverityMajor
+			}
 		},
 	}, sink, round, earlier)
 }
 
-// planPlaces are the ids a plan finding's section may name.
+// planPlaces are the ids a plan finding's section may name, and which of
+// them are unwanted criteria.
 type planPlaces struct {
-	ids   map[string]bool
-	tasks map[int]bool
+	ids      map[string]bool
+	tasks    map[int]bool
+	unwanted map[string]bool
 }
 
 func placesOf(plan *afspec.PartialSpec) planPlaces {
-	p := planPlaces{ids: map[string]bool{}, tasks: map[int]bool{}}
+	p := planPlaces{ids: map[string]bool{}, tasks: map[int]bool{}, unwanted: map[string]bool{}}
 	if plan == nil {
 		return p
 	}
@@ -97,6 +133,7 @@ func placesOf(plan *afspec.PartialSpec) planPlaces {
 		for _, r := range plan.Requirements.Requirements {
 			for _, c := range r.Criteria {
 				p.ids[c.Id] = true
+				p.unwanted[c.Id] = c.Pattern == afspec.CriterionPatternUnwanted
 			}
 		}
 		for _, path := range plan.Requirements.ExecutionPaths {
@@ -125,8 +162,21 @@ func (p planPlaces) holds(section string) bool {
 		n, _ := strconv.Atoi(m[1])
 		return p.tasks[n]
 	}
-	first := strings.FieldsFunc(section, func(r rune) bool { return r == ' ' || r == ':' || r == ',' || r == '(' })
-	return len(first) > 0 && p.ids[first[0]]
+	return p.namesCheck(section)
+}
+
+// namesCheck reports whether section names, as its first word, a criterion
+// or an execution path of the plan: the place of a check.
+func (p planPlaces) namesCheck(section string) bool {
+	return p.ids[firstWord(section)]
+}
+
+func firstWord(section string) string {
+	words := strings.FieldsFunc(section, func(r rune) bool { return r == ' ' || r == ':' || r == ',' || r == '(' })
+	if len(words) == 0 {
+		return ""
+	}
+	return words[0]
 }
 
 // saysMissing reports whether a finding says a path does not exist.
