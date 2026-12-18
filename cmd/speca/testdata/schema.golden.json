@@ -2,7 +2,7 @@
   "tool": "speca",
   "description": "Reports the state of a specification package: its lifecycle status, whether it validates, every task with its state and whether it is ready, the next task to work on, the lifecycle moves allowed from its status, and the packages it depends on and that depend on it. With --validate, the format's full verdict on the package; with --list, every package under the spec root; with --next, the package to implement now, the first open package in dependency order whose dependencies are finished, or that every package is done. With --task and --state it moves one or more tasks through the task state machine, every one or none, and writes the package's progress.json and no other file. With --status it moves the package through its lifecycle: activates, seals, archives or supersedes it (with --by, the package that replaces it), and moves an archived or superseded package under archive/. With --render it writes the package's spec.md, its render, and no other file. With --migrate it converts a version 2 package to version 3 in place. With --gate task or full it runs the package's linter, then its all_tests command, with no shell, and answers with one verdict, pass, fail or not_run, reusing a pass recorded for the same tree; with --gate-report it sums the package's gate runs since a commit. In a package activated with a contract hash, the hash of its requirements.json and tasks.json, a task closes on evidence: with --task N --evidence <file> it runs the task's tests and records the run in which each failed, --state done runs them again and closes the task only when each passes, and --verify-evidence runs every recorded test of every done task again and answers with one verdict; while the contract files no longer match the hash, the package's tasks and its sealing are refused. Without these it changes nothing. spec writes a package from an idea, specr renders one, speca reports and changes its state, specp reads and renders a PRD document.",
   "input": {
-    "description": "Exactly one reference to a spec package: a path to its directory or to a file inside it, or a directory name, spec number or spec name under the spec root (16_indexed_code_search, 16, indexed_code_search). None with --list or --next, and none with --render or --migrate for every package; --gate, --gate-report, --evidence and --verify-evidence need one.",
+    "description": "Exactly one reference to a spec package: a path to its directory or to a file inside it, or a directory name, spec number or spec name under the spec root (16_indexed_code_search, 16, indexed_code_search). None with --list or --next, and none with --render or --migrate for every package; --gate, --gate-report and --evidence need one, and --verify-evidence one or --all.",
     "examples": [
       ".specs/16_indexed_code_search",
       "16",
@@ -17,7 +17,7 @@
       "all": {
         "type": "boolean",
         "default": false,
-        "description": "with --list, also list the packages under archive/, marked archived; with --render or --migrate and no input, also render or migrate them"
+        "description": "with --list, also list the packages under archive/, marked archived; with --render or --migrate and no input, also render or migrate them; with --verify-evidence and no input, check the evidence of every package that requires it"
       },
       "base": {
         "type": "string",
@@ -1778,6 +1778,70 @@
                   ]
                 }
               },
+              "counts": {
+                "type": "object",
+                "description": "how many of the tasks' tests have each status, a test counted once for every entry that records it",
+                "properties": {
+                  "pass": {
+                    "type": "integer",
+                    "description": "tests that passed"
+                  },
+                  "fail": {
+                    "type": "integer",
+                    "description": "tests that failed"
+                  },
+                  "error": {
+                    "type": "integer",
+                    "description": "tests that could not be built or collected"
+                  },
+                  "missing": {
+                    "type": "integer",
+                    "description": "tests the runner did not find"
+                  },
+                  "skipped": {
+                    "type": "integer",
+                    "description": "tests the runner skipped"
+                  },
+                  "flaky": {
+                    "type": "integer",
+                    "description": "tests that did not pass and then passed when run again alone"
+                  },
+                  "amended": {
+                    "type": "integer",
+                    "description": "tests not run, every criterion they cover being amended by a later package"
+                  }
+                },
+                "required": [
+                  "pass",
+                  "fail",
+                  "error",
+                  "missing",
+                  "skipped",
+                  "flaky",
+                  "amended"
+                ]
+              },
+              "flaky": {
+                "type": "array",
+                "description": "each test that did not pass and then passed when run again alone; [] when none",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "spec_dir": {
+                      "type": "string",
+                      "description": "the package that recorded the test, as a path from the repository"
+                    },
+                    "test": {
+                      "type": "string",
+                      "description": "the test identifier"
+                    }
+                  },
+                  "required": [
+                    "spec_dir",
+                    "test"
+                  ]
+                }
+              },
               "log": {
                 "type": "string",
                 "description": "the log of the run, under the gate's state directory; absent when no test ran or the log could not be written"
@@ -1785,7 +1849,183 @@
             },
             "required": [
               "verdict",
-              "tasks"
+              "tasks",
+              "counts",
+              "flaky"
+            ]
+          },
+          "evidence_check_all": {
+            "type": "object",
+            "description": "the answer of --verify-evidence --all: the overall verdict, each package that requires evidence with the answer the one-package form gives it, and the flaky tests; --verify-evidence --all only",
+            "properties": {
+              "verdict": {
+                "type": "string",
+                "description": "fail when a package is fail, else not_run when one is not_run or none counts, else pass; a package that is nothing_to_check or superseded does not count"
+              },
+              "reason": {
+                "type": "string",
+                "description": "not_run: why; fail: why when the flaky tests caused it; absent otherwise"
+              },
+              "packages": {
+                "type": "array",
+                "description": "each package that requires evidence, in the order of speca --list --all; [] when none does",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "spec_dir": {
+                      "type": "string",
+                      "description": "the package's directory, as a path from the repository"
+                    },
+                    "spec_id": {
+                      "type": "string",
+                      "description": "the package's spec id"
+                    },
+                    "verdict": {
+                      "type": "string",
+                      "description": "pass, fail and not_run as the one-package form answers them; nothing_to_check for a package no done task of which holds evidence, superseded for a superseded one"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "description": "not_run: why the package was not checked; absent otherwise"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "description": "how many of its tests have each status; all 0 when none ran",
+                      "properties": {
+                        "pass": {
+                          "type": "integer",
+                          "description": "tests that passed"
+                        },
+                        "fail": {
+                          "type": "integer",
+                          "description": "tests that failed"
+                        },
+                        "error": {
+                          "type": "integer",
+                          "description": "tests that could not be built or collected"
+                        },
+                        "missing": {
+                          "type": "integer",
+                          "description": "tests the runner did not find"
+                        },
+                        "skipped": {
+                          "type": "integer",
+                          "description": "tests the runner skipped"
+                        },
+                        "flaky": {
+                          "type": "integer",
+                          "description": "tests that did not pass and then passed when run again alone"
+                        },
+                        "amended": {
+                          "type": "integer",
+                          "description": "tests not run, every criterion they cover being amended by a later package"
+                        }
+                      },
+                      "required": [
+                        "pass",
+                        "fail",
+                        "error",
+                        "missing",
+                        "skipped",
+                        "flaky",
+                        "amended"
+                      ]
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "description": "its done tasks with their tests' statuses, as the one-package form lists them; [] when none was checked",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "description": "the task id"
+                          },
+                          "unverified": {
+                            "type": "string",
+                            "description": "in a package that requires evidence, why the task cannot be verified: forced for a task closed with --force, no evidence for a done task without any; absent for a task whose tests ran"
+                          },
+                          "evidence": {
+                            "type": "array",
+                            "description": "each entry of its evidence; [] for an unverified task",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "covers": {
+                                  "type": "string",
+                                  "description": "the criterion (for the integration task, the path) the entry covers"
+                                },
+                                "tests": {
+                                  "type": "array",
+                                  "description": "its tests, each with its status",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "test": {
+                                        "type": "string",
+                                        "description": "the test identifier"
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "description": "pass, fail, error, missing or skipped"
+                                      }
+                                    },
+                                    "required": [
+                                      "test",
+                                      "status"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "covers",
+                                "tests"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "evidence"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "spec_dir",
+                    "spec_id",
+                    "verdict",
+                    "counts",
+                    "tasks"
+                  ]
+                }
+              },
+              "flaky": {
+                "type": "array",
+                "description": "each test that did not pass and then passed when run again alone, with its package; [] when none",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "spec_dir": {
+                      "type": "string",
+                      "description": "the package that recorded the test, as a path from the repository"
+                    },
+                    "test": {
+                      "type": "string",
+                      "description": "the test identifier"
+                    }
+                  },
+                  "required": [
+                    "spec_dir",
+                    "test"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "verdict",
+              "packages",
+              "flaky"
             ]
           },
           "gate_report": {

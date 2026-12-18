@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/gate"
 )
 
 // doneWithEvidence lays out the repository of the verify form's tests: tasks 1
@@ -242,5 +245,346 @@ func TestVerifyEvidence_ListsTheTasksItCannotVerify(t *testing.T) {
 	_, r := succeeds(t, root, "03_a", "--verify-evidence")
 	if r.EvidenceCheck == nil || r.EvidenceCheck.Verdict != "not_run" || len(r.EvidenceCheck.Tasks) != 0 {
 		t.Errorf("evidence_check %+v; want not_run and no task", r.EvidenceCheck)
+	}
+}
+
+// allRoot is a repository of several packages whose evidence the --all form
+// checks. Each package's tests run through a stub command of the root, which
+// writes the arguments of each call it gets on a line of its own file and
+// answers each test with the statuses answer gave it, in turn, the last one
+// repeating.
+type allRoot struct{ root, bin string }
+
+func newAllRoot(t *testing.T) *allRoot {
+	t.Helper()
+	t.Setenv(gate.StateEnv, t.TempDir())
+	return &allRoot{root: t.TempDir(), bin: t.TempDir()}
+}
+
+// command writes the stub called name and returns the evidence command that
+// runs it.
+func (a *allRoot) command(t *testing.T, name string) string {
+	t.Helper()
+	base := filepath.Join(a.bin, name)
+	for _, f := range []string{".calls", ".asked", ".answers"} {
+		if _, err := os.Stat(base + f); errors.Is(err, os.ErrNotExist) {
+			writeFile(t, base+f, "")
+		}
+	}
+	body := `#!/bin/sh
+echo "$*" >> '` + base + `.calls'
+for a in "$@"; do
+  n=$(grep -cxF -- "$a" '` + base + `.asked')
+  echo "$a" >> '` + base + `.asked'
+  s=$(awk -v t="$a" -v n="$n" '$1 == t { i = n + 2; if (i > NF) i = NF; print $i }' '` + base + `.answers')
+  if [ -n "$s" ]; then printf '{"test":"%s","status":"%s"}\n' "$a" "$s"; fi
+done
+`
+	if err := os.WriteFile(base, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return base + " {tests}"
+}
+
+// answer sets the statuses the stub called name gives each test, in turn.
+func (a *allRoot) answer(t *testing.T, name string, statuses map[string][]string) {
+	t.Helper()
+	var b strings.Builder
+	for _, test := range slices.Sorted(maps.Keys(statuses)) {
+		b.WriteString(test + " " + strings.Join(statuses[test], " ") + "\n")
+	}
+	writeFile(t, filepath.Join(a.bin, name+".answers"), b.String())
+}
+
+// calls are the calls the stub called name got, each as its arguments.
+func (a *allRoot) calls(t *testing.T, name string) [][]string {
+	t.Helper()
+	var out [][]string
+	for line := range strings.Lines(readFile(t, filepath.Join(a.bin, name+".calls"))) {
+		out = append(out, strings.Fields(line))
+	}
+	return out
+}
+
+// pkg adds the package dirName (under archive/ when it starts so), active
+// with its contract hash and its tests run by command ("" for none), whose
+// task 1 is done on the evidence given.
+func (a *allRoot) pkg(t *testing.T, dirName, command string, evidence ...entry) string {
+	t.Helper()
+	id, name, _ := strings.Cut(filepath.Base(dirName), "_")
+	dir := addPackage(t, a.root, dirName, id, name)
+	task := func(id int, criteria string) map[string]any {
+		m := planTask(id, "pending", nil)
+		m["criteria"] = []any{criteria}
+		return m
+	}
+	setTasks(t, dir, task(1, "REQ-1"), task(2, "REQ-2"), integrationTask("pending"))
+	if command != "" {
+		setEvidenceCommand(t, dir, command)
+	}
+	activateWithContract(t, dir)
+	if len(evidence) > 0 {
+		doneOn(t, dir, 1, evidence...)
+	}
+	return dir
+}
+
+// doneOn records the task done on the evidence given, as a close would.
+func doneOn(t *testing.T, dir string, id int, evidence ...entry) {
+	t.Helper()
+	run := map[string]any{"at": "2026-12-01T10:00:00Z"}
+	var entries []any
+	for _, e := range evidence {
+		var tests []any
+		for _, test := range e.Tests {
+			tests = append(tests, map[string]any{"test": test, "failed": run, "passed": run})
+		}
+		entries = append(entries, map[string]any{"covers": e.Covers, "tests": tests})
+	}
+	editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) {
+		for _, task := range m["tasks"].([]any) {
+			if task := task.(map[string]any); int(task["id"].(float64)) == id {
+				task["state"], task["evidence"] = "done", entries
+			}
+		}
+	})
+}
+
+// setFrontmatterStatus moves an active package to status by the text of its
+// frontmatter.
+func setFrontmatterStatus(t *testing.T, dir, status string) {
+	t.Helper()
+	editFile(t, filepath.Join(dir, "prd.md"), `status: "active"`, `status: "`+status+`"`)
+}
+
+func (a *allRoot) verifyAll(t *testing.T, extra ...string) (*envelope.EvidenceCheckAll, int) {
+	t.Helper()
+	env, code, _ := run(t, append([]string{"--dir", a.root, "--verify-evidence", "--all"}, extra...)...)
+	if env.Error != nil {
+		t.Fatalf("code %d, error %+v", code, env.Error)
+	}
+	check := result(t, env).EvidenceCheckAll
+	if check == nil {
+		t.Fatalf("no evidence_check_all in %+v", result(t, env))
+	}
+	return check, code
+}
+
+// statusOf is the status the package's entry gives test, "" when none does.
+func statusOf(p envelope.EvidenceCheckPackage, test string) string {
+	for _, task := range p.Tasks {
+		for _, e := range task.Evidence {
+			for _, x := range e.Tests {
+				if x.Test == test {
+					return x.Status
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// The --all form checks the evidence of every package that requires it, the
+// archived ones included, in the order of the list, and answers one verdict;
+// it writes nothing, and a root with no package that requires evidence has
+// nothing to answer for.
+func TestVerifyEvidence_AllChecksEveryPackageThatRequiresEvidence(t *testing.T) {
+	a := newAllRoot(t)
+	cmd := a.command(t, "run")
+	a.pkg(t, "05_a", cmd, entry{Covers: "REQ-1.1", Tests: []string{"./a:TestA"}})
+	b := a.pkg(t, "archive/03_b", cmd, entry{Covers: "REQ-1.1", Tests: []string{"./b:TestB"}})
+	setFrontmatterStatus(t, b, "archived")
+	activePackage(t, a.root, "07_c", "07", "c", planTask(1, "done", nil), integrationTask("pending"))
+	a.answer(t, "run", map[string][]string{"./a:TestA": {"pass"}, "./b:TestB": {"fail"}})
+	before := treeBytes(t, a.root)
+
+	check, code := a.verifyAll(t)
+	if code != cli.ExitOK {
+		t.Fatalf("code %d; want 0", code)
+	}
+	var ids []string
+	for _, p := range check.Packages {
+		ids = append(ids, p.SpecID)
+	}
+	if !slices.Equal(ids, []string{"05", "03"}) {
+		t.Fatalf("packages %v; want 05, then the archived 03, and not 07", ids)
+	}
+	pa, pb := check.Packages[0], check.Packages[1]
+	if pa.SpecDir != ".specs/05_a" || pa.Verdict != "pass" || pb.SpecDir != ".specs/archive/03_b" || pb.Verdict != "fail" ||
+		statusOf(pb, "./b:TestB") != "fail" || pb.Counts.Fail != 1 || pa.Counts.Pass != 1 {
+		t.Errorf("packages %+v; want 05 pass and 03 fail with ./b:TestB fail", check.Packages)
+	}
+	if check.Verdict != "fail" || check.Flaky == nil {
+		t.Errorf("verdict %q, flaky %v; want fail and a list", check.Verdict, check.Flaky)
+	}
+	if !maps.Equal(before, treeBytes(t, a.root)) {
+		t.Error("the --all form wrote to the repository")
+	}
+
+	none := newAllRoot(t)
+	activePackage(t, none.root, "07_c", "07", "c", planTask(1, "done", nil), integrationTask("pending"))
+	check, code = none.verifyAll(t)
+	if code != cli.ExitOK || check.Verdict != "not_run" || check.Reason != "no package requires evidence" ||
+		check.Packages == nil || len(check.Packages) != 0 {
+		t.Errorf("code %d, %+v; want not_run, no package requires evidence, packages []", code, check)
+	}
+}
+
+// The overall verdict is fail when a package fails, else not_run when one
+// was not run, else pass; a package with nothing to check, or superseded,
+// does not count, and nothing that counts is not_run.
+func TestOverallVerdict_FailsBeforeNotRunAndLeavesOutWhatDoesNotCount(t *testing.T) {
+	all := []string{"pass", "fail", "not_run", "nothing_to_check", "superseded"}
+	rng := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		list := make([]string, rng.IntN(13))
+		for i := range list {
+			list[i] = all[rng.IntN(len(all))]
+		}
+		var counted []string
+		for _, v := range list {
+			if v != "nothing_to_check" && v != "superseded" {
+				counted = append(counted, v)
+			}
+		}
+		want := "pass"
+		switch {
+		case slices.Contains(counted, "fail"):
+			want = "fail"
+		case slices.Contains(counted, "not_run") || len(counted) == 0:
+			want = "not_run"
+		}
+		if got := overallVerdict(list); got != want {
+			t.Fatalf("overallVerdict(%v) = %q; want %q", list, got, want)
+		}
+		shuffled := slices.Clone(list)
+		rng.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+		if got := overallVerdict(shuffled); got != want {
+			t.Fatalf("overallVerdict(%v) = %q, and %q in another order", shuffled, got, want)
+		}
+	}
+}
+
+// A test recorded by several packages that one command runs is run once, in
+// one call of that command, and its status counts for each of them; another
+// command is another call.
+func TestVerifyEvidence_AllRunsATestOnceForEveryRunnerThatRunsIt(t *testing.T) {
+	a := newAllRoot(t)
+	one, two := a.command(t, "one"), a.command(t, "two")
+	shared := entry{Covers: "REQ-1.1", Tests: []string{"./a:TestShared"}}
+	a.pkg(t, "05_a", one, shared, entry{Covers: "REQ-1.2", Tests: []string{"./a:TestShared", "./a:TestA"}})
+	a.pkg(t, "06_b", one, shared)
+	a.pkg(t, "07_d", two, shared)
+	a.answer(t, "one", map[string][]string{"./a:TestShared": {"fail"}, "./a:TestA": {"pass"}})
+	a.answer(t, "two", map[string][]string{"./a:TestShared": {"pass"}})
+
+	check, _ := a.verifyAll(t)
+	calls := a.calls(t, "one")
+	if len(calls) == 0 {
+		t.Fatal("the first command was not called")
+	}
+	if n := slices.Index(calls[0], "./a:TestShared"); n < 0 || slices.Index(calls[0][n+1:], "./a:TestShared") >= 0 {
+		t.Errorf("the first command's first call %v; want ./a:TestShared once", calls[0])
+	}
+	if got := a.calls(t, "two"); len(got) != 1 {
+		t.Errorf("the second command's calls %v; want one", got)
+	}
+	pa, pb, pd := check.Packages[0], check.Packages[1], check.Packages[2]
+	if statusOf(pa, "./a:TestShared") != "fail" || statusOf(pb, "./a:TestShared") != "fail" || statusOf(pd, "./a:TestShared") != "pass" {
+		t.Errorf("packages %+v; want ./a:TestShared fail for 05 and 06, pass for 07", check.Packages)
+	}
+	if pa.Counts.Fail != 2 || pb.Counts.Fail != 1 || pd.Counts.Pass != 1 {
+		t.Errorf("counts %+v, %+v, %+v; want each entry's test counted", pa.Counts, pb.Counts, pd.Counts)
+	}
+}
+
+// A superseded package, or one with nothing done on evidence, is listed and
+// run nothing, and does not count in the overall verdict.
+func TestVerifyEvidence_AllListsWhatItDoesNotRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		set     func(t *testing.T, dir string)
+		verdict string
+	}{
+		"superseded":         {func(t *testing.T, dir string) { setFrontmatterStatus(t, dir, "superseded") }, "superseded"},
+		"every task pending": {func(t *testing.T, dir string) { setTaskState(t, dir, 1, "pending") }, "nothing_to_check"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAllRoot(t)
+			cmd := a.command(t, "run")
+			tc.set(t, a.pkg(t, "05_a", cmd, entry{Covers: "REQ-1.1", Tests: []string{"./a:TestA"}}))
+			a.pkg(t, "06_b", cmd, entry{Covers: "REQ-1.1", Tests: []string{"./b:TestB"}})
+			a.answer(t, "run", map[string][]string{"./a:TestA": {"fail"}, "./b:TestB": {"pass"}})
+
+			check, _ := a.verifyAll(t)
+			pa := check.Packages[0]
+			if pa.Verdict != tc.verdict || pa.Tasks == nil || len(pa.Tasks) != 0 || pa.Counts != (envelope.EvidenceCounts{}) {
+				t.Errorf("05's entry %+v; want %s, tasks [] and counts zero", pa, tc.verdict)
+			}
+			for _, call := range a.calls(t, "run") {
+				if slices.Contains(call, "./a:TestA") {
+					t.Errorf("the stub was given 05's test: %v", call)
+				}
+			}
+			if check.Verdict != "pass" {
+				t.Errorf("verdict %q; want pass", check.Verdict)
+			}
+		})
+	}
+}
+
+// A package that cannot be read, has no runner, or whose runner cannot start
+// or runs past --timeout is not_run, with the reason; the other packages are
+// checked all the same, and the call answers not_run unless one fails.
+func TestVerifyEvidence_AllGoesOnPastAPackageItCannotCheck(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fault func(t *testing.T, a *allRoot) string
+		extra []string
+		says  []string
+	}{
+		"requirements.json that is not JSON": {func(t *testing.T, a *allRoot) string {
+			dir := a.pkg(t, "05_a", a.command(t, "a"), entry{Covers: "REQ-1.1", Tests: []string{"./a:TestA"}})
+			writeFile(t, filepath.Join(dir, afspec.RequirementsFileName), "{")
+			return dir
+		}, nil, []string{"could not be read", afspec.RequirementsFileName}},
+		"no evidence_tests and no go.mod": {func(t *testing.T, a *allRoot) string {
+			return a.pkg(t, "05_a", "", entry{Covers: "REQ-1.1", Tests: []string{"./a:TestA"}})
+		}, nil, []string{"evidence_tests", "go.mod"}},
+		"a program that does not exist": {func(t *testing.T, a *allRoot) string {
+			return a.pkg(t, "05_a", "no-such-program-xyz {tests}", entry{Covers: "REQ-1.1", Tests: []string{"./a:TestA"}})
+		}, nil, []string{"no-such-program-xyz", "could not start"}},
+		"a command past --timeout": {func(t *testing.T, a *allRoot) string {
+			slow := filepath.Join(a.bin, "slow")
+			writeFile(t, slow, "#!/bin/sh\nsleep 60\n")
+			if err := os.Chmod(slow, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return a.pkg(t, "05_a", slow+" {tests}", entry{Covers: "REQ-1.1", Tests: []string{"./a:TestA"}})
+		}, []string{"--timeout", "1s"}, []string{"timed out"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, bFails := range []bool{false, true} {
+				a := newAllRoot(t)
+				tc.fault(t, a)
+				a.pkg(t, "06_b", a.command(t, "b"), entry{Covers: "REQ-1.1", Tests: []string{"./b:TestB"}})
+				status, want := "pass", "not_run"
+				if bFails {
+					status, want = "fail", "fail"
+				}
+				a.answer(t, "b", map[string][]string{"./b:TestB": {status}})
+
+				check, code := a.verifyAll(t, tc.extra...)
+				if code != cli.ExitOK || len(check.Packages) != 2 {
+					t.Fatalf("code %d, packages %+v; want 0 and two entries", code, check.Packages)
+				}
+				pa, pb := check.Packages[0], check.Packages[1]
+				if pa.SpecDir != ".specs/05_a" || pa.SpecID != "05" || pa.Verdict != "not_run" {
+					t.Errorf("05's entry %+v; want not_run", pa)
+				}
+				saysAll(t, []string{name}, pa.Reason, tc.says...)
+				if pb.Verdict != status || check.Verdict != want {
+					t.Errorf("06 %q, overall %q; want %s and %s", pb.Verdict, check.Verdict, status, want)
+				}
+			}
+		})
 	}
 }

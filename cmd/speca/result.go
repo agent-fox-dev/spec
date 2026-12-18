@@ -86,6 +86,8 @@ func (r *Result) Summary() string {
 		return r.gateReportSummary()
 	case r.EvidenceCheck != nil:
 		return r.evidenceCheckSummary()
+	case r.EvidenceCheckAll != nil:
+		return r.evidenceCheckAllSummary()
 	case r.evidenceForm:
 		return r.evidenceSummary()
 	case r.taskForm:
@@ -216,6 +218,16 @@ func (r *Result) evidenceCheckSummary() string {
 	return fmt.Sprintf("%s: %s evidence %s, %d tests of %d done tasks", tool, r.dirName(), ch.Verdict, tests, len(ch.Tasks))
 }
 
+// evidenceCheckAllSummary gives the --all form's verdict over how many
+// packages, or why it is not_run.
+func (r *Result) evidenceCheckAllSummary() string {
+	ch := r.EvidenceCheckAll
+	if ch.Verdict == envelope.GateVerdictNotRun {
+		return fmt.Sprintf("%s: evidence of every package not checked: %s", tool, ch.Reason)
+	}
+	return fmt.Sprintf("%s: evidence of every package %s, %d packages", tool, ch.Verdict, len(ch.Packages))
+}
+
 // renderSummary counts what the render form did to the packages' spec.md:
 // how many were written, how many were unchanged and how many failed, which add
 // up to the entries; and, under --dry-run, that nothing was written.
@@ -322,7 +334,7 @@ func (r *Result) Next() []cli.Next {
 	switch {
 	case r.nextSet:
 		return r.callNext
-	case r.renderForm, r.migrateForm, r.Gate != nil, r.GateReport != nil, r.EvidenceCheck != nil:
+	case r.renderForm, r.migrateForm, r.Gate != nil, r.GateReport != nil, r.EvidenceCheck != nil, r.EvidenceCheckAll != nil:
 		return nil
 	case r.nextForm:
 		return r.nextNext()

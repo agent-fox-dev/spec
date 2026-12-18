@@ -3,11 +3,120 @@
   "spec_id": "39",
   "spec_name": "evidence_across_packages",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-18T11:24:06Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_AllChecksEveryPackageThatRequiresEvidence",
+              "failed": {
+                "at": "2026-12-18T11:18:18Z",
+                "tree": "55006ee9d50a671e07392900790d565330b9512a"
+              },
+              "passed": {
+                "at": "2026-12-18T11:23:59Z",
+                "tree": "d82cff036efeb6930e4b7ca84777afdce7f6ce73"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestOverallVerdict_FailsBeforeNotRunAndLeavesOutWhatDoesNotCount",
+              "failed": {
+                "at": "2026-12-18T11:18:18Z",
+                "tree": "55006ee9d50a671e07392900790d565330b9512a"
+              },
+              "passed": {
+                "at": "2026-12-18T11:23:59Z",
+                "tree": "d82cff036efeb6930e4b7ca84777afdce7f6ce73"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_AllRunsATestOnceForEveryRunnerThatRunsIt",
+              "failed": {
+                "at": "2026-12-18T11:18:18Z",
+                "tree": "55006ee9d50a671e07392900790d565330b9512a"
+              },
+              "passed": {
+                "at": "2026-12-18T11:23:59Z",
+                "tree": "d82cff036efeb6930e4b7ca84777afdce7f6ce73"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_AllListsWhatItDoesNotRun",
+              "failed": {
+                "at": "2026-12-18T11:18:18Z",
+                "tree": "55006ee9d50a671e07392900790d565330b9512a"
+              },
+              "passed": {
+                "at": "2026-12-18T11:23:59Z",
+                "tree": "d82cff036efeb6930e4b7ca84777afdce7f6ce73"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.5",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_AllGoesOnPastAPackageItCannotCheck",
+              "failed": {
+                "at": "2026-12-18T11:18:18Z",
+                "tree": "55006ee9d50a671e07392900790d565330b9512a"
+              },
+              "passed": {
+                "at": "2026-12-18T11:23:59Z",
+                "tree": "d82cff036efeb6930e4b7ca84777afdce7f6ce73"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.6",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestUsageErrors",
+              "failed": {
+                "at": "2026-12-18T11:18:18Z",
+                "tree": "55006ee9d50a671e07392900790d565330b9512a"
+              },
+              "passed": {
+                "at": "2026-12-18T11:23:59Z",
+                "tree": "d82cff036efeb6930e4b7ca84777afdce7f6ce73"
+              }
+            },
+            {
+              "test": "./cmd/speca:TestUsageErrors_AcceptEveryWellFormedTaskCall",
+              "failed": {
+                "at": "2026-12-18T11:18:18Z",
+                "tree": "55006ee9d50a671e07392900790d565330b9512a"
+              },
+              "passed": {
+                "at": "2026-12-18T11:23:59Z",
+                "tree": "d82cff036efeb6930e4b7ca84777afdce7f6ce73"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,

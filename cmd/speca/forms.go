@@ -43,6 +43,9 @@ func execute(ref string, o *options, run *cli.Run) (*Result, *cli.ErrorInfo) {
 	if o.migrate && ref == "" {
 		return migrateAll(c)
 	}
+	if o.verifyEvidence && ref == "" {
+		return executeVerifyAll(c)
+	}
 	dir, err := specpkg.Locate(tool, ref, root, c.specsDir)
 	if err != nil {
 		return nil, cli.UsageFailure(err, nil)
