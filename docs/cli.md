@@ -212,8 +212,12 @@ An artifact that passes every rule but has warnings on its own file is sent
 back once with them: from the validator, an error outcome without a `contract`
 (`missing_contract`) or a scope past the format's limits (`scope_limit`); from
 the generator's own checks, vague wording such as "properly" or "as needed" in
-a criterion (`vague_language`) and a step or `touches` entry that names a line
-of a file, such as `store.go:88` (`line_reference`). The generator's checks are
+a criterion (`vague_language`) and the four shapes of a check that let a wrong
+implementation through (`check_limit_one_side`, `check_for_any_not_property`,
+`check_unwanted_shared` and `checks_mostly_shared`, which [speca.md](speca.md)
+describes), sent to the requirements phase, and a step or `touches` entry that
+names a line of a file, such as `store.go:88` (`line_reference`), sent to the
+tasks phase. None of them refuses an artifact. The generator's checks are
 not the format's rules: `speca --validate` reports both, and the test-command
 audit below, as `hints` beside its verdict, never in it. The model fixes what
 it agrees with, or keeps the artifact with a patch of no operations; the next
@@ -404,7 +408,7 @@ computes the **grounding facts**: for every path in every task's `touches`,
 whether it exists in the repository as a file or a directory, resolved inside
 the repository and looked at on the file system, not judged by a model.
 
-The reviewer applies two written rubrics, carried in its prompt as their
+The reviewer applies three written rubrics, carried in its prompt as their
 questions, plus the steering, and every finding names its `rubric` and its
 place in the plan by id in `section` (a task by its number, a criterion or
 execution path id; anything else is turned back):
@@ -422,7 +426,30 @@ execution path id; anything else is turned back):
   command that does not run a test;
 - `steering` — a contradiction of a directive, quoting it verbatim and the
   text of the plan, `critical` or `major`, never declined. With no steering
-  there is nothing to check.
+  there is nothing to check;
+- `discrimination` — a check that an implementation violating its criterion
+  also passes: a value asserted against one the test set itself, one side of
+  a limit, one alternative of a condition, an absence with no case where the
+  thing is present, a `same_as` whose check does not assert this contract, an
+  exact invocation the criterion does not require, a stand-in not held to the
+  real program's output, a smoke check that bypasses the production wiring.
+  Every such finding carries `counterexample`, the implementation, in 1 to 300
+  characters ([ADR 40](adr/40-ask-of-every-check-whether-a-wrong-implementation-passes-it.md)).
+
+The `discrimination` rubric reads every `unwanted` criterion and every
+criterion whose check is `same_as`, and of the others every one, unless the
+plan holds more than 20 criteria and more than 20 others: then 20 of them,
+chosen with a seed from 1 to 2^53-1 drawn once before the first round. Every
+round's prompt lists the same criteria, in plan order; a finding on another
+criterion is still taken. A `discrimination` finding whose `counterexample` is
+empty is dropped before triage: not recorded, not numbered and counted. One
+whose `counterexample` is longer than 300 characters, or whose `section` is a
+task or no criterion or path of the plan, is turned back. The run sets its
+severity from what it names, whatever the reviewer wrote: `critical` on an
+`unwanted` criterion, `major` on any other criterion and on a path. A finding
+of another rubric keeps no `counterexample`. An unresolved critical
+`discrimination` finding is reported and counted, and the package is still
+written and activated.
 
 For a plan, `critical` is a plan that builds the wrong thing or whose checks
 contradict its criteria; `major` a choice left to the coder that a check or
@@ -790,8 +817,15 @@ which is derived, is not counted), and:
   none for `fixed` or `unanswered`. Absent without `--adversarial`
 - `plan_review` — with `--adversarial-plan`: the plan's review, in the same
   shape as `review`, its findings' `rubric` being `zero_decision`,
-  `grounding` or `steering`. Absent without `--adversarial-plan`, and from a
-  package whose plan did not validate and so was not reviewed
+  `grounding`, `steering` or `discrimination`, and a `discrimination` finding
+  carrying `counterexample`. A round has `dropped`, the findings it dropped
+  for want of a counterexample; the review has `dropped_count`, their sum,
+  `discrimination_seed`, the seed the rubric's 20 criteria were chosen with,
+  and `discrimination_critical_unresolved_count`, the critical
+  `discrimination` findings answered `escalated` or `unanswered`. Each of
+  these is left out when it is 0 or absent. Absent without
+  `--adversarial-plan`, and from a package whose plan did not validate and so
+  was not reviewed
 
 When the input was more than one spec's worth of work: `follow_on_specs` (the
 further packages, each with the same fields), `split` (every scope with its
