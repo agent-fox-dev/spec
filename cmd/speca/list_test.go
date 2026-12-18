@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -230,5 +231,18 @@ func TestList_GivesTheEvidenceSummaryOfTheReport(t *testing.T) {
 	}
 	if len(got) != 6 || !maps.Equal(got, want) {
 		t.Errorf("the list gives the summary %v; want the report's, %v", got, want)
+	}
+	if packages[0]["environments"] != nil || packages[1]["environments"] != nil {
+		t.Errorf("packages whose checks name no environment list environments %s, %s; want none", packages[0]["environments"], packages[1]["environments"])
+	}
+
+	// The environments of a package, as its report counts them.
+	a, _ := environmentsCounted(t)
+	_, report = rawRun(t, "--dir", a.root, "05")
+	_, packages = rawPackages(t, "--dir", a.root, "--list")
+	var listed, reported []envelope.EnvironmentCriteria
+	if len(packages) != 1 || json.Unmarshal(packages[0]["environments"], &listed) != nil || json.Unmarshal(report["environments"], &reported) != nil ||
+		len(listed) != 2 || !reflect.DeepEqual(listed, reported) {
+		t.Errorf("the list gives the environments %s; want the report's, %s", packages[0]["environments"], report["environments"])
 	}
 }

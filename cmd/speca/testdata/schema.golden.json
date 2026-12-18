@@ -44,6 +44,11 @@
         "default": false,
         "description": "with the task form, the evidence form (--evidence), the status form (--status), the render form (--render) or the migrate form (--migrate), run every check, and the tests the call runs, and report what would change, and write nothing"
       },
+      "environment": {
+        "type": "string",
+        "default": "",
+        "description": "with --verify-evidence and one package: run the recorded tests of the done tasks' entries whose check names this environment (a slug of 1 to 40 characters), here, where it is, and record each one's environment_run in progress.json: its status, the time, the commit HEAD names and whether the working tree differed from it; for a package that requires evidence and whose contract has not drifted"
+      },
       "evidence": {
         "type": "string",
         "default": "",
@@ -119,6 +124,11 @@
         ],
         "default": "",
         "description": "the status form: move the package to this lifecycle status: active (computes the intent hash), sealed, archived or superseded (which needs --by); archived and superseded packages are moved under archive/. A move the lifecycle does not allow is refused, with the moves that are allowed"
+      },
+      "strict-environments": {
+        "type": "boolean",
+        "default": false,
+        "description": "with --verify-evidence and no --environment: a test of an environment whose record is stale or missing fails the verdict instead of being listed"
       },
       "strict-handoffs": {
         "type": "boolean",
@@ -365,6 +375,32 @@
               "files_unnamed",
               "tests_without_failing_run"
             ]
+          },
+          "environments": {
+            "type": "array",
+            "description": "for each environment a check of the package names, in name order: how many criteria are checked there, and how many of them have, for every test of their evidence, a pass recorded there that is not stale; absent when no check names one; the report only",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "the environment"
+                },
+                "criteria": {
+                  "type": "integer",
+                  "description": "the criteria whose check runs there: its own check names it, or the check or the path's smoke check its same_as names does"
+                },
+                "current": {
+                  "type": "integer",
+                  "description": "those of them whose task is done and whose every recorded test has a pass recorded there that is not stale"
+                }
+              },
+              "required": [
+                "name",
+                "criteria",
+                "current"
+              ]
+            }
           },
           "supersedes": {
             "type": "array",
@@ -1158,6 +1194,32 @@
                     "tests_without_failing_run"
                   ]
                 },
+                "environments": {
+                  "type": "array",
+                  "description": "the environments of its report; absent when no check of the package names one",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "the environment"
+                      },
+                      "criteria": {
+                        "type": "integer",
+                        "description": "the criteria whose check runs there: its own check names it, or the check or the path's smoke check its same_as names does"
+                      },
+                      "current": {
+                        "type": "integer",
+                        "description": "those of them whose task is done and whose every recorded test has a pass recorded there that is not stale"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "criteria",
+                      "current"
+                    ]
+                  }
+                },
                 "archived": {
                   "type": "boolean",
                   "description": "true for a package listed from archive/, whatever its status (a superseded package there is archived: true with status superseded); absent otherwise"
@@ -1499,6 +1561,32 @@
                   "files_unnamed",
                   "tests_without_failing_run"
                 ]
+              },
+              "environments": {
+                "type": "array",
+                "description": "the environments of its report; absent when no check of the package names one",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "the environment"
+                    },
+                    "criteria": {
+                      "type": "integer",
+                      "description": "the criteria whose check runs there: its own check names it, or the check or the path's smoke check its same_as names does"
+                    },
+                    "current": {
+                      "type": "integer",
+                      "description": "those of them whose task is done and whose every recorded test has a pass recorded there that is not stale"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "criteria",
+                    "current"
+                  ]
+                }
               },
               "archived": {
                 "type": "boolean",

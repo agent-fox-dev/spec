@@ -791,3 +791,216 @@ func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
 		}
 	}
 }
+
+// envRepo is a git work tree holding the package 05_a, active with its
+// contract hash, whose criteria's checks name the environments given and
+// whose task 1 is done on the evidence given, its tests run by the stub
+// called run. It returns the root and the package's directory.
+func envRepo(t *testing.T, environments map[string]string, evidence ...entry) (*allRoot, string) {
+	t.Helper()
+	a := newAllRoot(t)
+	cmd := a.command(t, "run")
+	dir := addPackage(t, a.root, "05_a", "05", "a")
+	setEnvironments(t, dir, environments)
+	task := func(id int, criteria string) map[string]any {
+		m := planTask(id, "pending", nil)
+		m["criteria"] = []any{criteria}
+		return m
+	}
+	setTasks(t, dir, task(1, "REQ-1"), task(2, "REQ-2"), integrationTask("pending"))
+	setEvidenceCommand(t, dir, cmd)
+	activateWithContract(t, dir)
+	doneOn(t, dir, 1, evidence...)
+	gitInit(t, a.root)
+	return a, dir
+}
+
+// setEnvironments has the check of each criterion named name the environment
+// given.
+func setEnvironments(t *testing.T, dir string, environments map[string]string) {
+	t.Helper()
+	editJSON(t, filepath.Join(dir, afspec.RequirementsFileName), func(m map[string]any) {
+		for _, r := range m["requirements"].([]any) {
+			for _, c := range r.(map[string]any)["criteria"].([]any) {
+				c := c.(map[string]any)
+				if env, ok := environments[c["id"].(string)]; ok {
+					c["check"].(map[string]any)["environment"] = env
+				}
+			}
+		}
+	})
+}
+
+// environmentRuns are the environment_run records of the package's tests,
+// by test, as progress.json holds them.
+func environmentRuns(t *testing.T, dir string) map[string]map[string]any {
+	t.Helper()
+	var p struct {
+		Tasks []struct {
+			Evidence []struct {
+				Tests []struct {
+					Test           string         `json:"test"`
+					EnvironmentRun map[string]any `json:"environment_run"`
+				} `json:"tests"`
+			} `json:"evidence"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, afspec.ProgressFileName))), &p); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]any{}
+	for _, task := range p.Tasks {
+		for _, e := range task.Evidence {
+			for _, test := range e.Tests {
+				if test.EnvironmentRun != nil {
+					out[test.Test] = test.EnvironmentRun
+				}
+			}
+		}
+	}
+	return out
+}
+
+// A caller in an environment runs the recorded tests of the entries whose
+// check names it, and records each one's status with the commit and whether
+// the tree differed from it, writing progress.json and nothing else; a later
+// call replaces the record.
+func TestVerifyEvidence_RecordsTheTestsOfAnEnvironmentWhereTheyRun(t *testing.T) {
+	a, dir := envRepo(t, map[string]string{"REQ-1.1": "cluster"},
+		entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1", "./a:TestC2"}}, entry{Covers: "REQ-1.2", Tests: []string{"./a:TestG"}})
+	head := git(t, a.root, "rev-parse", "HEAD")
+	progress := filepath.ToSlash(filepath.Join(".specs", "05_a", afspec.ProgressFileName))
+	for _, tc := range []struct {
+		name, status, verdict string
+		dirty                 bool
+		untracked             []string
+	}{
+		{"on the commit", "pass", "pass", false, nil},
+		{"with an untracked file", "fail", "fail", true, []string{"notes.txt"}},
+	} {
+		if tc.dirty {
+			writeFile(t, filepath.Join(a.root, "notes.txt"), "a note\n")
+		}
+		a.answer(t, "run", map[string][]string{"./a:TestC1": {tc.status}, "./a:TestC2": {tc.status}, "./a:TestG": {"pass"}})
+		env, code, _ := run(t, "--dir", a.root, "05", "--verify-evidence", "--environment", "cluster")
+		check := result(t, env).EvidenceCheck
+		if code != cli.ExitOK || check == nil || check.Verdict != tc.verdict {
+			t.Fatalf("%s: code %d, error %+v, evidence_check %+v; want %s", tc.name, code, env.Error, check, tc.verdict)
+		}
+		for _, call := range a.calls(t, "run") {
+			if slices.Contains(call, "./a:TestG") {
+				t.Errorf("%s: the stub was given the test of an entry the gate runs: %v", tc.name, call)
+			}
+		}
+		runs := environmentRuns(t, dir)
+		for _, test := range []string{"./a:TestC1", "./a:TestC2"} {
+			r := runs[test]
+			if r["environment"] != "cluster" || r["status"] != tc.status || r["commit"] != head || r["dirty"] != tc.dirty || r["at"] == "" || r["at"] == nil {
+				t.Errorf("%s: %s environment_run %v; want {cluster, %s, a time, %s, %v}", tc.name, test, r, tc.status, head, tc.dirty)
+			}
+		}
+		if _, ok := runs["./a:TestG"]; ok {
+			t.Errorf("%s: the test the gate runs has an environment_run", tc.name)
+		}
+		changed := strings.Fields(git(t, a.root, "ls-files", "--modified", "--others", "--exclude-standard"))
+		slices.Sort(changed)
+		want := append([]string{progress}, tc.untracked...)
+		if slices.Sort(want); !slices.Equal(changed, want) {
+			t.Errorf("%s: git status lists %v; want %v", tc.name, changed, want)
+		}
+	}
+	if calls := a.calls(t, "run"); len(calls) != 2 {
+		t.Errorf("the stub's calls %v; want one for each call", calls)
+	}
+}
+
+// A test the runner skips in its environment did not pass there: it is
+// recorded skipped, and the verdict is fail.
+func TestVerifyEvidence_RecordsATestSkippedInItsEnvironment(t *testing.T) {
+	a, dir := envRepo(t, map[string]string{"REQ-1.1": "cluster"}, entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1", "./a:TestC2"}})
+	a.answer(t, "run", map[string][]string{"./a:TestC1": {"skipped"}, "./a:TestC2": {"pass"}})
+	env, code, _ := run(t, "--dir", a.root, "05", "--verify-evidence", "--environment", "cluster")
+	check := result(t, env).EvidenceCheck
+	if code != cli.ExitOK || check == nil || check.Verdict != "fail" {
+		t.Fatalf("code %d, error %+v, evidence_check %+v; want fail", code, env.Error, check)
+	}
+	if s := checkedTestOf(check, "./a:TestC1").Status; s != "skipped" {
+		t.Errorf("./a:TestC1 is %q; want skipped", s)
+	}
+	runs := environmentRuns(t, dir)
+	if runs["./a:TestC1"]["status"] != "skipped" || runs["./a:TestC2"]["status"] != "pass" {
+		t.Errorf("records %v; want ./a:TestC1 skipped and ./a:TestC2 pass", runs)
+	}
+}
+
+// An environment no entry of a done task runs in has nothing to record: the
+// call answers not_run, runs nothing and writes nothing.
+func TestVerifyEvidence_RecordsNothingForAnEnvironmentNoDoneTaskRunsIn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		environment string
+		edit        func(t *testing.T, dir string)
+	}{
+		"no check names it":    {"device", func(*testing.T, string) {}},
+		"its task is not done": {"cluster", func(t *testing.T, dir string) { setTaskState(t, dir, 1, "in_progress") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, dir := envRepo(t, map[string]string{"REQ-1.1": "cluster"}, entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1"}})
+			tc.edit(t, dir)
+			before := readFile(t, filepath.Join(dir, afspec.ProgressFileName))
+			env, code, _ := run(t, "--dir", a.root, "05", "--verify-evidence", "--environment", tc.environment)
+			check := result(t, env).EvidenceCheck
+			if code != cli.ExitOK || check == nil || check.Verdict != "not_run" || !strings.Contains(check.Reason, tc.environment) ||
+				!strings.Contains(check.Reason, "no done task") {
+				t.Fatalf("code %d, error %+v, evidence_check %+v; want not_run naming %s", code, env.Error, check, tc.environment)
+			}
+			if readFile(t, filepath.Join(dir, afspec.ProgressFileName)) != before {
+				t.Error("progress.json changed")
+			}
+			if calls := a.calls(t, "run"); len(calls) != 0 {
+				t.Errorf("the stub was called: %v", calls)
+			}
+		})
+	}
+}
+
+// The environment call writes, and is refused, writing nothing, for a
+// package that does not require evidence or whose contract changed.
+func TestVerifyEvidence_RefusesToRecordAnEnvironmentWhereNoWriteIsAllowed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setup func(t *testing.T, root string) string
+		stage string
+	}{
+		"a draft": {func(t *testing.T, root string) string {
+			dir := addPackage(t, root, "05_a", "05", "a")
+			setEnvironments(t, dir, map[string]string{"REQ-1.1": "cluster"})
+			return dir
+		}, "evidence"},
+		"a contract that changed": {func(t *testing.T, root string) string {
+			dir := addPackage(t, root, "05_a", "05", "a")
+			setEnvironments(t, dir, map[string]string{"REQ-1.1": "cluster"})
+			activateWithContract(t, dir)
+			doneOn(t, dir, 1, entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1"}})
+			setEnvironments(t, dir, map[string]string{"REQ-1.2": "device"})
+			return dir
+		}, "status"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			t.Setenv(gate.StateEnv, t.TempDir())
+			dir := tc.setup(t, root)
+			before := readFile(t, filepath.Join(dir, afspec.ProgressFileName))
+			env, code, _ := run(t, "--dir", root, "05", "--verify-evidence", "--environment", "cluster")
+			if code != cli.ExitFailed || env.Error == nil || env.Error.Stage != tc.stage {
+				t.Fatalf("code %d, error %+v; want exit 1 at stage %s", code, env.Error, tc.stage)
+			}
+			if readFile(t, filepath.Join(dir, afspec.ProgressFileName)) != before {
+				t.Error("progress.json changed")
+			}
+		})
+	}
+}
+
+// checkedTestOf is the entry of the one-package check for test.
+func checkedTestOf(check *envelope.EvidenceCheck, test string) envelope.EvidenceCheckTest {
+	return checkedTest(envelope.EvidenceCheckPackage{Tasks: check.Tasks}, test)
+}

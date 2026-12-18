@@ -32,51 +32,120 @@ type Tree struct {
 // is not in a git work tree or git is not installed.
 func ReadTree(dir string) (Tree, error) { return ReadTreeWithout(dir) }
 
-// ReadTreeWithout is ReadTree with the named files left out of the tree, each
-// a path to a file in a directory that exists. A caller that compares the
-// tree at two moments leaves out what it writes between them itself.
+// ReadTreeWithout is ReadTree with the named paths left out of the tree, each
+// a file or a directory, in a directory that exists. A caller that compares
+// the tree at two moments leaves out what it writes between them itself.
 func ReadTreeWithout(dir string, without ...string) (Tree, error) {
+	w, err := writeTree(dir, without)
+	if err != nil {
+		return Tree{}, err
+	}
+	defer removeAll(w.tmp)
+	return w.Tree, nil
+}
+
+// Diff is the patch, in git's binary form with fixed a/ and b/ prefixes and
+// no renames, that turns commit into the work tree that holds dir as ReadTree
+// reads it, the paths of without (as ReadTreeWithout takes them) left out of
+// both sides; empty when they do not differ. The repository's objects are
+// read for the commit, and nothing is written to them.
+func Diff(dir, commit string, without ...string) ([]byte, error) {
+	w, err := writeTree(dir, without)
+	if err != nil {
+		return nil, err
+	}
+	defer removeAll(w.tmp)
+	objects, err := gitOut(w.Top, nil, "rev-parse", "--git-path", "objects")
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"diff-tree", "-r", "-p", "--binary", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", commit, w.ID, "--", "."}
+	for _, file := range without {
+		prefix, err := gitOut(filepath.Dir(file), nil, "rev-parse", "--show-prefix")
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, ":(exclude,literal)"+prefix+filepath.Base(file))
+	}
+	env := []string{"GIT_OBJECT_DIRECTORY=" + w.objects, "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + absUnder(w.Top, objects)}
+	cmd := exec.Command("git", args...)
+	cmd.Dir = w.Top
+	cmd.Env = append(os.Environ(), append([]string{"GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0"}, env...)...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git diff-tree: %v: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
+}
+
+// writtenTree is a tree ReadTreeWithout wrote, with the temporary directory
+// that holds its index and its objects, which the caller removes.
+type writtenTree struct {
+	Tree
+	tmp, objects string
+}
+
+// writeTree writes the tree of the work tree that holds dir into a temporary
+// object directory, from a copy of the index, the paths of without left out.
+func writeTree(dir string, without []string) (writtenTree, error) {
 	if _, err := exec.LookPath("git"); err != nil {
-		return Tree{}, errors.New("git is not installed")
+		return writtenTree{}, errors.New("git is not installed")
 	}
 	top, err := gitOut(dir, nil, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return Tree{}, fmt.Errorf("%s is not in a git work tree", dir)
+		return writtenTree{}, fmt.Errorf("%s is not in a git work tree", dir)
 	}
 	index, err := gitOut(top, nil, "rev-parse", "--git-path", "index")
 	if err != nil {
-		return Tree{}, err
+		return writtenTree{}, err
 	}
 	index = absUnder(top, index)
 
 	tmp, err := os.MkdirTemp("", "speca-gate-tree-")
 	if err != nil {
-		return Tree{}, err
+		return writtenTree{}, err
 	}
-	defer removeAll(tmp)
-	tmpIndex, tmpObjects := filepath.Join(tmp, "index"), filepath.Join(tmp, "objects")
-	if err := os.Mkdir(tmpObjects, 0o700); err != nil {
-		return Tree{}, err
+	w := writtenTree{tmp: tmp, objects: filepath.Join(tmp, "objects")}
+	fail := func(err error) (writtenTree, error) {
+		removeAll(tmp)
+		return writtenTree{}, err
+	}
+	tmpIndex := filepath.Join(tmp, "index")
+	if err := os.Mkdir(w.objects, 0o700); err != nil {
+		return fail(err)
 	}
 	if err := copyFile(index, tmpIndex); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Tree{}, err
+		return fail(err)
 	}
-	env := []string{"GIT_INDEX_FILE=" + tmpIndex, "GIT_OBJECT_DIRECTORY=" + tmpObjects}
+	env := []string{"GIT_INDEX_FILE=" + tmpIndex, "GIT_OBJECT_DIRECTORY=" + w.objects}
 	if _, err := gitOut(top, env, "add", "--all", "--", "."); err != nil {
-		return Tree{}, err
+		return fail(err)
 	}
 	for _, file := range without {
-		if _, err := gitOut(filepath.Dir(file), env, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", filepath.Base(file)); err != nil {
-			return Tree{}, err
+		if _, err := gitOut(filepath.Dir(file), env, "rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", filepath.Base(file)); err != nil {
+			return fail(err)
 		}
 	}
 	id, err := gitOut(top, env, "write-tree", "--missing-ok")
 	if err != nil {
-		return Tree{}, err
+		return fail(err)
 	}
 	// No commit yet is a tree all the same.
 	commit, _ := gitOut(top, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-	return Tree{Top: top, ID: id, Commit: commit}, nil
+	w.Tree = Tree{Top: top, ID: id, Commit: commit}
+	return w, nil
+}
+
+// Head is the commit checked out in the work tree that holds dir, empty when
+// there is none yet; it fails when dir is not in a git work tree.
+func Head(dir string) (string, error) {
+	if _, err := gitOut(dir, nil, "rev-parse", "--show-toplevel"); err != nil {
+		return "", fmt.Errorf("%s is not in a git work tree", dir)
+	}
+	commit, _ := gitOut(dir, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	return commit, nil
 }
 
 // ListFiles are the files under path, a path from top, that git lists as

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
 	"github.com/agent-fox-dev/spec/internal/evidence"
+	"github.com/agent-fox-dev/spec/internal/gate"
 	"github.com/agent-fox-dev/spec/internal/specpkg"
 )
 
@@ -38,6 +40,9 @@ const maxFlaky = 3
 // whose contract drifted included; only a package that cannot be read fails
 // the call (ADR 26).
 func executeVerify(c *call, dir string) (*Result, *cli.ErrorInfo) {
+	if c.opts.environment.given {
+		return executeEnvironment(c, dir)
+	}
 	spec, failure := load(dir)
 	if failure != nil {
 		return nil, failure
@@ -55,6 +60,126 @@ func executeVerify(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	return &Result{AdminResult: envelope.AdminResult{
 		SpecDir: p.name, SpecID: spec.SpecID, SpecName: spec.SpecName, Status: spec.Status, EvidenceCheck: &p.check,
 	}}, nil
+}
+
+// executeEnvironment is the verify form in an environment: speca <spec>
+// --verify-evidence --environment <name>. A caller where the environment is
+// runs the recorded tests of the done tasks' entries whose check names it,
+// once, and answers as the one-package form does over them, with no second
+// run of a test that failed; each test's environment_run is then the status
+// it had, the time, the commit HEAD names and whether the working tree
+// differed from it, replacing the one before. It writes that to
+// progress.json and nothing else, and only to a package that requires
+// evidence and takes a write; a run that cannot reach its end writes nothing.
+func executeEnvironment(c *call, dir string) (*Result, *cli.ErrorInfo) {
+	spec, failure := load(dir)
+	if failure != nil {
+		return nil, failure
+	}
+	name, env := specpkg.Display(dir, c.root), c.opts.environment.value
+	if refusal := unwritable(name, spec); refusal != nil {
+		return c.refused(dir, spec, refusal)
+	}
+	if !spec.RequiresEvidence() {
+		return c.refused(dir, spec, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence, Message: fmt.Sprintf(
+			"%s does not require evidence: the runs of its environments are recorded for an active package activated with a contract_hash", name)})
+	}
+	p := environmentEvidence(name, spec, env)
+	result := &Result{AdminResult: envelope.AdminResult{
+		SpecDir: name, SpecID: spec.SpecID, SpecName: spec.SpecName, Status: spec.Status, EvidenceCheck: &p.check,
+	}}
+	if len(p.tests) == 0 {
+		p.check.Verdict = envelope.GateVerdictNotRun
+		p.check.Reason = fmt.Sprintf("no done task of %s records a test whose check runs in the environment %s: there is nothing to run, and nothing was written", name, env)
+		return result, nil
+	}
+	head, dirty, err := workTreeState(c.root, spec)
+	if err != nil {
+		return c.refused(dir, spec, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence, Message: fmt.Sprintf(
+			"%s: a run in an environment is recorded with the commit it ran on, and %v; nothing was run or written", name, err)})
+	}
+	ran, err := c.runTestsOf(evidenceCommand(spec), p.tests)
+	if err != nil {
+		p.check.Verdict = envelope.GateVerdictNotRun
+		p.check.Reason = fmt.Sprintf("%s: the tests could not be run, and nothing was written: %v", name, err)
+		return result, nil
+	}
+	for _, w := range ran.warnings {
+		c.run.Warn(w.code, w.severity, "%s", w.message)
+	}
+	p.answer(ran)
+	for _, h := range p.done {
+		entries := spec.TaskEvidence(h.id)
+		for i, e := range entries {
+			if spec.EntryEnvironment(h.id, e.Covers) != env {
+				continue
+			}
+			for j, test := range e.Tests {
+				status := ran.status[test.Test]
+				if status == "" {
+					status = evidence.Missing
+				}
+				entries[i].Tests[j].EnvironmentRun = &afspec.EnvironmentRun{Environment: env, Status: afspec.EnvironmentRunStatus(status),
+					At: ran.at, Commit: head, Dirty: dirty}
+			}
+		}
+		spec.Progress = spec.WithTaskEvidence(h.id, entries)
+	}
+	if failure := writeProgress(spec, name); failure != nil {
+		return c.onDisk(dir, failure)
+	}
+	return result, nil
+}
+
+// environmentEvidence are the done tasks of the package with their entries
+// whose check runs in env, and the tests of those entries, each once.
+func environmentEvidence(name string, spec *afspec.Spec, env string) *verified {
+	p := &verified{name: name, id: spec.SpecID, spec: spec, amended: map[string][]string{}, check: newCheck()}
+	for _, t := range spec.Plan() {
+		if t.State != afspec.TaskStateDone {
+			continue
+		}
+		var held []afspec.EvidenceEntry
+		for _, e := range spec.TaskEvidence(t.Id) {
+			if spec.EntryEnvironment(t.Id, e.Covers) != env {
+				continue
+			}
+			held = append(held, e)
+			for _, test := range e.Tests {
+				if !slices.Contains(p.tests, test.Test) {
+					p.tests = append(p.tests, test.Test)
+				}
+			}
+		}
+		if len(held) > 0 {
+			p.done = append(p.done, heldTask{id: t.Id, entries: held})
+		}
+	}
+	return p
+}
+
+// workTreeState is the commit HEAD names in the work tree that holds root,
+// and whether the working tree differs from it, the package's own
+// progress.json and red/ left out, since speca writes them itself.
+func workTreeState(root string, spec *afspec.Spec) (string, bool, error) {
+	head, err := gate.Head(root)
+	if err != nil {
+		return "", false, err
+	}
+	if head == "" {
+		return "", false, errors.New("the repository has no commit yet")
+	}
+	patch, err := gate.Diff(root, head, ownFiles(spec)...)
+	if err != nil {
+		return "", false, err
+	}
+	return head, len(patch) > 0, nil
+}
+
+// ownFiles are the files speca writes in the package itself while a task is
+// worked on: progress.json and the patches under red/.
+func ownFiles(spec *afspec.Spec) []string {
+	return []string{filepath.Join(spec.Dir, afspec.ProgressFileName), filepath.Join(spec.Dir, "red")}
 }
 
 // executeVerifyAll is the --all form: speca --verify-evidence --all. It checks

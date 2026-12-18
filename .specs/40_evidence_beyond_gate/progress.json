@@ -3,7 +3,7 @@
   "spec_id": "40",
   "spec_name": "evidence_beyond_gate",
   "schema_version": 3,
-  "updated_at": "2026-12-18T12:23:24Z",
+  "updated_at": "2026-12-18T12:33:44Z",
   "tasks": [
     {
       "id": 1,
@@ -114,7 +114,181 @@
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestReport_CountsTheCriteriaOfEachEnvironment",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            },
+            {
+              "test": "./cmd/speca:TestList_GivesTheEvidenceSummaryOfTheReport",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_RecordsTheTestsOfAnEnvironmentWhereTheyRun",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_RecordsATestSkippedInItsEnvironment",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_RecordsNothingForAnEnvironmentNoDoneTaskRunsIn",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_RefusesToRecordAnEnvironmentWhereNoWriteIsAllowed",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestUsageErrors",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            },
+            {
+              "test": "./cmd/speca:TestUsageErrors_AcceptEveryWellFormedTaskCall",
+              "failed": {
+                "at": "2026-12-18T12:29:30Z",
+                "tree": "73517dd6b170b69a008469c852e0ee1d30faeb18"
+              },
+              "passed": {
+                "at": "2026-12-18T12:33:41Z",
+                "tree": "24fb7c3cf6546e9f60c94a7b3c1d8b5ab1183ea8"
+              }
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "cmd/speca/list.go",
+          "sha256": "16cb01657323fd5d52e288abe6b9859703d596e8b8f115df539a25cda2361ace"
+        },
+        {
+          "path": "cmd/speca/list_test.go",
+          "sha256": "388e4b76fc3ddcc7cd195fe8f9626e3866ab2a3dd64c31d4a2a4900705495901"
+        },
+        {
+          "path": "cmd/speca/main.go",
+          "sha256": "db11dcb62aaff8ee3dd6fff56df6ac3a38fa63b10164231181dfdad03e78cbf0"
+        },
+        {
+          "path": "cmd/speca/main_test.go",
+          "sha256": "f8ee2c2918717f3b0937b1627a4f2161a5971792bd2f6c501ad6455d2d652e12"
+        },
+        {
+          "path": "cmd/speca/report.go",
+          "sha256": "c88f19d86e69c5d9a95024219bdd331e0959c1c649e252c56d5e085244cab833"
+        },
+        {
+          "path": "cmd/speca/report_test.go",
+          "sha256": "417b4b3f58d1e169cf7fa1b8ca9d23b47405a568725e78bfdcd9abc93264657e"
+        },
+        {
+          "path": "cmd/speca/verify.go",
+          "sha256": "bd2a7471a91d35c9b652c48321e08e7f9fd0b575645f883c06e6451e8442f5b0"
+        },
+        {
+          "path": "cmd/speca/verify_test.go",
+          "sha256": "d2efc24fd5bdce74e45bfa25d059819217520eeeba53d60318634c0957fefdd2"
+        },
+        {
+          "path": "docs/api.md",
+          "sha256": "baebaecf9cbe3d48919601b6387b4c7b15c0fa154763b658c95c8401ca3dea57"
+        },
+        {
+          "path": "docs/speca.md",
+          "sha256": "44c9dfa9005a28759aa04fdb2f4dbc04cad7da24ada8e36bc507c74a7a675a37"
+        },
+        {
+          "path": "envelope/admin_result.go",
+          "sha256": "3e713138d134ab5e8515af0ea03288b69cbeff00274f7305dfc2187b6c899877"
+        },
+        {
+          "path": "envelope/evidence_check.go",
+          "sha256": "1254c1ff1fc65a744775e5d583746294571743ebde089398b874820e31c6a355"
+        },
+        {
+          "path": "skills/_shared/references/speca-specr.md",
+          "sha256": "aed5ddc3c815938138e976782ba5c6e96b091d8c6465dbd1de1efed254aad759"
+        }
+      ]
     },
     {
       "id": 3,

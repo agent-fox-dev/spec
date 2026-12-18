@@ -1,11 +1,13 @@
 package main
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/gate"
 	"github.com/agent-fox-dev/spec/internal/specpkg"
 )
 
@@ -98,6 +100,7 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 		}
 	}
 	r.EvidenceSummary = evidenceSummary(spec)
+	r.Environments = environmentsOf(spec)
 	r.TaskCounts = countTasks(spec)
 	if next, ok := spec.NextTask(); ok {
 		info := specpkg.TaskInfo(spec, *next)
@@ -109,6 +112,79 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 		r.Dependents = dependentsOf(metas, c.specsDir, spec.SpecID)
 	}
 	return r
+}
+
+// environmentsOf counts, for each environment a check of the package names,
+// in name order, the criteria whose check runs there and those of them that
+// are current: every task that owns the criterion is done, it has evidence,
+// and every test of that evidence has a pass recorded there that is not
+// stale. It is nil when no check names an environment. The report and the
+// list give the same counts.
+func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
+	type held struct {
+		env   string
+		done  bool
+		tests []afspec.EvidenceTest
+	}
+	criteria := map[string]*held{}
+	for _, t := range spec.Plan() {
+		if t.Kind != afspec.TaskKindImplement {
+			continue
+		}
+		entries := spec.TaskEvidence(t.Id)
+		for _, id := range spec.Owned(t.Id) {
+			env := spec.EntryEnvironment(t.Id, id)
+			if env == "" {
+				continue
+			}
+			h, ok := criteria[id]
+			if !ok {
+				h = &held{env: env, done: true}
+				criteria[id] = h
+			}
+			h.done = h.done && t.State == afspec.TaskStateDone
+			for _, e := range entries {
+				if e.Covers == id {
+					h.tests = append(h.tests, e.Tests...)
+				}
+			}
+		}
+	}
+	if len(criteria) == 0 {
+		return nil
+	}
+	fresh := recordFreshness(spec)
+	counts := map[string]*envelope.EnvironmentCriteria{}
+	for _, h := range criteria {
+		c, ok := counts[h.env]
+		if !ok {
+			c = &envelope.EnvironmentCriteria{Name: h.env}
+			counts[h.env] = c
+		}
+		c.Criteria++
+		current := h.done && len(h.tests) > 0
+		for _, test := range h.tests {
+			current = current && fresh(test.EnvironmentRun, h.env) && test.EnvironmentRun.Status == afspec.EnvironmentRunStatusPass
+		}
+		if current {
+			c.Current++
+		}
+	}
+	var out []envelope.EnvironmentCriteria
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		out = append(out, *counts[name])
+	}
+	return out
+}
+
+// recordFreshness answers whether a test's record of a run in an environment
+// is one of env, and still says something of the tree: until the code this
+// package changes is known, a record is fresh when HEAD names its commit.
+func recordFreshness(spec *afspec.Spec) func(r *afspec.EnvironmentRun, env string) bool {
+	head, _ := gate.Head(spec.Dir)
+	return func(r *afspec.EnvironmentRun, env string) bool {
+		return r != nil && r.Environment == env && head != "" && r.Commit == head
+	}
 }
 
 // evidenceSummary counts what the record of evidence of a package that

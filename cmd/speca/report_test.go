@@ -634,6 +634,47 @@ func TestReport_SummarisesThePackagesEvidence(t *testing.T) {
 	}
 }
 
+// The report counts, per environment a check names, the criteria whose check
+// names it and those of them whose every recorded test has a current pass
+// there; a package whose checks name none has no environments.
+func TestReport_CountsTheCriteriaOfEachEnvironment(t *testing.T) {
+	a, dir := environmentsCounted(t)
+	env, raw := rawRun(t, "--dir", a.root, "05")
+	want := []envelope.EnvironmentCriteria{{Name: "cluster", Criteria: 2, Current: 1}, {Name: "device", Criteria: 1, Current: 0}}
+	if got := result(t, env).Environments; !reflect.DeepEqual(got, want) {
+		t.Errorf("environments %+v; want %+v (%s)", got, want, raw["environments"])
+	}
+	setTaskState(t, dir, 1, "in_progress")
+	if got := result(t, run1(t, "--dir", a.root, "05")).Environments; len(got) != 2 || got[0].Current != 0 || got[0].Criteria != 2 {
+		t.Errorf("with task 1 not done, environments %+v; want the criteria counted and none current", got)
+	}
+	if _, raw := rawRun(t, "--dir", newRepo(t), "09"); raw["environments"] != nil {
+		t.Errorf("a package whose checks name no environment has environments %s; want none", raw["environments"])
+	}
+}
+
+// environmentsCounted is a package whose REQ-1.1 and REQ-1.2 checks name
+// cluster and REQ-1.3 device, with task 1 done, REQ-1.1's test having a pass
+// on the commit, and REQ-1.2's and REQ-1.3's none.
+func environmentsCounted(t *testing.T) (*allRoot, string) {
+	t.Helper()
+	a, dir := envRepo(t, map[string]string{"REQ-1.1": "cluster", "REQ-1.2": "cluster", "REQ-1.3": "device"},
+		entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1"}}, entry{Covers: "REQ-1.2", Tests: []string{"./a:TestC2"}},
+		entry{Covers: "REQ-1.3", Tests: []string{"./a:TestD1"}})
+	head := git(t, a.root, "rev-parse", "HEAD")
+	editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) {
+		test := m["tasks"].([]any)[0].(map[string]any)["evidence"].([]any)[0].(map[string]any)["tests"].([]any)[0].(map[string]any)
+		test["environment_run"] = map[string]any{"environment": "cluster", "status": "pass", "at": "2026-12-18T10:00:00Z", "commit": head, "dirty": false}
+	})
+	return a, dir
+}
+
+func run1(t *testing.T, argv ...string) envelope.AdminEnvelope {
+	t.Helper()
+	env, _, _ := run(t, argv...)
+	return env
+}
+
 // The report names each criterion of the package that later packages amend,
 // in criterion order, with the amending criteria in spec order, and leaves
 // the package's render as it was; a package amended by nothing has no

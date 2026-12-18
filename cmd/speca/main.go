@@ -50,6 +50,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -455,9 +456,11 @@ type options struct {
 	// The evidence form.
 	evidence givenFlag
 	// The verify form.
-	verifyEvidence bool
-	schema         bool
-	version        bool
+	verifyEvidence     bool
+	environment        givenFlag
+	strictEnvironments bool
+	schema             bool
+	version            bool
 }
 
 // taskForm reports whether the call asks for the form that changes tasks. A
@@ -498,6 +501,8 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.Var(&o.timeout, "timeout", "with --gate, how long one command may run, a Go duration greater than zero; a command still running then is ended with every process it started, and the gate fails; with --evidence, --verify-evidence and --state done, how long the package's tests may run")
 	fs.Var(&o.evidence, "evidence", "the evidence form, with --task and one task id: run every test of this evidence file once and record, for a task in progress of a package that requires evidence, the run in which each test failed before the task is implemented; the file is {\"evidence\": [{\"covers\": <criterion id, or path id for the integration task>, \"tests\": [<identifier>...], \"no_red\": <reason, for an exemption>}]}, at most 1 MiB; a refusal is at stage evidence, and a state directory that cannot be written is a low evidence_log_not_written warning")
 	fs.BoolVar(&o.verifyEvidence, "verify-evidence", false, "the verify form: run every test recorded as evidence for every done task of the package once, on the tree as it is, and answer with one verdict, pass, fail or not_run, and each test's status; whatever the package's status, and writing nothing to it")
+	fs.Var(&o.environment, "environment", "with --verify-evidence and one package: run the recorded tests of the done tasks' entries whose check names this environment (a slug of 1 to 40 characters), here, where it is, and record each one's environment_run in progress.json: its status, the time, the commit HEAD names and whether the working tree differed from it; for a package that requires evidence and whose contract has not drifted")
+	fs.BoolVar(&o.strictEnvironments, "strict-environments", false, "with --verify-evidence and no --environment: a test of an environment whose record is stale or missing fails the verdict instead of being listed")
 	fs.BoolVar(&o.gateReport, "gate-report", false, "the gate report: sum the package's gate runs recorded since a commit (--since, or the merge base of HEAD and the base branch): the full and task runs, their seconds and how many were reused, the full gate's seconds at the baseline and on the last tree, and the last full gate's slowest units; whatever the package's status, and writing nothing")
 	fs.Var(&o.since, "since", "with --gate-report, the commit the runs are counted from: a run at it or at a descendant of it that HEAD reaches, or MERGE_HEAD while a merge is uncommitted, counts; default the merge base of HEAD and the branch refs/remotes/origin/HEAD names, else main")
 	fs.StringVar(&o.specsDir, "specs-dir", "", "where NN_name packages live; default <dir>/"+afspec.DefaultSpecDirName+" or $"+afspec.SpecDirEnv)
@@ -573,6 +578,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.verifyEvidence {
 		errs = append(errs, o.verifyErrors(ref)...)
 	}
+	errs = append(errs, o.environmentErrors()...)
 	if o.gateReport {
 		errs = append(errs, o.gateReportErrors(ref)...)
 	} else if o.since.given {
@@ -636,6 +642,40 @@ func (o *options) gateFlagErrors() []error {
 // tests (the flags are checked before the package is read).
 func (o *options) runsTests() bool {
 	return o.evidenceForm() || o.verifyEvidence || (o.taskForm() && o.state == string(afspec.TaskStateDone))
+}
+
+// environmentPattern is an environment's name: a slug of lower-case letters
+// and digits in words joined by single hyphens, as the format's schema has it.
+var environmentPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// maxEnvironment is the longest environment name the format allows.
+const maxEnvironment = 40
+
+// environmentErrors are the faults of --environment and --strict-environments:
+// both go with --verify-evidence, --environment with one package and a name
+// the format allows, and the two never together.
+func (o *options) environmentErrors() []error {
+	var errs []error
+	if o.environment.given {
+		name := o.environment.value
+		switch {
+		case !o.verifyEvidence:
+			errs = append(errs, errors.New("--environment goes with --verify-evidence: it records the tests of one package's environment"))
+		case o.all:
+			errs = append(errs, errors.New("--environment records the tests of one package, and means nothing with --all"))
+		}
+		if !environmentPattern.MatchString(name) || len(name) > maxEnvironment {
+			errs = append(errs, fmt.Errorf("--environment %q is not an environment name: it is 1 to %d lower-case letters and digits, "+
+				"in words joined by single hyphens", name, maxEnvironment))
+		}
+	}
+	switch {
+	case o.strictEnvironments && !o.verifyEvidence:
+		errs = append(errs, errors.New("--strict-environments goes with --verify-evidence: it fails the verdict on an environment test whose record is stale or missing"))
+	case o.strictEnvironments && o.environment.given:
+		errs = append(errs, errors.New("--strict-environments goes with the verify forms that check the records, not with --environment, which writes them"))
+	}
+	return errs
 }
 
 // verifyErrors are the faults of a call that asks for the verify form: it
