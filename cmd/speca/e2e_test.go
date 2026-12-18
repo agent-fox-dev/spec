@@ -85,6 +85,7 @@ func TestAnAgentFollowsNextFromTheReportToTheFinishedTask(t *testing.T) {
 // An agent activates a draft whose render is current, and the activation writes
 // the render of the activated package: its new status and its intent hash.
 func TestAnAgentActivatesAPackageAndItsRenderIsWrittenWithIt(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	succeeds(t, root, "09", "--render")
@@ -109,6 +110,7 @@ func TestAnAgentActivatesAPackageAndItsRenderIsWrittenWithIt(t *testing.T) {
 // stale and how to repair it, repairs it with one call, and the verdict is
 // clean again.
 func TestAnAgentIsToldItsRenderIsStaleAndRepairsIt(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setDependencies(t, dir) // the example depends on a spec 08 the root does not hold
@@ -152,6 +154,7 @@ func TestAnAgentIsToldItsRenderIsStaleAndRepairsIt(t *testing.T) {
 // A maintainer sees which renders a renderer change made stale, brings every
 // one of them up to date, archive included, and finds only spec.md changed.
 func TestAMaintainerBringsEveryRenderUpToDate(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dirs := []string{
 		addPackage(t, root, "01_a", "01", "a"), addPackage(t, root, "02_b", "02", "b"),
@@ -197,6 +200,7 @@ func TestAMaintainerBringsEveryRenderUpToDate(t *testing.T) {
 // was written before, checks the package, and clears the warning by moving the
 // package's steering_version.
 func TestAMaintainerAmendsTheSteeringAndClearsWhatAPackageMissed(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setDependencies(t, dir) // the example depends on a spec 08 the root does not hold
@@ -392,6 +396,7 @@ func TestAnImplementerGatesATaskOnItsAffectedTestsAndFindsTheSuiteOverBudget(t *
 // package that offers the hook, makes the receiver take it, and the
 // receiver's coder sees with the built specr what to wire.
 func TestASpecAuthorDeclaresAHandoffAndTheReceiversCoderSeesWhatToWire(t *testing.T) {
+	t.Parallel()
 	bin := specr(t)
 	root, dirs := handoffRoot(t)
 	setHandoffs(t, dirs["02"], [4]string{"H-1", "the after-landing hooks", "01", "REQ-1.1"})

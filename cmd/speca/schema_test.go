@@ -18,6 +18,7 @@ import (
 // UPDATE_GOLDEN=1 go test -run '^TestSchema_MatchesTheGoldenFile$' ./cmd/speca
 // regenerates it.
 func TestSchema_MatchesTheGoldenFile(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := Main([]string{"--schema", "--dir", "/nonexistent", "anything"}, &stdout, &stderr); code != cli.ExitOK {
 		t.Fatalf("code %d: %s", code, stderr.String())
@@ -44,6 +45,7 @@ func TestSchema_MatchesTheGoldenFile(t *testing.T) {
 // every operational flag described and the enums of --state and --status, and
 // the result names every field of the result type with a description.
 func TestSchema_DescribesTheFormsFlagsAndResult(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := Main([]string{"--schema"}, &stdout, &stderr); code != cli.ExitOK {
 		t.Fatalf("code %d: %s", code, stderr.String())

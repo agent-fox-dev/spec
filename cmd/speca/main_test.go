@@ -18,6 +18,7 @@ import (
 )
 
 func TestHelp_GoesToStderrAndDescribesEveryForm(t *testing.T) {
+	t.Parallel()
 	for _, flag := range []string{"-h", "--help"} {
 		t.Run(flag, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -57,6 +58,7 @@ func TestHelp_GoesToStderrAndDescribesEveryForm(t *testing.T) {
 // A call with no input prints the help, exits 2 and, into a pipe, also writes a
 // usage envelope, so a program piping stdout still gets one object to parse.
 func TestBareInvocation_PrintsTheHelpAndAUsageEnvelope(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	for name, argv := range map[string][]string{
 		"nothing":         nil,
@@ -83,6 +85,7 @@ func TestBareInvocation_PrintsTheHelpAndAUsageEnvelope(t *testing.T) {
 }
 
 func TestVersion_PrintsTheBuildIdentity(t *testing.T) {
+	t.Parallel()
 	var stdout, stderr bytes.Buffer
 	if code := Main([]string{"--version"}, &stdout, &stderr); code != cli.ExitOK {
 		t.Fatalf("code %d", code)
@@ -95,6 +98,7 @@ func TestVersion_PrintsTheBuildIdentity(t *testing.T) {
 // Every call that cannot hold is refused before anything is written, as a usage
 // error with the message on stderr and no result.
 func TestUsageErrors(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	addPackage(t, root, "09_twin", "09", "twin") // "09" and "9" now name two packages
 	file := filepath.Join(t.TempDir(), "file")
@@ -289,6 +293,7 @@ func TestUsageErrors(t *testing.T) {
 
 // The usage errors of one call are all named, in the same order every time.
 func TestUsageErrors_AreInAFixedOrder(t *testing.T) {
+	t.Parallel()
 	for _, argv := range [][]string{
 		{"09", "--force", "--dry-run"},
 		{"09", "--validate", "--list", "--task", "1", "--state", "done"},
@@ -313,6 +318,7 @@ func TestUsageErrors_AreInAFixedOrder(t *testing.T) {
 
 // A call that is well-formed is not a usage error: it reaches the package.
 func TestUsageErrors_AcceptEveryWellFormedTaskCall(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	for name, flags := range map[string][]string{
 		"an id":         {"09", "--task", "1", "--state", "in_progress"},
@@ -361,6 +367,7 @@ func TestUsageErrors_AcceptEveryWellFormedTaskCall(t *testing.T) {
 // Every form writes exactly one envelope with tool speca and an exit code equal
 // to the process's, and the flags may come on either side of the input.
 func TestEveryFormWritesOneSpecaEnvelope(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	for name, argv := range map[string][]string{
 		"report":              {"--dir", root, "09"},

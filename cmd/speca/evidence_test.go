@@ -55,7 +55,6 @@ func newEvidenceRepoTouching(t *testing.T, inGit bool, touches []string, states 
 func newEvidenceRepoWith(t *testing.T, inGit bool, touches []string, edit func(dir string), states ...string) *evidenceRepo {
 	t.Helper()
 	r := &evidenceRepo{root: t.TempDir(), bin: t.TempDir()}
-	t.Setenv(gate.StateEnv, t.TempDir())
 	r.answers, r.asked = filepath.Join(r.bin, "answers"), filepath.Join(r.bin, "asked")
 	writeFile(t, r.answers, "")
 	r.dir = addPackage(t, r.root, "05_ev", "05", "ev")
@@ -302,6 +301,7 @@ func refusedAtEvidence(t *testing.T, env envelope.AdminEnvelope, code int, befor
 // file between the two runs it compares; it writes progress.json alone; a second call keeps the
 // failing run of a test still listed and drops the tests no longer listed.
 func TestEvidence_RecordsTheFailingRunOfEachTest(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepoWith(t, true, nil, func(dir string) {
 		writeFile(t, filepath.Join(filepath.Dir(filepath.Dir(dir)), "tracked.txt"), "tracked\n")
 	})
@@ -404,6 +404,7 @@ func TestEvidence_RecordsTheFailingRunOfEachTest(t *testing.T) {
 // task, must pass or fail, and gets no failing run; a test one entry of which
 // is not exempt must fail.
 func TestEvidence_AsksAnExemptOrSmokeTestOnlyToRun(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		task    int
 		entries []entry
@@ -443,6 +444,7 @@ func TestEvidence_AsksAnExemptOrSmokeTestOnlyToRun(t *testing.T) {
 // nor failed, refuse the call, which names every one of them with its status
 // and writes nothing.
 func TestEvidence_RefusesATestThatDidNotFailFirst(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		entries []entry
 		answers map[string]string
@@ -475,6 +477,7 @@ func TestEvidence_RefusesATestThatDidNotFailFirst(t *testing.T) {
 // A covers the task does not own, and a covers given twice, refuse the call,
 // which names every one of them before any test runs.
 func TestEvidence_RefusesACoversTheTaskDoesNotOwn(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		entries []entry
 		names   []string
@@ -502,6 +505,7 @@ func TestEvidence_RefusesACoversTheTaskDoesNotOwn(t *testing.T) {
 // A call that cannot hold, or whose file is not an evidence file, is a usage
 // error, and nothing runs.
 func TestEvidence_RefusesAMalformedCallBeforeReadingThePackage(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	good := r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}})
 	raw := func(content string) string {
@@ -561,6 +565,7 @@ func TestEvidence_RefusesAMalformedCallBeforeReadingThePackage(t *testing.T) {
 // A package that does not require evidence, and a task that is not in
 // progress, take no evidence: the refusal says why, and nothing runs.
 func TestEvidence_RefusesAPackageOrTaskThatTakesNoEvidence(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup func(t *testing.T, r *evidenceRepo)
 		says  string
@@ -602,6 +607,7 @@ func TestEvidence_RefusesAPackageOrTaskThatTakesNoEvidence(t *testing.T) {
 // --dry-run runs the tests and every check and writes nothing: its result is
 // the real call's, and so is its refusal.
 func TestEvidence_ADryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	r.answer(t, map[string]string{"T1": "fail"})
 	before := treeBytes(t, r.dir)
@@ -685,6 +691,7 @@ func runsWithoutALog(t *testing.T, block func(t *testing.T, r *evidenceRepo)) {
 // An evidence command still running at --timeout is ended with every process
 // it started, and the call fails, writing nothing.
 func TestEvidence_EndsACommandAndItsProcessesAtTheTimeout(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	pids := filepath.Join(r.bin, "pids")
 	slow := filepath.Join(r.bin, "slow")
@@ -749,6 +756,7 @@ func (r *evidenceRepo) setCommand(t *testing.T, command *string) {
 // When the evidence command cannot be started, neither the evidence form nor
 // a close goes ahead: the refusal names why, and nothing is written.
 func TestEvidence_RefusesWhenTheTestsCannotRun(t *testing.T) {
+	t.Parallel()
 	missing, open := "no-such-program-xyz {tests}", `run-tests "open {tests}`
 	for name, tc := range map[string]struct {
 		command *string
@@ -785,6 +793,7 @@ func TestEvidence_RefusesWhenTheTestsCannotRun(t *testing.T) {
 // An entry that names the files of its tests has the hash of each recorded
 // with it, in the file's order, and the report shows what was written.
 func TestEvidence_RecordsTheHashOfEachNamedFile(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	r.write(t, "a/x_test.go", "one")
 	r.write(t, "a/y_test.go", "two")
@@ -813,6 +822,7 @@ func TestEvidence_RecordsTheHashOfEachNamedFile(t *testing.T) {
 // named once, and a declared change needs its reason and its files: anything
 // else is a usage error that names the entry, and nothing is written.
 func TestEvidence_RefusesFilesAndReasonsItCannotTake(t *testing.T) {
+	t.Parallel()
 	paths := func(n int) []string {
 		out := make([]string, n)
 		for i := range out {
@@ -872,6 +882,7 @@ func TestEvidence_RefusesFilesAndReasonsItCannotTake(t *testing.T) {
 // its entry is exempt. A test whose files are as they were keeps its failing
 // run.
 func TestEvidence_JudgesATestAgainWhoseFileChanged(t *testing.T) {
+	t.Parallel()
 	x, y := []string{"a/x_test.go"}, []string{"a/y_test.go"}
 	for name, tc := range map[string]struct {
 		first, second []string
@@ -944,6 +955,7 @@ func TestEvidence_JudgesATestAgainWhoseFileChanged(t *testing.T) {
 // judged again on the file as it is, and a later call with the file untouched
 // keeps both, in whichever order the entries stand.
 func TestEvidence_KeepsTheHashOfAFilePerEntry(t *testing.T) {
+	t.Parallel()
 	reason := "the assertion compared the wrong field"
 	declared := entry{Covers: "REQ-1.1", Tests: []string{"T1"}, Files: []string{"a/x_test.go"}, ChangedAfterRed: reason}
 	plain := entry{Covers: "REQ-1.2", Tests: []string{"T2"}, Files: []string{"a/x_test.go"}}
@@ -986,6 +998,7 @@ func TestEvidence_KeepsTheHashOfAFilePerEntry(t *testing.T) {
 // A change declared with its reason keeps the failing run and the hash the
 // file had then, and the reason is stored with the entry.
 func TestEvidence_KeepsTheFailingRunOfADeclaredChange(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	r.write(t, "a/x_test.go", "one")
 	r.answer(t, map[string]string{"T1": "fail"})
@@ -1034,6 +1047,7 @@ func (r *evidenceRepo) touchedOf(t *testing.T, id int) []string {
 // name: a file with its hash, a path that names nothing as absent, and a
 // directory as the files in it that git does not ignore.
 func TestEvidence_RecordsTheFilesATaskTouches(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepoTouching(t, true, []string{"b", "a/new.go", "a/impl.go"})
 	r.write(t, ".gitignore", "*.log\n")
 	r.write(t, "a/impl.go", "impl")
@@ -1060,6 +1074,7 @@ func TestEvidence_RecordsTheFilesATaskTouches(t *testing.T) {
 // while no test is seen failing anew: a later call of a task whose entries
 // are all exempt does not take the implementation for the starting point.
 func TestEvidence_KeepsTheTouchedFilesOfATaskWithoutFailingRuns(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepoTouching(t, true, []string{"a/impl.go"})
 	r.write(t, "a/impl.go", "before")
 	r.answer(t, map[string]string{"T1": "pass"})
@@ -1079,6 +1094,7 @@ func TestEvidence_KeepsTheTouchedFilesOfATaskWithoutFailingRuns(t *testing.T) {
 // Up to 200 files are hashed for a task; past that none is, with a warning
 // that gives the count and the limit.
 func TestEvidence_HashesAtMostTwoHundredTouchedFiles(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{200, 201} {
 		t.Run(strconv.Itoa(n)+" files", func(t *testing.T) {
 			r := newEvidenceRepoTouching(t, true, []string{"b"})
@@ -1156,6 +1172,7 @@ func appendFile(t *testing.T, path, content string) {
 // For any working tree on a commit, the recorded patch applied to the
 // commit's files makes the tree the failing run recorded.
 func TestEvidence_RecordsAPatchThatRebuildsTheTreeOfTheFailingRun(t *testing.T) {
+	t.Parallel()
 	seed := rand.Uint64()
 	rng := rand.New(rand.NewPCG(seed, seed))
 	t.Logf("seed %d", seed)
@@ -1224,6 +1241,7 @@ func TestEvidence_RecordsAPatchThatRebuildsTheTreeOfTheFailingRun(t *testing.T) 
 // A failing run whose progress.json cannot be written leaves no patch of it
 // behind: the call recorded nothing, and red/ holds nothing it does not.
 func TestEvidence_LeavesNoPatchWhenTheRecordIsNotWritten(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("root writes into a directory without write permission")
 	}
@@ -1247,6 +1265,7 @@ func TestEvidence_LeavesNoPatchWhenTheRecordIsNotWritten(t *testing.T) {
 // patch was not stored, and a low warning says why; a patch of 1 MiB exactly
 // is stored.
 func TestEvidence_StoresNoPatchOverOneMebibyte(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		over   int
 		stored bool
@@ -1301,6 +1320,7 @@ func TestEvidence_StoresNoPatchOverOneMebibyte(t *testing.T) {
 // work tree or before the first commit it records neither, as before; a dry
 // run on a changed tree writes no patch and no progress.json.
 func TestEvidence_RecordsTheCommitOfAFailingRunWhereThereIsOne(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup  func(t *testing.T, r *evidenceRepo)
 		inGit  bool

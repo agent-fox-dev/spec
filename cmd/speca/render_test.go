@@ -49,6 +49,7 @@ func outcomes(entries []envelope.RenderedInfo) []string {
 // Rendering one package writes its spec.md, whatever its status and whatever
 // was there, and changes no other file, so updated_at stays as it was.
 func TestRender_WritesThePackagesRenderAndNothingElse(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"draft", "active", "sealed", "superseded", "archived"} {
 		for _, start := range []string{"absent", "stale"} {
 			t.Run(status+"/"+start, func(t *testing.T) {
@@ -77,6 +78,7 @@ func TestRender_WritesThePackagesRenderAndNothingElse(t *testing.T) {
 // A render that is already current is reported unchanged, and the file is not
 // written again.
 func TestRender_LeavesACurrentRenderAlone(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	succeeds(t, root, "09", "--render")
@@ -98,6 +100,7 @@ func TestRender_LeavesACurrentRenderAlone(t *testing.T) {
 
 // A dry run reports what the call would do, and writes nothing.
 func TestRender_ADryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	absent := addPackage(t, root, "01_absent", "01", "absent")
 	current := addPackage(t, root, "02_current", "02", "current")
@@ -135,6 +138,7 @@ func TestRender_ADryRunWritesNothing(t *testing.T) {
 // The one-package form fails on a package it cannot load, and on a spec.md it
 // cannot write, and leaves every file of the package as it was.
 func TestRender_FailsOnAPackageItCannotLoadOrWrite(t *testing.T) {
+	t.Parallel()
 	t.Run("load", func(t *testing.T) {
 		root := newRepo(t)
 		dir := pkgDir(root, "09_agent_mode")
@@ -158,6 +162,7 @@ func TestRender_FailsOnAPackageItCannotLoadOrWrite(t *testing.T) {
 // With no package the form renders every package of the spec root in number
 // order, and with --all those under archive/ after them.
 func TestRender_SweepsTheSpecRootAndWithAllTheArchive(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, p := range []struct{ id, name string }{{"10", "c"}, {"02", "a"}, {"03", "b"}} {
 		addPackage(t, root, p.id+"_"+p.name, p.id, p.name)
@@ -196,6 +201,7 @@ func TestRender_SweepsTheSpecRootAndWithAllTheArchive(t *testing.T) {
 // A package the sweep cannot load or write is an entry with its reason, and
 // every other package is rendered all the same.
 func TestRender_SweepGoesOnPastAFailedPackage(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	good := []string{addPackage(t, root, "01_a", "01", "a"), addPackage(t, root, "04_d", "04", "d")}
 	writeFile(t, filepath.Join(addPackage(t, root, "02_b", "02", "b"), "prd.md"), "---\nspec_id: [unclosed\n---\n")
@@ -224,6 +230,7 @@ func TestRender_SweepGoesOnPastAFailedPackage(t *testing.T) {
 // The sweep fails on a spec root it cannot read, and reports an empty list for
 // one that holds no package.
 func TestRender_SweepOfAnUnreadableOrEmptySpecRoot(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
 	writeFile(t, file, "")
 	for name, specsDir := range map[string]string{"missing": filepath.Join(t.TempDir(), "missing"), "a file": file} {
@@ -250,6 +257,7 @@ func TestRender_SweepOfAnUnreadableOrEmptySpecRoot(t *testing.T) {
 
 // The summary counts what was written, what was unchanged and what failed.
 func TestRender_SummaryCountsTheOutcomes(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	addPackage(t, root, "01_absent", "01", "absent")
 	current := addPackage(t, root, "02_current", "02", "current")

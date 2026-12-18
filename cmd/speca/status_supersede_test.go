@@ -14,6 +14,7 @@ import (
 // A package that is superseded or archived cannot replace another, and --force
 // does not change that; the hint names the flag to change.
 func TestStatus_RefusesAReplacingPackageThatIsFinished(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	packageWith(t, root, "03_old", "03", "old", "sealed")
 	packageWith(t, root, "11_a", "11", "a", "superseded")
@@ -35,6 +36,7 @@ func TestStatus_RefusesAReplacingPackageThatIsFinished(t *testing.T) {
 // Superseding writes the banner and the status, records the id in the replacing
 // package, a draft or an active one, and moves the package under archive/.
 func TestStatus_Supersedes(t *testing.T) {
+	t.Parallel()
 	for name, replacingStatus := range map[string]string{"by a draft": "draft", "by an active package": "active"} {
 		t.Run(name, func(t *testing.T) {
 			root := newRepo(t)
@@ -74,6 +76,7 @@ func TestStatus_Supersedes(t *testing.T) {
 // through, with a low warning that names it, the id and why, and the replacing
 // package is left as it was. --force does not reach it.
 func TestStatus_AReplacingPackageThatCannotBeSavedIsAWarning(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		prepare func(t *testing.T, root string) string
 		reason  string
@@ -132,6 +135,7 @@ func TestStatus_AReplacingPackageThatCannotBeSavedIsAWarning(t *testing.T) {
 // rewritten. When the replacing package has the id already, it only moves, and
 // says nothing of a record that was not needed.
 func TestStatus_AMoveOnlySupersedeCallRecordsOnlyAMissingID(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		recorded bool
 		changes  []string
@@ -169,6 +173,7 @@ func TestStatus_AMoveOnlySupersedeCallRecordsOnlyAMissingID(t *testing.T) {
 // it, the old id is in the replacing package's supersedes once, after the ids
 // that were there, which keep their order.
 func TestStatus_TheOldIDIsInTheReplacingPackageExactlyOnce(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		initial string
 		want    []string

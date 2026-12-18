@@ -14,6 +14,7 @@ import (
 // at stage load, naming the directory and the library's reason, with no result
 // and nothing said about the format.
 func TestForms_FailAtLoadOnAPackageTheLibraryRefuses(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	malformedPRD := pkgDir(root, "05_badprd")
 	copyDir(t, fixture("valid_spec"), malformedPRD)
@@ -53,6 +54,7 @@ func TestForms_FailAtLoadOnAPackageTheLibraryRefuses(t *testing.T) {
 // verdict, with what loaded and a high warning that its progress and tasks
 // were not read, which names the migrate form.
 func TestForms_WarnAboutAPackageInAnotherFormatVersion(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	addLegacyPackage(t, root)
 

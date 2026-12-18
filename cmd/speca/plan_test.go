@@ -15,6 +15,7 @@ import (
 // included, an explicit id is moved as named, and the ids come out in plan
 // order.
 func TestResolveTasks(t *testing.T) {
+	t.Parallel()
 	// Plan order is not id order: 4 comes first. The integration task is 6.
 	p := plan(
 		planTask(4, "done", nil), planTask(2, "in_progress", []int{4}), planTask(3, "dropped", nil),
@@ -50,6 +51,7 @@ func TestResolveTasks(t *testing.T) {
 // The allowed moves are applied in plan order, each on the progress the one
 // before returned, and the package that was loaded is left as it was.
 func TestPlanMoves_AppliesTheMovesInPlanOrderOnACopy(t *testing.T) {
+	t.Parallel()
 	p := plan(planTask(1, "pending", nil), planTask(2, "in_progress", nil), planTask(3, "pending", nil))
 	got, refusal := planMoves("pkg", p, taskSpec{ids: []int{3, 1}}, afspec.TaskStateInProgress, false)
 	if refusal != nil {
@@ -78,6 +80,7 @@ func TestPlanMoves_AppliesTheMovesInPlanOrderOnACopy(t *testing.T) {
 // none, is told --force is its way out. --force does not cover in_progress or
 // dropped, and the message says so.
 func TestPlanMoves_RefusesAMoveTheMachineRefuses(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		plan   *afspec.Spec
 		ids    []int
@@ -129,6 +132,7 @@ func TestPlanMoves_RefusesAMoveTheMachineRefuses(t *testing.T) {
 // in depends_on, or the task before it where it states none; for the
 // integration task, every task not done or dropped.
 func TestPlanMoves_WarnsOfAClaimOfATaskThatIsNotReady(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		plan *afspec.Spec
 		ids  []int
@@ -164,6 +168,7 @@ func TestPlanMoves_WarnsOfAClaimOfATaskThatIsNotReady(t *testing.T) {
 
 // The warning is raised by a call that goes ahead, and the claim is written.
 func TestTask_ClaimsATaskThatIsNotReadyWithAWarning(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setTasks(t, dir, planTask(1, "pending", nil), planTask(2, "pending", []int{1}))
@@ -181,6 +186,7 @@ func TestTask_ClaimsATaskThatIsNotReadyWithAWarning(t *testing.T) {
 // change and a high warning of its own, which the summary counts; a task already
 // in the target state has neither. The integration task takes a bypass too.
 func TestTask_ForceUsesTheBypassesOnlyForRefusedMoves(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		tasks   []map[string]any
 		ids     string
@@ -242,6 +248,7 @@ func TestTask_ForceUsesTheBypassesOnlyForRefusedMoves(t *testing.T) {
 // --force on a task already in the target state changes nothing, writes
 // nothing and says nothing.
 func TestTask_ForceOnATaskAlreadyThereIsQuiet(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	setTasks(t, pkgDir(root, "09_agent_mode"), planTask(1, "done", nil))
 	before := snapshot(t, root)
