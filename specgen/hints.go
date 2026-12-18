@@ -13,13 +13,18 @@ import (
 // on disk, beside its verdict (ADR 20).
 
 // generatorHints are the generator's hints on the typed artifact a step
-// submitted: vague words in the criteria of a requirements artifact, and
-// line references in the steps and touches of a tasks artifact.
+// submitted: vague words in the criteria of a requirements artifact and the
+// shapes of their checks that let a wrong implementation through, and line
+// references in the steps and touches of a tasks artifact.
 func generatorHints(step afspec.GenerationStep, artifact any) []afspec.ValidationEntry {
 	switch a := artifact.(type) {
 	case *afspec.RequirementsV3Json:
 		if step == afspec.StepRequirements {
-			return authoring.VagueWords(a)
+			out := authoring.VagueWords(a)
+			out = append(out, authoring.LimitOneSide(a)...)
+			out = append(out, authoring.ForAnyNotProperty(a)...)
+			out = append(out, authoring.UnwantedShared(a)...)
+			return append(out, authoring.MostlyShared(a)...)
 		}
 	case *afspec.TasksV3Json:
 		if step == afspec.StepTasks {

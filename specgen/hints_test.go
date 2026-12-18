@@ -134,4 +134,47 @@ func TestGeneratorHints_NameEachVagueWordOfACriterion(t *testing.T) {
 	if !slices.Equal(msgs, want) {
 		t.Errorf("hints = %q, want %q", msgs, want)
 	}
+
+	// The tasks phase is not sent the hints of the requirements.
+	shared, kind := "REQ-1.1", afspec.CheckKindUnit
+	drawsAll := &afspec.RequirementsV3Json{Requirements: []afspec.Requirement{{Id: "REQ-1", Criteria: []afspec.Criterion{
+		{Id: "REQ-1.1", Action: "for any input, keep at most 3 items", Check: afspec.Check{Kind: &kind}},
+		{Id: "REQ-1.2", Pattern: afspec.CriterionPatternUnwanted, Action: "refuse it", Check: afspec.Check{SameAs: &shared}},
+	}}}}
+	if got := generatorHints(afspec.StepTasks, drawsAll); len(got) != 0 {
+		t.Errorf("the tasks step gets hints on the requirements: %+v", got)
+	}
+}
+
+// A requirements artifact whose checks have a shape that lets a wrong
+// implementation through is sent back once with the hints, and the next
+// submission is accepted with them still standing.
+func TestSubmitRequirements_SendsCheckShapesBackOnce(t *testing.T) {
+	artifacts, _ := loadFixture(t, "01", "test_feature")
+	requirements := deepCopy(t, artifacts[afspec.StepRequirements])
+	unwanted := requirements["requirements"].([]any)[0].(map[string]any)["criteria"].([]any)[1].(map[string]any)
+	unwanted["check"] = map[string]any{"same_as": "REQ-1.1"}
+
+	ws := newWorkspace(t)
+	partial := &afspec.PartialSpec{SpecID: "01", SpecName: "test_feature"}
+	runner, p := fauxRunner(t, ws, toolCall("r1", ArtifactToolName(afspec.StepRequirements), requirements),
+		toolCall("r2", PatchToolName(afspec.StepRequirements), map[string]any{"operations": []any{}}))
+	if _, _, err := (&agentAuthor{runner: runner}).GenerateArtifact(context.Background(), artifactRequest{
+		Step: afspec.StepRequirements, SpecID: "01", SpecName: "test_feature", Root: ws.Root(), PRD: "## Intent\n\nx\n", Partial: partial,
+	}); err != nil {
+		t.Fatalf("GenerateArtifact: %v", err)
+	}
+	if partial.Requirements == nil {
+		t.Fatal("the requirements kept as they were are not recorded")
+	}
+	requests := p.Requests()
+	if len(requests) != 2 {
+		t.Fatalf("%d requests reached the model, want the submission and the one sent back", len(requests))
+	}
+	review := transcript(requests[1])
+	for _, want := range []string{"check_unwanted_shared", "REQ-1.2", "REQ-1.1"} {
+		if !strings.Contains(review, want) {
+			t.Errorf("the requirements sent back lack %q:\n%s", want, review)
+		}
+	}
 }

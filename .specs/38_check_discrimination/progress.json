@@ -3,7 +3,7 @@
   "spec_id": "38",
   "spec_name": "check_discrimination",
   "schema_version": 3,
-  "updated_at": "2026-12-18T10:27:29Z",
+  "updated_at": "2026-12-18T10:31:13Z",
   "tasks": [
     {
       "id": 1,
@@ -104,7 +104,25 @@
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./specgen:TestSubmitRequirements_SendsCheckShapesBackOnce",
+              "failed": {
+                "at": "2026-12-18T10:28:13Z",
+                "tree": "d0ebde4c6fe41f92ed2577687cd99693a04b76ad"
+              },
+              "passed": {
+                "at": "2026-12-18T10:31:11Z",
+                "tree": "2ee17323a4f68eeae996ac350e4ba27bf2c76e00"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,
