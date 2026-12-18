@@ -52,7 +52,11 @@ that the test really failed there, or still does.
   `speca --replay-red --task N` rebuilds each run in a temporary directory
   (the commit's files, then the patch), confirms the tree id, runs the
   tests there and answers `reproduced` when every one fails again; it
-  writes nothing under the repository.
+  writes nothing under the repository. The commit's files are checked out
+  from an index of their own (`git read-tree`, then `git checkout-index`),
+  not exported with `git archive`, which applies the `export-ignore` and
+  `export-subst` attributes and so rebuilds another tree in a repository
+  that uses them.
 
 ## Consequences
 

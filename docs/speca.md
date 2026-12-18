@@ -886,7 +886,10 @@ The replay form answers whether a task's tests still fail on the trees they
 were recorded failing on. It groups the task's tests by their failing run,
 one run per distinct commit and patch, in the order the tests first name it,
 and for each run makes a directory under the system's temporary directory,
-exports the commit into it (`git archive` piped to `tar`), applies the stored
+writes the commit's files into it as the commit holds them (read into an
+index of its own and checked out with `git checkout-index`, so that the
+`export-ignore` and `export-subst` attributes a `git archive` applies change
+nothing), applies the stored
 patch with `git apply --binary`, reads its tree id as the gate does, the
 package's `progress.json` and `red/` left out, and runs the run's tests there
 through the package's runner under `--timeout`. Every directory it makes is
