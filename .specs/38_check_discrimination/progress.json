@@ -3,7 +3,7 @@
   "spec_id": "38",
   "spec_name": "check_discrimination",
   "schema_version": 3,
-  "updated_at": "2026-12-18T10:46:02Z",
+  "updated_at": "2026-12-18T10:48:27Z",
   "tasks": [
     {
       "id": 1,
@@ -298,7 +298,33 @@
     },
     {
       "id": 5,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid",
+              "passed": {
+                "at": "2026-12-18T10:48:23Z",
+                "tree": "e9b83b3a05614fe0bae89f7d752e15f36bf8f28c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "PATH-2",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_RecordsAnUnresolvedDiscriminationFindingAndStillActivates",
+              "passed": {
+                "at": "2026-12-18T10:48:23Z",
+                "tree": "e9b83b3a05614fe0bae89f7d752e15f36bf8f28c"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
