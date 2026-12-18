@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
@@ -111,18 +112,45 @@ func rewritePatch(t *testing.T, r *evidenceRepo, covers, test, old, new string) 
 }
 
 // A test that passes on the tree it was recorded failing on is not
-// reproduced, and the replay names it.
+// reproduced, and the replay names it, whatever else kept a test of the task
+// from running.
 func TestReplay_NamesATestThatPassesOnItsRebuiltTree(t *testing.T) {
 	r := newReplayRepo(t)
-	r.answer(t, map[string]string{"T1": "fail"})
-	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}})); code != cli.ExitOK {
+	r.answer(t, map[string]string{"T1": "fail", "T2": "fail"})
+	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}}, entry{Covers: "REQ-1.2", Tests: []string{"T2"}})); code != cli.ExitOK {
 		t.Fatalf("code %d, error %+v", code, env.Error)
 	}
 	rewritePatch(t, r, "REQ-1.1", "T1", "+T1 fail", "+T1 pass")
+	rewritePatch(t, r, "REQ-1.1", "T1", "+T2 fail", "+T2 error")
 	got := r.replay(t, "1")
-	if got.Verdict != "not_reproduced" || !strings.Contains(got.Reason, "T1") || len(got.Runs) != 1 || got.Runs[0].TreeMatches ||
-		statuses(got.Runs[0])["T1"] != "pass" {
-		t.Errorf("replay %+v; want not_reproduced naming T1, on a tree that does not match", got)
+	if got.Verdict != "not_reproduced" || !strings.Contains(got.Reason, "T1") || !strings.Contains(got.Reason, "T2") || len(got.Runs) != 1 ||
+		got.Runs[0].TreeMatches || !maps.Equal(statuses(got.Runs[0]), map[string]string{"T1": "pass", "T2": "error"}) {
+		t.Errorf("replay %+v; want not_reproduced naming T1 and T2's error, on a tree that does not match", got)
+	}
+}
+
+// A tar that fails before it reads the archive ends the export with its
+// error, and git archive, writing more than a pipe holds, is not left
+// blocked on it.
+func TestReplay_EndsAnExportWhoseTarFails(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "large"), strings.Repeat("x", 4<<20))
+	gitInit(t, root)
+	commit := git(t, root, "rev-parse", "HEAD")
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "tar"), []byte("#!/bin/sh\necho tar is broken >&2\nexit 2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	done := make(chan error, 1)
+	go func() { done <- exportCommit(root, commit, t.TempDir()) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "tar is broken") {
+			t.Errorf("the export answers %v; want tar's error", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the export is still running 30 seconds after tar failed")
 	}
 }
 

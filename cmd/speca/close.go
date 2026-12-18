@@ -59,7 +59,7 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 	var ran testRun
 	if len(tests) > 0 {
 		var failure *cli.ErrorInfo
-		if ran, failure = c.runEvidenceTests(name, spec, tests); failure != nil {
+		if ran, failure = c.runEvidenceTests(name, spec, tests, false); failure != nil {
 			return "", failure
 		}
 	}

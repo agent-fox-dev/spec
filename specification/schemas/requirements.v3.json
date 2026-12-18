@@ -44,7 +44,7 @@
       "allOf": [
         {
           "if": { "required": ["same_as"] },
-          "then": { "not": { "anyOf": [ { "required": ["kind"] }, { "required": ["setup"] }, { "required": ["pseudocode"] }, { "required": ["environment"] } ] } },
+          "then": { "not": { "anyOf": [ { "required": ["kind"] }, { "required": ["setup"] }, { "required": ["pseudocode"] } ] }, "properties": { "environment": false } },
           "else": { "required": ["kind"] }
         }
       ]

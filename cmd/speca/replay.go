@@ -220,17 +220,25 @@ func exportCommit(top, commit, dir string) error {
 	archive := exec.Command("git", "-C", top, "archive", "--format=tar", commit)
 	archive.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	untar := exec.Command("tar", "-x", "-f", "-", "-C", dir)
-	pipe, err := archive.StdoutPipe()
+	// The pipe's ends belong to the two processes alone: with the read end
+	// still open here, a tar that ends early would leave git archive blocked
+	// on a full pipe instead of ending it with a broken one.
+	read, write, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	untar.Stdin = pipe
+	archive.Stdout, untar.Stdin = write, read
 	var archiveErr, untarErr bytes.Buffer
 	archive.Stderr, untar.Stderr = &archiveErr, &untarErr
-	if err := archive.Start(); err != nil {
+	err = archive.Start()
+	_ = write.Close()
+	if err != nil {
+		_ = read.Close()
 		return err
 	}
-	if err := untar.Run(); err != nil {
+	err = untar.Run()
+	_ = read.Close()
+	if err != nil {
 		_ = archive.Wait()
 		return fmt.Errorf("tar: %v: %s", err, strings.TrimSpace(untarErr.String()))
 	}

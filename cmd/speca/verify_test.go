@@ -793,6 +793,35 @@ func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
 	}
 }
 
+// A test of an environment whose every criterion a later package amends is
+// listed amended, like any other, and not held to its record: it fails no
+// verdict under --strict-environments.
+func TestVerifyEvidence_ListsAnAmendedTestOfAnEnvironmentAmended(t *testing.T) {
+	a, _ := envRepo(t, map[string]string{"REQ-1.1": "cluster"},
+		entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC"}}, entry{Covers: "REQ-1.2", Tests: []string{"./a:TestG"}})
+	a.answer(t, "run", map[string][]string{"./a:TestG": {"pass"}})
+	later := addPackage(t, a.root, "06_b", "06", "b")
+	amendCriterion(t, later, "REQ-2.1", "05:REQ-1.1")
+	activate(t, later)
+	for _, form := range [][]string{{"05", "--verify-evidence"}, {"--verify-evidence", "--all"}} {
+		env, code, _ := run(t, append([]string{"--dir", a.root, "--strict-environments"}, form...)...)
+		check := result(t, env).EvidenceCheck
+		var pkg envelope.EvidenceCheckPackage
+		if all := result(t, env).EvidenceCheckAll; all != nil {
+			check = &envelope.EvidenceCheck{Verdict: all.Verdict, Reason: all.Reason}
+			pkg = all.Packages[0]
+		} else if check != nil {
+			pkg = envelope.EvidenceCheckPackage{Verdict: check.Verdict, Tasks: check.Tasks, Environments: check.Environments}
+		}
+		if code != cli.ExitOK || check == nil || check.Verdict != "pass" {
+			t.Fatalf("%v: code %d, error %+v, verdict %+v; want pass", form, code, env.Error, check)
+		}
+		if got := checkedTest(pkg, "./a:TestC"); got.Status != "amended" || !slices.Equal(got.AmendedBy, []string{"06:REQ-2.1"}) || len(pkg.Environments) != 0 {
+			t.Errorf("%v: ./a:TestC %+v, environments %+v; want amended by 06:REQ-2.1, and no record counted", form, got, pkg.Environments)
+		}
+	}
+}
+
 // envRepo is a git work tree holding the package 05_a, active with its
 // contract hash, whose criteria's checks name the environments given and
 // whose task 1 is done on the evidence given, its tests run by the stub

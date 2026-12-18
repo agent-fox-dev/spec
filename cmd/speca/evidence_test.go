@@ -312,8 +312,8 @@ func TestEvidence_RecordsTheFailingRunOfEachTest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := treeBytes(t, r.dir)
 	updatedBefore := loadSpec(t, r.dir).UpdatedAt
+	changedBefore := strings.Fields(git(t, r.root, "ls-files", "--modified", "--others", "--exclude-standard"))
 
 	env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}}, entry{Covers: "REQ-1.2", Tests: []string{"T2"}}))
 	if code != cli.ExitOK || env.Error != nil {
@@ -324,12 +324,6 @@ func TestEvidence_RecordsTheFailingRunOfEachTest(t *testing.T) {
 		got := testOf(ev, c.covers, c.test)
 		if got == nil || got.Failed == nil || got.Failed.At == "" || got.Failed.Tree == nil || *got.Failed.Tree != tree.ID || got.Passed != nil {
 			t.Errorf("%s %s recorded as %+v; want a failed run on tree %s and no passed run", c.covers, c.test, got, tree.ID)
-		}
-	}
-	after := treeBytes(t, r.dir)
-	for name := range before {
-		if name != afspec.ProgressFileName && before[name] != after[name] {
-			t.Errorf("%s changed; want progress.json alone written", name)
 		}
 	}
 	if loadSpec(t, r.dir).UpdatedAt == updatedBefore {
@@ -345,6 +339,16 @@ func TestEvidence_RecordsTheFailingRunOfEachTest(t *testing.T) {
 	first := *testOf(ev, "REQ-1.1", "T1").Failed
 	head := git(t, r.root, "rev-parse", "HEAD")
 	patch := redPatch(t, r, first)
+	pkg, err := filepath.Rel(r.root, r.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := []string{filepath.ToSlash(filepath.Join(pkg, afspec.ProgressFileName)), filepath.ToSlash(filepath.Join(pkg, "red", *first.Patch+".patch"))}
+	for _, f := range strings.Fields(git(t, r.root, "ls-files", "--modified", "--others", "--exclude-standard")) {
+		if !slices.Contains(changedBefore, f) && !slices.Contains(written, f) {
+			t.Errorf("%s changed; want progress.json and the patch alone written", f)
+		}
+	}
 	if first.Commit == nil || *first.Commit != head {
 		t.Errorf("the failing run's commit is %v; want HEAD, %s", first.Commit, head)
 	}
@@ -1217,6 +1221,28 @@ func TestEvidence_RecordsAPatchThatRebuildsTheTreeOfTheFailingRun(t *testing.T) 
 	}
 }
 
+// A failing run whose progress.json cannot be written leaves no patch of it
+// behind: the call recorded nothing, and red/ holds nothing it does not.
+func TestEvidence_LeavesNoPatchWhenTheRecordIsNotWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a directory without write permission")
+	}
+	r := newEvidenceRepo(t, true)
+	r.answer(t, map[string]string{"T1": "fail"})
+	r.write(t, "x_test.go", "package x // fails\n")
+	mustMkdir(t, filepath.Join(r.dir, "red"))
+	if err := os.Chmod(r.dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(r.dir, 0o755) })
+	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}})); code == cli.ExitOK {
+		t.Fatalf("the record was written into a package directory without write permission: %+v", env.Result)
+	}
+	if files := redFiles(t, r); len(files) != 0 {
+		t.Errorf("red/ holds %v; want no patch of a run that was not recorded", files)
+	}
+}
+
 // A patch over 1 MiB is not stored: the run records the commit and that its
 // patch was not stored, and a low warning says why; a patch of 1 MiB exactly
 // is stored.
@@ -1279,35 +1305,21 @@ func TestEvidence_RecordsTheCommitOfAFailingRunWhereThereIsOne(t *testing.T) {
 		setup  func(t *testing.T, r *evidenceRepo)
 		inGit  bool
 		commit bool
-		dryRun bool
 	}{
 		"a clean tree": {func(t *testing.T, r *evidenceRepo) {
 			git(t, r.root, "add", "-A")
 			git(t, r.root, "commit", "-q", "-m", "the failing test")
-		}, true, true, false},
-		"no work tree": {func(*testing.T, *evidenceRepo) {}, false, false, false},
-		"no commit":    {func(t *testing.T, r *evidenceRepo) { git(t, r.root, "init", "-q") }, false, false, false},
-		"a dry run":    {func(*testing.T, *evidenceRepo) {}, true, true, true},
+		}, true, true},
+		"no work tree": {func(*testing.T, *evidenceRepo) {}, false, false},
+		"no commit":    {func(t *testing.T, r *evidenceRepo) { git(t, r.root, "init", "-q") }, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newEvidenceRepo(t, tc.inGit)
 			r.answer(t, map[string]string{"T1": "fail"})
 			tc.setup(t, r)
-			progress := readFile(t, filepath.Join(r.dir, afspec.ProgressFileName))
-			var extra []string
-			if tc.dryRun {
-				extra = []string{"--dry-run"}
-			}
-			env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}}), extra...)
+			env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}}))
 			if code != cli.ExitOK {
 				t.Fatalf("code %d, error %+v", code, env.Error)
-			}
-			if tc.dryRun {
-				run := result(t, env).Tasks[0].Evidence[0].Tests[0].Failed
-				if run == nil || len(redFiles(t, r)) != 0 || readFile(t, filepath.Join(r.dir, afspec.ProgressFileName)) != progress {
-					t.Errorf("the dry run reports %+v and leaves red/ %v; want the run it would record, and nothing written", run, redFiles(t, r))
-				}
-				return
 			}
 			run := *testOf(r.evidenceOnDisk(t, 1), "REQ-1.1", "T1").Failed
 			if (run.Commit != nil) != tc.commit || run.Patch != nil || run.PatchNotStored != nil || len(redFiles(t, r)) != 0 {

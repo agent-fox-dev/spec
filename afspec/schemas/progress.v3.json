@@ -77,7 +77,7 @@
         "patch_not_stored": { "type": "boolean", "const": true, "description": "On a failing run whose patch was larger than 1 MiB: true, and no patch was stored." }
       },
       "required": ["at"],
-      "not": { "required": ["patch", "patch_not_stored"] },
+      "dependentSchemas": { "patch_not_stored": { "properties": { "patch": false } } },
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
       "additionalProperties": false
     },

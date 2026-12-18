@@ -367,15 +367,14 @@ func collectEvidence(name string, spec *afspec.Spec, bound bool, amendments map[
 			}
 		}
 	}
+	// An amended test is listed amended wherever its check runs; one that
+	// only an environment runs is not run here.
 	p.tests = slices.DeleteFunc(p.tests, func(test string) bool {
-		if !here[test] {
-			return true
-		}
 		by := amendedBy(spec.SpecID, covers[test], amendments)
 		if by != nil {
 			p.amended[test] = by
 		}
-		return by != nil
+		return by != nil || !here[test]
 	})
 	return p
 }

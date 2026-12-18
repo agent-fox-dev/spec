@@ -362,7 +362,7 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 			}
 		}
 	}
-	ran, failure := c.runEvidenceTests(name, spec, tests)
+	ran, failure := c.runEvidenceTests(name, spec, tests, true)
 	if failure != nil {
 		return c.refused(dir, spec, failure)
 	}
@@ -392,21 +392,8 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	spec.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	spec.Progress.UpdatedAt = spec.UpdatedAt
 	validity := validateWritten(spec, afspec.ProgressFileName)
-	if runs.fresh && len(ran.patch) > maxRedPatch {
-		ran.warnings = append(ran.warnings, plannedWarning{cli.WarnEvidenceRedNotStored, "low", fmt.Sprintf(
-			"task %d: the patch of the failing run's working tree against its commit is %d bytes, more than the %d a patch is stored at: "+
-				"the run records its commit and patch_not_stored, and no patch", id, len(ran.patch), maxRedPatch)})
-	}
-	if !c.opts.dryRun {
-		if runs.fresh {
-			if err := storeRedPatch(spec, ran.patch); err != nil {
-				return c.refused(dir, spec, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
-					Message: fmt.Sprintf("%s: the patch of the failing run could not be written, and nothing was recorded: %v", name, err)})
-			}
-		}
-		if failure := writeProgress(spec, name); failure != nil {
-			return c.onDisk(dir, failure)
-		}
+	if r, failure := c.writeEvidence(dir, name, spec, id, &ran, runs.fresh); failure != nil || r != nil {
+		return r, failure
 	}
 	for _, w := range ran.warnings {
 		c.run.Warn(w.code, w.severity, "%s", w.message)
@@ -420,6 +407,37 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 			Why: "the same call without --dry-run, which records this evidence"}}
 	}
 	return r, nil
+}
+
+// writeEvidence writes the evidence the call records: the patch of a failing
+// run it records first, then progress.json, and the patch is taken back when
+// progress.json is not written, so that red/ holds no patch nothing records.
+// It writes nothing on a dry run, and warns of a patch too large to store. A
+// result or a failure it returns is the call's answer.
+func (c *call) writeEvidence(dir, name string, spec *afspec.Spec, id int, ran *testRun, fresh bool) (*Result, *cli.ErrorInfo) {
+	if fresh && len(ran.patch) > maxRedPatch {
+		ran.warnings = append(ran.warnings, plannedWarning{cli.WarnEvidenceRedNotStored, "low", fmt.Sprintf(
+			"task %d: the patch of the failing run's working tree against its commit is %d bytes, more than the %d a patch is stored at: "+
+				"the run records its commit and patch_not_stored, and no patch", id, len(ran.patch), maxRedPatch)})
+	}
+	if c.opts.dryRun {
+		return nil, nil
+	}
+	var stored string
+	if fresh {
+		var err error
+		if stored, err = storeRedPatch(spec, ran.patch); err != nil {
+			return c.refused(dir, spec, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
+				Message: fmt.Sprintf("%s: the patch of the failing run could not be written, and nothing was recorded: %v", name, err)})
+		}
+	}
+	if failure := writeProgress(spec, name); failure != nil {
+		if stored != "" {
+			_ = os.Remove(stored)
+		}
+		return c.onDisk(dir, failure)
+	}
+	return nil, nil
 }
 
 // failingRun is the record of a test seen failing in the run: when and on
@@ -442,20 +460,23 @@ func (ran testRun) failingRun() *afspec.EvidenceRun {
 }
 
 // storeRedPatch writes the patch of a failing run to the package's red/,
-// named by its SHA-256, unless it is empty, too large, or there already.
-func storeRedPatch(spec *afspec.Spec, patch []byte) error {
+// named by its SHA-256, unless it is empty, too large, or there already, and
+// returns the path of the file it wrote, "" when it wrote none. The file is
+// written whole or not at all, since one that is there is never written
+// again.
+func storeRedPatch(spec *afspec.Spec, patch []byte) (string, error) {
 	if len(patch) == 0 || len(patch) > maxRedPatch {
-		return nil
+		return "", nil
 	}
 	sum := sha256.Sum256(patch)
 	path := filepath.Join(spec.Dir, redDir, hex.EncodeToString(sum[:])+".patch")
 	if _, err := os.Stat(path); err == nil {
-		return nil
+		return "", nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+	if err := cli.WriteAtomic(path, patch); err != nil {
+		return "", err
 	}
-	return os.WriteFile(path, patch, 0o644)
+	return path, nil
 }
 
 // takesEvidence refuses a package that does not require evidence, and a task
@@ -528,7 +549,9 @@ const redDir = "red"
 // gate's state directory. It reads the tree id first, since the tests may
 // change the tree, and leaves the package's progress.json out of it: speca
 // writes that file between the failing run and the passing one (ADR 35). A run that could not reach its end is the failure.
-func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) (testRun, *cli.ErrorInfo) {
+// With withPatch, the run also holds the patch of the tree against its
+// commit, which only a failing run records.
+func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string, withPatch bool) (testRun, *cli.ErrorInfo) {
 	repo, at := c.root, time.Now().UTC().Format(time.RFC3339)
 	var tree, commit *string
 	var patch []byte
@@ -536,6 +559,8 @@ func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) 
 		repo, tree = snap.Top, &snap.ID
 		if snap.Commit != "" {
 			commit = &snap.Commit
+		}
+		if snap.Commit != "" && withPatch {
 			if patch, err = snap.Diff(snap.Commit, nil, ownFiles(spec)); err != nil {
 				snap.Close()
 				return testRun{}, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
