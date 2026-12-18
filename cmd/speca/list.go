@@ -27,8 +27,11 @@ func list(c *call) (*Result, *cli.ErrorInfo) {
 	}
 	packages := []envelope.PackageInfo{}
 	writable := map[string]bool{}
+	// One call reads one work tree: the packages share its snapshot.
+	recs := newRecords()
+	defer recs.close()
 	for _, d := range dirs {
-		info, canWrite := c.entry(d.path, d.archived)
+		info, canWrite := c.entry(d.path, d.archived, recs)
 		packages = append(packages, info)
 		writable[info.SpecDir] = canWrite
 	}
@@ -88,18 +91,19 @@ func (c *call) archiveDirs(what string) []packageDir {
 // which an entry has no field for. One that fails to load is described by its
 // directory and the library's reason alone, whether or not it is in the
 // archive: where it was is in its path.
-func (c *call) entry(path string, archived bool) (info envelope.PackageInfo, writable bool) {
+func (c *call) entry(path string, archived bool, recs *records) (info envelope.PackageInfo, writable bool) {
 	info = envelope.PackageInfo{SpecDir: specpkg.Display(path, c.root)}
 	spec, err := afspec.LoadSpec(path)
 	if err != nil {
 		info.LoadError = err.Error()
 		return info, false
 	}
-	return packageInfo(info.SpecDir, spec, archived), specpkg.Writable(spec)
+	return packageInfo(info.SpecDir, spec, archived, recs), specpkg.Writable(spec)
 }
 
-// packageInfo is the entry of a package that loaded, shown as dir.
-func packageInfo(dir string, spec *afspec.Spec, archived bool) envelope.PackageInfo {
+// packageInfo is the entry of a package that loaded, shown as dir, its
+// environments judged with recs (nil: records of its own).
+func packageInfo(dir string, spec *afspec.Spec, archived bool, recs *records) envelope.PackageInfo {
 	info := envelope.PackageInfo{SpecDir: dir}
 	valid := spec.Validate().Valid
 	info.SpecID, info.SpecName, info.Title, info.Status = spec.SpecID, spec.SpecName, spec.Title, spec.Status
@@ -111,6 +115,6 @@ func packageInfo(dir string, spec *afspec.Spec, archived bool) envelope.PackageI
 	}
 	info.Archived = archived
 	info.EvidenceSummary = evidenceSummary(spec)
-	info.Environments = environmentsOf(spec)
+	info.Environments = environmentsOf(spec, recs)
 	return info
 }

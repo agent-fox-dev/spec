@@ -90,8 +90,7 @@ func (r *run) versions() *envelope.ErrorInfo {
 		return failure("preflight", "environment", "--strict-skills: %s", problem)
 	}
 	if code != "" {
-		r.warnings = append(r.warnings, envelope.Warning{Code: code, Severity: envelope.SeverityHigh, Stage: "preflight", Message: problem})
-		fmt.Fprintf(r.stderr, "%s: warning: %s\n", tool, problem)
+		r.warn(code, envelope.SeverityHigh, "preflight", problem)
 	}
 	return nil
 }

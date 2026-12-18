@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -446,9 +447,7 @@ func (c *converter) rekey(ext map[string]extensionSet, fm *prdFrontmatter) map[s
 		}
 	}
 	front := map[string]any{}
-	for k, v := range fm.Extensions {
-		front[k] = v
-	}
+	maps.Copy(front, fm.Extensions)
 	if owner := stringOf(fm.Raw["owner"]); owner != "" {
 		front["x-owner"] = owner
 	}
@@ -468,11 +467,7 @@ func withGlossarySection(body string, glossary map[string]string) string {
 	if len(glossary) == 0 {
 		return body
 	}
-	terms := make([]string, 0, len(glossary))
-	for term := range glossary {
-		terms = append(terms, term)
-	}
-	sort.Strings(terms)
+	terms := slices.Sorted(maps.Keys(glossary))
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(body, "\n"))
 	b.WriteString("\n\n## Glossary\n\n")

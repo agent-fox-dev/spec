@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -574,11 +575,7 @@ func (c *counter) snapshot() map[string]int {
 	if len(c.n) == 0 {
 		return nil
 	}
-	out := make(map[string]int, len(c.n))
-	for k, v := range c.n {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(c.n)
 }
 
 func firstLine(s string, limit int) string {

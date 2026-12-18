@@ -35,12 +35,12 @@ func NewHome() (string, func(), error) {
 	if err != nil {
 		return "", nil, err
 	}
-	return dir, func() { removeAll(dir) }, nil
+	return dir, func() { RemoveAll(dir) }, nil
 }
 
-// removeAll removes dir with everything in it, making its directories
+// RemoveAll removes dir with everything in it, making its directories
 // writable first where a command left them read-only (Go's module cache does).
-func removeAll(dir string) {
+func RemoveAll(dir string) {
 	if os.RemoveAll(dir) == nil {
 		return
 	}

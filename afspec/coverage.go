@@ -1,6 +1,6 @@
 package afspec
 
-import "sort"
+import "slices"
 
 // CoverageReport lists the criteria whose check resolves and the paths that
 // carry a smoke check (Covered), and those that do not (Uncovered), in
@@ -109,7 +109,7 @@ func (s *Spec) ComputeTraceability() TraceabilityMatrix {
 		for _, c := range r.Criteria {
 			tasks := append([]int{}, tasksFor[c.Id]...)
 			tasks = append(tasks, tasksFor[r.Id]...)
-			sort.Ints(tasks)
+			slices.Sort(tasks)
 			var check string
 			switch {
 			case c.Check.SameAs != nil:
@@ -118,7 +118,7 @@ func (s *Spec) ComputeTraceability() TraceabilityMatrix {
 				check = string(*c.Check.Kind)
 			}
 			matrix.Links = append(matrix.Links, TraceLink{
-				Kind: "criterion", ID: c.Id, Check: check, Tasks: dedupeInts(tasks), Covered: covered[c.Id], Owned: len(tasks) > 0,
+				Kind: "criterion", ID: c.Id, Check: check, Tasks: slices.Compact(tasks), Covered: covered[c.Id], Owned: len(tasks) > 0,
 			})
 		}
 	}
@@ -133,14 +133,4 @@ func (s *Spec) ComputeTraceability() TraceabilityMatrix {
 	}
 
 	return matrix
-}
-
-func dedupeInts(in []int) []int {
-	out := make([]int, 0, len(in))
-	for _, v := range in {
-		if len(out) == 0 || out[len(out)-1] != v {
-			out = append(out, v)
-		}
-	}
-	return out
 }

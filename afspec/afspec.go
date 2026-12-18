@@ -345,34 +345,19 @@ func (s *Spec) checkWritable() error {
 		return err
 	}
 	if endsWork(s.Status) {
-		return &LifecycleError{
-			Msg: fmt.Sprintf("cannot save spec in %s state", s.Status),
-			Err: &SpecError{Msg: fmt.Sprintf("cannot save spec in %s state", s.Status)},
-		}
+		return lifecycleErrorf("cannot save spec in %s state", s.Status)
 	}
 
 	// For active specs with a stored immutable snapshot, reject mutations to
 	// spec_id, spec_name, and created_at (Section 9: immutable after creation).
 	if s.Status == "active" && s.loaded != nil {
-		if s.SpecID != s.loaded.SpecID {
-			msg := fmt.Sprintf("cannot mutate immutable field spec_id on active spec (was %q, now %q)", s.loaded.SpecID, s.SpecID)
-			return &LifecycleError{
-				Msg: msg,
-				Err: &SpecError{Msg: msg},
-			}
-		}
-		if s.SpecName != s.loaded.SpecName {
-			msg := fmt.Sprintf("cannot mutate immutable field spec_name on active spec (was %q, now %q)", s.loaded.SpecName, s.SpecName)
-			return &LifecycleError{
-				Msg: msg,
-				Err: &SpecError{Msg: msg},
-			}
-		}
-		if s.CreatedAt != s.loaded.CreatedAt {
-			msg := fmt.Sprintf("cannot mutate immutable field created_at on active spec (was %q, now %q)", s.loaded.CreatedAt, s.CreatedAt)
-			return &LifecycleError{
-				Msg: msg,
-				Err: &SpecError{Msg: msg},
+		for _, f := range []struct{ field, was, now string }{
+			{"spec_id", s.loaded.SpecID, s.SpecID},
+			{"spec_name", s.loaded.SpecName, s.SpecName},
+			{"created_at", s.loaded.CreatedAt, s.CreatedAt},
+		} {
+			if f.was != f.now {
+				return lifecycleErrorf("cannot mutate immutable field %s on active spec (was %q, now %q)", f.field, f.was, f.now)
 			}
 		}
 	}

@@ -99,7 +99,7 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 		}
 	}
 	r.EvidenceSummary = evidenceSummary(spec)
-	r.Environments = environmentsOf(spec)
+	r.Environments = environmentsOf(spec, nil)
 	r.TaskCounts = countTasks(spec)
 	if next, ok := spec.NextTask(); ok {
 		info := specpkg.TaskInfo(spec, *next)
@@ -118,8 +118,9 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 // are current: every task that owns the criterion is done, it has evidence,
 // and every test of that evidence has a pass recorded there that is not
 // stale. It is nil when no check names an environment. The report and the
-// list give the same counts.
-func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
+// list give the same counts; recs are the records a call shares, nil for
+// records of this package alone.
+func environmentsOf(spec *afspec.Spec, recs *records) []envelope.EnvironmentCriteria {
 	type recorded struct {
 		task int
 		*afspec.EnvironmentRun
@@ -159,8 +160,11 @@ func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
 	if len(criteria) == 0 {
 		return nil
 	}
-	records := newRecords()
-	defer records.close()
+	records := recs
+	if records == nil {
+		records = newRecords()
+		defer records.close()
+	}
 	counts := map[string]*envelope.EnvironmentCriteria{}
 	for _, h := range criteria {
 		c, ok := counts[h.env]

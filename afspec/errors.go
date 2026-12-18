@@ -57,6 +57,13 @@ func (e *LifecycleError) Error() string {
 	return fmt.Sprintf("lifecycle error: %s", e.Msg)
 }
 
+// lifecycleErrorf is the LifecycleError whose message, and whose wrapped
+// SpecError's, is the one formatted.
+func lifecycleErrorf(format string, args ...any) *LifecycleError {
+	msg := fmt.Sprintf(format, args...)
+	return &LifecycleError{Msg: msg, Err: &SpecError{Msg: msg}}
+}
+
 func (e *LifecycleError) Unwrap() error {
 	return e.Err
 }

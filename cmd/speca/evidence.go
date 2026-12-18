@@ -555,13 +555,13 @@ func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string, 
 	repo, at := c.root, time.Now().UTC().Format(time.RFC3339)
 	var tree, commit *string
 	var patch []byte
-	if snap, err := gate.Snap(c.root, ownFiles(spec)...); err == nil {
+	if snap, err := gate.Snap(c.root, ownFiles(spec.Dir)...); err == nil {
 		repo, tree = snap.Top, &snap.ID
 		if snap.Commit != "" {
 			commit = &snap.Commit
 		}
 		if snap.Commit != "" && withPatch {
-			if patch, err = snap.Diff(snap.Commit, nil, ownFiles(spec)); err != nil {
+			if patch, err = snap.Diff(snap.Commit, nil, nil); err != nil {
 				snap.Close()
 				return testRun{}, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
 					Message: fmt.Sprintf("%s: the changes of the working tree could not be read, and nothing was written: %v", name, err)}

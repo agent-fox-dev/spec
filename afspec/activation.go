@@ -1,7 +1,6 @@
 package afspec
 
 import (
-	"fmt"
 	"maps"
 	"strings"
 )
@@ -70,7 +69,6 @@ func (s *Spec) activationError() error {
 	if len(fields) == 0 {
 		return nil
 	}
-	msg := fmt.Sprintf("activation drift detected: the frontmatter no longer says what the package was activated with (%s)",
+	return lifecycleErrorf("activation drift detected: the frontmatter no longer says what the package was activated with (%s)",
 		strings.Join(fields, ", "))
-	return &LifecycleError{Msg: msg, Err: &SpecError{Msg: msg}}
 }
