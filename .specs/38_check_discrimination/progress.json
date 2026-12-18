@@ -3,11 +3,104 @@
   "spec_id": "38",
   "spec_name": "check_discrimination",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-18T10:27:29Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestLimitOneSide_NamesALimitWhoseCheckDoesNotAssertBothSides",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestForAnyNotProperty_NamesAForAnyCriterionWithoutAPropertyCheck",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestUnwantedShared_NamesAnUnwantedCriterionWithASharedCheck",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestMostlyShared_NamesAPackageWhoseCriteriaMostlyShareChecks",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.5",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestHints_OrdersRequirementsThenLinesThenCommands",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            },
+            {
+              "test": "./cmd/speca:TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,
