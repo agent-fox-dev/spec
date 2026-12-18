@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"math/rand/v2"
 	"os"
@@ -586,5 +587,113 @@ func TestVerifyEvidence_AllGoesOnPastAPackageItCannotCheck(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// checked is what either verify form answered for the one package of a
+// root, with the flaky tests of the call.
+type checked struct {
+	verdict, reason string
+	counts          envelope.EvidenceCounts
+	flaky           []envelope.EvidenceFlakyTest
+	pkg             envelope.EvidenceCheckPackage
+}
+
+// verifyBoth runs the one-package form on 05, or with all the --all form,
+// and returns what it answered for 05, the verdict and reason of the call.
+func (a *allRoot) verifyBoth(t *testing.T, all bool) checked {
+	t.Helper()
+	if all {
+		check, _ := a.verifyAll(t)
+		return checked{check.Verdict, check.Reason, check.Packages[0].Counts, check.Flaky, check.Packages[0]}
+	}
+	env, code, _ := run(t, "--dir", a.root, "05", "--verify-evidence")
+	check := result(t, env).EvidenceCheck
+	if code != cli.ExitOK || check == nil {
+		t.Fatalf("code %d, error %+v", code, env.Error)
+	}
+	return checked{check.Verdict, check.Reason, check.Counts, check.Flaky,
+		envelope.EvidenceCheckPackage{Verdict: check.Verdict, Counts: check.Counts, Tasks: check.Tasks}}
+}
+
+// A recorded test that does not pass is run once more, alone: when it passes
+// then, it is flaky, listed with its package and counted, and does not fail
+// the package; when it does not, it keeps the status of its first run.
+func TestVerifyEvidence_RunsATestThatDidNotPassAgainAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		statuses []string
+		status   string
+		verdict  string
+	}{
+		"fail, then pass":     {[]string{"fail", "pass"}, "flaky", "pass"},
+		"fail, then fail":     {[]string{"fail", "fail"}, "fail", "fail"},
+		"error, then missing": {[]string{"error", "missing"}, "error", "fail"},
+		"pass":                {[]string{"pass"}, "pass", "pass"},
+	} {
+		for _, all := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, all %v", name, all), func(t *testing.T) {
+				a := newAllRoot(t)
+				a.pkg(t, "05_a", a.command(t, "run"), entry{Covers: "REQ-1.1", Tests: []string{"./a:TestX", "./a:TestOK"}})
+				a.answer(t, "run", map[string][]string{"./a:TestX": tc.statuses, "./a:TestOK": {"pass"}})
+
+				got := a.verifyBoth(t, all)
+				if s := statusOf(got.pkg, "./a:TestX"); s != tc.status || got.verdict != tc.verdict {
+					t.Errorf("./a:TestX %q, verdict %q; want %s and %s", s, got.verdict, tc.status, tc.verdict)
+				}
+				calls := a.calls(t, "run")
+				switch {
+				case tc.status == "pass" && len(calls) != 1:
+					t.Errorf("calls %v; want one", calls)
+				case tc.status != "pass" && (len(calls) != 2 || !slices.Equal(calls[1], []string{"./a:TestX"})):
+					t.Errorf("calls %v; want a second one with ./a:TestX alone", calls)
+				}
+				flaky := []envelope.EvidenceFlakyTest{}
+				if tc.status == "flaky" {
+					flaky = []envelope.EvidenceFlakyTest{{SpecDir: ".specs/05_a", Test: "./a:TestX"}}
+				}
+				if !slices.Equal(got.flaky, flaky) || got.counts.Flaky != len(flaky) {
+					t.Errorf("flaky %v, counted %d; want %v", got.flaky, got.counts.Flaky, flaky)
+				}
+			})
+		}
+	}
+}
+
+// More than 3 flaky tests in one call make its verdict fail, with a reason
+// that names each of them; 3 do not.
+func TestVerifyEvidence_FailsWhenMoreThanThreeTestsAreFlaky(t *testing.T) {
+	for _, n := range []int{3, 4} {
+		for _, all := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d flaky, all %v", n, all), func(t *testing.T) {
+				a := newAllRoot(t)
+				cmd := a.command(t, "run")
+				answers := map[string][]string{}
+				var tests []string
+				for i := range n {
+					test := fmt.Sprintf("./a:TestFlaky%d", i+1)
+					tests, answers[test] = append(tests, test), []string{"fail", "pass"}
+				}
+				a.answer(t, "run", answers)
+				if all {
+					// Spread over two packages.
+					a.pkg(t, "05_a", cmd, entry{Covers: "REQ-1.1", Tests: tests[:2]})
+					a.pkg(t, "06_b", cmd, entry{Covers: "REQ-1.1", Tests: tests[2:]})
+				} else {
+					a.pkg(t, "05_a", cmd, entry{Covers: "REQ-1.1", Tests: tests})
+				}
+
+				got := a.verifyBoth(t, all)
+				if n == 3 {
+					if got.verdict != "pass" || len(got.flaky) != 3 {
+						t.Errorf("verdict %q, flaky %v; want pass with 3 flaky", got.verdict, got.flaky)
+					}
+					return
+				}
+				if got.verdict != "fail" {
+					t.Errorf("verdict %q; want fail", got.verdict)
+				}
+				saysAll(t, []string{fmt.Sprint(n)}, got.reason, append([]string{"4 tests are flaky, more than 3"}, tests...)...)
+			})
+		}
 	}
 }

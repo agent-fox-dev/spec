@@ -17,6 +17,15 @@ import (
 // where no package requires evidence.
 const noPackageRequiresEvidence = "no package requires evidence"
 
+// flaky is the status of a test that did not pass and then passed when run
+// again alone.
+const flaky evidence.Status = "flaky"
+
+// maxFlaky is how many flaky tests one call takes before its verdict is
+// fail: a few should not stop a landing, many mean the evidence no longer
+// says anything.
+const maxFlaky = 3
+
 // executeVerify is the verify form: speca <spec> --verify-evidence. It runs
 // every test recorded for every done task once, on the tree as it is, and
 // answers with one verdict, as the gate does, in result.evidence_check. It
@@ -34,6 +43,9 @@ func executeVerify(c *call, dir string) (*Result, *cli.ErrorInfo) {
 		p.check.Reason = fmt.Sprintf("no done task of %s has evidence: there is nothing to check", p.name)
 	} else {
 		c.checkEvidence([]*verified{p})
+		if reason := flakyBudget(p.check.Flaky); reason != "" {
+			p.check.Verdict, p.check.Reason = envelope.GateVerdictFail, reason
+		}
 	}
 	return &Result{AdminResult: envelope.AdminResult{
 		SpecDir: p.name, SpecID: spec.SpecID, SpecName: spec.SpecName, Status: spec.Status, EvidenceCheck: &p.check,
@@ -93,6 +105,9 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 	if all.Verdict == envelope.GateVerdictNotRun {
 		all.Reason = notRunReason(listed)
 	}
+	if reason := flakyBudget(all.Flaky); reason != "" {
+		all.Verdict, all.Reason = envelope.GateVerdictFail, reason
+	}
 	return &Result{AdminResult: envelope.AdminResult{EvidenceCheckAll: &all}}, nil
 }
 
@@ -111,6 +126,19 @@ func overallVerdict(verdicts []string) string {
 		return envelope.GateVerdictNotRun
 	}
 	return envelope.GateVerdictPass
+}
+
+// flakyBudget is the reason a call with more than maxFlaky flaky tests
+// fails, naming each of them; "" within the budget.
+func flakyBudget(list []envelope.EvidenceFlakyTest) string {
+	if len(list) <= maxFlaky {
+		return ""
+	}
+	names := make([]string, len(list))
+	for i, f := range list {
+		names[i] = f.Test
+	}
+	return fmt.Sprintf("%d tests are flaky, more than %d: %s", len(list), maxFlaky, strings.Join(names, ", "))
 }
 
 // notRunReason says why the --all form checked nothing it could answer for.
@@ -222,8 +250,24 @@ func (c *call) checkEvidence(ps []*verified) {
 		for _, w := range ran.warnings {
 			c.run.Warn(w.code, w.severity, "%s", w.message)
 		}
+		c.runAgainAlone(command, tests, ran.status)
 		for _, p := range groups[command] {
 			p.answer(ran)
+		}
+	}
+}
+
+// runAgainAlone runs every test whose status is not pass once more, alone,
+// through command, since the other tests may be what made it fail: one that
+// passes then is flaky; one that does not, or whose run cannot reach its
+// end, keeps the status of its first run.
+func (c *call) runAgainAlone(command string, tests []string, status map[string]evidence.Status) {
+	for _, test := range tests {
+		if status[test] == evidence.Pass {
+			continue
+		}
+		if again, err := c.runTestsOf(command, []string{test}); err == nil && again.status[test] == evidence.Pass {
+			status[test] = flaky
 		}
 	}
 }
@@ -237,9 +281,11 @@ func (c *call) runTestsOf(command string, tests []string) (testRun, error) {
 }
 
 // answer gives the package its verdict from the statuses of its tests: pass
-// when every test passed and no task is unverified, fail otherwise.
+// when every test passed or is flaky and no task is unverified, fail
+// otherwise. Each flaky test is listed once with the package.
 func (p *verified) answer(ran testRun) {
 	check := &p.check
+	listed := map[string]bool{}
 	check.Verdict, check.Log = envelope.GateVerdictPass, ran.log
 	for _, h := range p.done {
 		if h.unverified != "" {
@@ -250,7 +296,11 @@ func (p *verified) answer(ran testRun) {
 			entry := envelope.EvidenceCheckEntry{Covers: e.Covers}
 			for _, test := range e.Tests {
 				status := ran.status[test.Test]
-				if status != evidence.Pass {
+				switch {
+				case status == flaky && !listed[test.Test]:
+					listed[test.Test] = true
+					check.Flaky = append(check.Flaky, envelope.EvidenceFlakyTest{SpecDir: p.name, Test: test.Test})
+				case status != evidence.Pass && status != flaky:
 					check.Verdict = envelope.GateVerdictFail
 				}
 				count(&check.Counts, status)
@@ -275,5 +325,7 @@ func count(c *envelope.EvidenceCounts, status evidence.Status) {
 		c.Missing++
 	case evidence.Skipped:
 		c.Skipped++
+	case flaky:
+		c.Flaky++
 	}
 }

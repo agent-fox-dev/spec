@@ -3,8 +3,8 @@ package envelope
 // EvidenceCheck is the answer of speca's verify form: every test recorded as
 // evidence for a done task, run again on the tree as it is.
 type EvidenceCheck struct {
-	Verdict string              `json:"verdict" description:"pass when every test is pass, fail when one is not or a task is unverified, not_run when no done task has evidence or the tests could not be run"`
-	Reason  string              `json:"reason,omitempty" description:"not_run: why no test was checked; absent otherwise"`
+	Verdict string              `json:"verdict" description:"pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky, not_run when no done task has evidence or the tests could not be run"`
+	Reason  string              `json:"reason,omitempty" description:"not_run: why no test was checked; fail: why when more than 3 flaky tests caused it; absent otherwise"`
 	Tasks   []EvidenceCheckTask `json:"tasks" description:"each done task that has evidence, in plan order, with its tests' statuses, and in a package that requires evidence each done task that cannot be verified; [] when none was checked"`
 	Counts  EvidenceCounts      `json:"counts" description:"how many of the tasks' tests have each status, a test counted once for every entry that records it"`
 	Flaky   []EvidenceFlakyTest `json:"flaky" description:"each test that did not pass and then passed when run again alone; [] when none"`
@@ -42,7 +42,7 @@ type EvidenceFlakyTest struct {
 // EvidenceCheckAll is the answer of speca --verify-evidence --all: the
 // evidence of every package that requires it, checked at once.
 type EvidenceCheckAll struct {
-	Verdict  string                 `json:"verdict" description:"fail when a package is fail, else not_run when one is not_run or none counts, else pass; a package that is nothing_to_check or superseded does not count"`
+	Verdict  string                 `json:"verdict" description:"fail when a package is fail or more than 3 tests are flaky, else not_run when one is not_run or none counts, else pass; a package that is nothing_to_check or superseded does not count"`
 	Reason   string                 `json:"reason,omitempty" description:"not_run: why; fail: why when the flaky tests caused it; absent otherwise"`
 	Packages []EvidenceCheckPackage `json:"packages" description:"each package that requires evidence, in the order of speca --list --all; [] when none does"`
 	Flaky    []EvidenceFlakyTest    `json:"flaky" description:"each test that did not pass and then passed when run again alone, with its package; [] when none"`
@@ -75,5 +75,5 @@ type EvidenceCheckEntry struct {
 // EvidenceCheckTest is one test of an evidence check and its status.
 type EvidenceCheckTest struct {
 	Test   string `json:"test" description:"the test identifier"`
-	Status string `json:"status" description:"pass, fail, error, missing or skipped"`
+	Status string `json:"status" description:"pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone"`
 }

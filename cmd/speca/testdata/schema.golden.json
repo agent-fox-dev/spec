@@ -1713,11 +1713,11 @@
             "properties": {
               "verdict": {
                 "type": "string",
-                "description": "pass when every test is pass, fail when one is not or a task is unverified, not_run when no done task has evidence or the tests could not be run"
+                "description": "pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky, not_run when no done task has evidence or the tests could not be run"
               },
               "reason": {
                 "type": "string",
-                "description": "not_run: why no test was checked; absent otherwise"
+                "description": "not_run: why no test was checked; fail: why when more than 3 flaky tests caused it; absent otherwise"
               },
               "tasks": {
                 "type": "array",
@@ -1755,7 +1755,7 @@
                                 },
                                 "status": {
                                   "type": "string",
-                                  "description": "pass, fail, error, missing or skipped"
+                                  "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone"
                                 }
                               },
                               "required": [
@@ -1860,7 +1860,7 @@
             "properties": {
               "verdict": {
                 "type": "string",
-                "description": "fail when a package is fail, else not_run when one is not_run or none counts, else pass; a package that is nothing_to_check or superseded does not count"
+                "description": "fail when a package is fail or more than 3 tests are flaky, else not_run when one is not_run or none counts, else pass; a package that is nothing_to_check or superseded does not count"
               },
               "reason": {
                 "type": "string",
@@ -1967,7 +1967,7 @@
                                       },
                                       "status": {
                                         "type": "string",
-                                        "description": "pass, fail, error, missing or skipped"
+                                        "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone"
                                       }
                                     },
                                     "required": [

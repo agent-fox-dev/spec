@@ -3,7 +3,7 @@
   "spec_id": "39",
   "spec_name": "evidence_across_packages",
   "schema_version": 3,
-  "updated_at": "2026-12-18T11:24:06Z",
+  "updated_at": "2026-12-18T11:28:27Z",
   "tasks": [
     {
       "id": 1,
@@ -120,7 +120,54 @@
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_RunsATestThatDidNotPassAgainAlone",
+              "failed": {
+                "at": "2026-12-18T11:25:28Z",
+                "tree": "1dcbc6722ae920bf4cb1ad252f8e02eeffdeb782"
+              },
+              "passed": {
+                "at": "2026-12-18T11:28:21Z",
+                "tree": "a56e4431e25054ce02c15759ba500486ce8465a0"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_FailsWhenMoreThanThreeTestsAreFlaky",
+              "failed": {
+                "at": "2026-12-18T11:25:28Z",
+                "tree": "1dcbc6722ae920bf4cb1ad252f8e02eeffdeb782"
+              },
+              "passed": {
+                "at": "2026-12-18T11:28:21Z",
+                "tree": "a56e4431e25054ce02c15759ba500486ce8465a0"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.4",
+          "no_red": "The close already runs a task's tests once and refuses on any that does not pass; the new case pins that it does not run a failing test again, which this task must not change.",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_RefusesToCloseATaskWithoutItsEvidence",
+              "passed": {
+                "at": "2026-12-18T11:28:21Z",
+                "tree": "a56e4431e25054ce02c15759ba500486ce8465a0"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,
