@@ -80,7 +80,9 @@ Both commands use the same three:
   `progress.json` the run in which each failed. A test that does not fail is
   refused unless its entry carries `no_red`, the reason it need not. `files`
   names the files that hold the entry's tests, from the repository's top
-  level; their hashes are recorded.
+  level; their hashes are recorded. Each failing run also records the commit
+  `HEAD` names and, for a tree that differs from it, the patch that rebuilds
+  the tree, written as `<package>/red/<sha256>.patch`.
   `--state done` in such a package then runs the tests again and closes the
   task only when every criterion has an entry and every test passes, each
   named file is as it was (or its entry says why not, in
@@ -94,8 +96,19 @@ Both commands use the same three:
   `fail`. A test that does not pass is run again alone; when it then passes
   it is `flaky`, listed in `flaky` and does not fail the package, but more
   than three flaky tests do. A test whose criteria a later package
-  `amends` is `amended`, with `amended_by`, and is not run. It writes
-  nothing to the package and exits 0 for every verdict.
+  `amends` is `amended`, with `amended_by`, and is not run. A test whose
+  check names an `environment` the gate does not have is not run either: it
+  is listed with status `environment` and its `record` (`current`, `stale`
+  or `missing`), and fails the verdict only with `--strict-environments`.
+  It writes nothing to the package and exits 0 for every verdict.
+- `speca <package> --verify-evidence --environment <name>` — run where the
+  environment is: runs the recorded tests whose check runs there and records
+  each one's run as its `environment_run` in `progress.json`, the one file it
+  writes.
+- `speca <package> --replay-red --task N` — rebuilds each failing run of task
+  N from its commit and its patch in a temporary directory and runs its tests
+  there: `result.replay.verdict` is `reproduced`, `not_reproduced` or
+  `not_run`. It writes nothing under the repository.
 - `speca --verify-evidence --all` — the same for every package activated
   with a contract hash, under the spec root and `archive/`, in
   `result.evidence_check_all`: one `verdict` over them, each package's
@@ -164,8 +177,9 @@ after a claim and a `done`, `git status -- <package>` and
 `git diff -- <package>` should show `progress.json`, new on a package's first
 move, and nothing else. Any other file changed is a blocker.
 
-The evidence form writes `progress.json` alone too: the task's evidence and
-`updated_at`.
+The evidence form writes `progress.json` and, for a failing run on a tree
+that differs from its commit, the run's patch under `<package>/red/`: commit
+both with the task's work. The close of a task writes `progress.json` alone.
 
 The status form writes through the library's `Spec.Save`, which rewrites
 **every** artifact of the package in its canonical encoding, `progress.json`

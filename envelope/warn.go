@@ -50,6 +50,8 @@ const (
 	WarnEvidenceCommandMissing WarnCode = "evidence_command_missing"
 	// speca's evidence form and the close of a task on evidence.
 	WarnEvidenceLogNotWritten WarnCode = "evidence_log_not_written"
+	// speca's evidence form, of a failing run whose patch is too large to keep.
+	WarnEvidenceRedNotStored WarnCode = "evidence_red_not_stored"
 	// speca's close of a task on evidence.
 	WarnEvidenceNoRed           WarnCode = "evidence_no_red"
 	WarnEvidenceTestChanged     WarnCode = "evidence_test_changed"

@@ -366,6 +366,12 @@ func (b *BootstrapSpec) Finalize() (*Spec, []ValidationError)
     produces independent results.
 
 type Check struct {
+	// What the check needs that the gate does not have (a cluster, a device, a tool),
+	// by name: its tests run where it is, and their evidence is recorded there.
+	// Absent for a check the gate runs. Not beside same_as: a shared check runs where
+	// the check it shares runs.
+	Environment *string `json:"environment,omitempty,omitzero" yaml:"environment,omitempty" mapstructure:"environment,omitempty"`
+
 	// unit exercises one component with its collaborators stubbed; integration two or
 	// more real components; property an invariant over an input domain.
 	Kind *CheckKind `json:"kind,omitempty,omitzero" yaml:"kind,omitempty" mapstructure:"kind,omitempty"`
@@ -602,6 +608,33 @@ func (g *DependencyGraph) TopologicalSort() ([]string, error)
 
     Nodes are inferred from edges. An empty graph returns an empty slice.
 
+type EnvironmentRun struct {
+	// When the run was, RFC 3339.
+	At string `json:"at" yaml:"at" mapstructure:"at"`
+
+	// The commit HEAD named.
+	Commit string `json:"commit" yaml:"commit" mapstructure:"commit"`
+
+	// Whether the working tree differed from that commit, the package's own
+	// progress.json and red/ left out.
+	Dirty bool `json:"dirty" yaml:"dirty" mapstructure:"dirty"`
+
+	// The environment the test ran in.
+	Environment string `json:"environment" yaml:"environment" mapstructure:"environment"`
+
+	// What the runner reported of the test.
+	Status EnvironmentRunStatus `json:"status" yaml:"status" mapstructure:"status"`
+}
+    A run of a test in the environment its check names, recorded by a caller
+    there.
+
+type EnvironmentRunStatus string
+
+const EnvironmentRunStatusError EnvironmentRunStatus = "error"
+const EnvironmentRunStatusFail EnvironmentRunStatus = "fail"
+const EnvironmentRunStatusMissing EnvironmentRunStatus = "missing"
+const EnvironmentRunStatusPass EnvironmentRunStatus = "pass"
+const EnvironmentRunStatusSkipped EnvironmentRunStatus = "skipped"
 type EvidenceEntry struct {
 	// The declaration that a file of the entry changed after its failing run, with
 	// the reason: the close then stores the file's hash as green and warns, where it
@@ -641,18 +674,36 @@ type EvidenceRun struct {
 	// When the run was, RFC 3339.
 	At string `json:"at" yaml:"at" mapstructure:"at"`
 
+	// On a failing run: the commit HEAD named; absent outside a git work tree, before
+	// the first commit, and on a run recorded before it was kept.
+	Commit *string `json:"commit,omitempty,omitzero" yaml:"commit,omitempty" mapstructure:"commit,omitempty"`
+
+	// On a failing run whose working tree differed from its commit: the SHA-256 of
+	// the patch file <package>/red/<patch>.patch, which applied to the commit gives
+	// the run's tree.
+	Patch *string `json:"patch,omitempty,omitzero" yaml:"patch,omitempty" mapstructure:"patch,omitempty"`
+
+	// On a failing run whose patch was larger than 1 MiB: true, and no patch was
+	// stored.
+	PatchNotStored *bool `json:"patch_not_stored,omitempty,omitzero" yaml:"patch_not_stored,omitempty" mapstructure:"patch_not_stored,omitempty"`
+
 	// The git tree id of the working tree the run was on, as the gate computes it,
-	// with the package's own progress.json left out; absent outside a git work tree.
+	// with the package's own progress.json and red/ left out; absent outside a git
+	// work tree.
 	Tree *string `json:"tree,omitempty,omitzero" yaml:"tree,omitempty" mapstructure:"tree,omitempty"`
 }
 
 type EvidenceTest struct {
+	// The last run of the test in its environment, recorded by speca <package>
+	// --verify-evidence --environment; absent until then.
+	EnvironmentRun *EnvironmentRun `json:"environment_run,omitempty,omitzero" yaml:"environment_run,omitempty" mapstructure:"environment_run,omitempty"`
+
 	// The run in which speca saw the test fail; absent until then, and for an exempt
 	// test.
 	Failed *EvidenceRun `json:"failed,omitempty,omitzero" yaml:"failed,omitempty" mapstructure:"failed,omitempty"`
 
 	// The run in which speca saw the test pass when the task closed; absent until
-	// then.
+	// then, and for a test whose check names an environment.
 	Passed *EvidenceRun `json:"passed,omitempty,omitzero" yaml:"passed,omitempty" mapstructure:"passed,omitempty"`
 
 	// The test identifier, as the evidence command takes it.
@@ -1097,6 +1148,10 @@ type Smoke struct {
 	// The side effects at the end of the path.
 	EndState []string `json:"end_state" yaml:"end_state" mapstructure:"end_state"`
 
+	// What the smoke check needs that the gate does not have, by name, as a check's
+	// environment. Absent for a smoke check the gate runs.
+	Environment *string `json:"environment,omitempty,omitzero" yaml:"environment,omitempty" mapstructure:"environment,omitempty"`
+
 	// Language-agnostic assertions. May name the existing end-to-end test the check
 	// extends.
 	Pseudocode *string `json:"pseudocode,omitempty,omitzero" yaml:"pseudocode,omitempty" mapstructure:"pseudocode,omitempty"`
@@ -1235,6 +1290,14 @@ func (s *Spec) ContractDrift() []string
     differs too: the decode drops such a key, so the hash cannot see it, and an
     activated contract holds none. It is nil for a package without a contract
     hash, and for one whose files match it.
+
+func (s *Spec) EntryEnvironment(taskID int, covers string) string
+    EntryEnvironment is the environment that the evidence entry covering covers
+    of the task with the given id runs in: the environment of the covered
+    criterion's own check, or of the check or the smoke check its same_as names,
+    one link as same_as is; for the integration task, of the covered path's
+    smoke check. It is "" for an entry the gate runs, and for a task or an id
+    the package does not have.
 
 func (s *Spec) GetTask(id int) (*PlannedTask, bool)
     GetTask returns a copy of the planned task with the given id, the

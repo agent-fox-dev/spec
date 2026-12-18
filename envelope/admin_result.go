@@ -8,20 +8,22 @@ package envelope
 // the rest are absent: Valid is a pointer so that false is written, and the slices that
 // must show as [] in their own form are omitted when nil rather than empty.
 type AdminResult struct {
-	SpecDir          string            `json:"spec_dir,omitempty" description:"the package directory, relative to --dir when inside it, absolute otherwise; runnable as the input of specr and speca; the report and the verdict"`
-	SpecID           string            `json:"spec_id,omitempty" description:"the spec id, from the PRD frontmatter; the report and the verdict"`
-	SpecName         string            `json:"spec_name,omitempty" description:"the spec name, from the PRD frontmatter; the report and the verdict"`
-	Title            string            `json:"title,omitempty" description:"the spec title, from the PRD frontmatter; the report and the verdict"`
-	Status           string            `json:"status,omitempty" description:"the package's lifecycle status: draft, active, sealed, superseded or archived; the report and the verdict"`
-	CreatedAt        string            `json:"created_at,omitempty" description:"when the package was created, RFC 3339, from the PRD frontmatter; the report and the verdict"`
-	UpdatedAt        string            `json:"updated_at,omitempty" description:"when a task of the package last changed state, RFC 3339, from progress.json; absent when none has; the report and the verdict"`
-	Profile          string            `json:"profile,omitempty" description:"the package's profile, full or lite, from the PRD frontmatter; absent when the frontmatter names none, which is full"`
-	IntentHash       string            `json:"intent_hash,omitempty" description:"the SHA-256 of the PRD's ## Intent section, recorded when the package was activated; absent while unset"`
-	ContractHash     map[string]string `json:"contract_hash,omitempty" description:"the SHA-256 of each contract file, keyed requirements.json and tasks.json, over its canonical encoding without extension keys, recorded when the package was activated; absent for a draft and for a package activated without it; the report and the verdict"`
-	ContractDrift    *bool             `json:"contract_drift,omitempty" description:"for a package with a contract_hash, true when requirements.json or tasks.json no longer hashes to it, so that every task change, every evidence call and sealing are refused, and false when both match; absent for a package without a contract_hash; the report and the verdict"`
-	EvidenceRequired bool              `json:"evidence_required,omitempty" description:"true when the package is active and has a contract_hash, so that each task closes on evidence: a test per criterion seen failing, then passing; absent otherwise; the report and the verdict"`
-	EvidenceSummary  *EvidenceSummary  `json:"evidence_summary,omitempty" description:"for a package that requires evidence, what its record of evidence holds, counted: the done tasks, the forced closes, the exemptions, the declared changes, the entries that name no files and the tests never seen failing; absent otherwise; the report only"`
-	Supersedes       []string          `json:"supersedes,omitempty" description:"the spec ids this package supersedes; absent when it supersedes none"`
+	SpecDir          string                `json:"spec_dir,omitempty" description:"the package directory, relative to --dir when inside it, absolute otherwise; runnable as the input of specr and speca; the report and the verdict"`
+	SpecID           string                `json:"spec_id,omitempty" description:"the spec id, from the PRD frontmatter; the report and the verdict"`
+	SpecName         string                `json:"spec_name,omitempty" description:"the spec name, from the PRD frontmatter; the report and the verdict"`
+	Title            string                `json:"title,omitempty" description:"the spec title, from the PRD frontmatter; the report and the verdict"`
+	Status           string                `json:"status,omitempty" description:"the package's lifecycle status: draft, active, sealed, superseded or archived; the report and the verdict"`
+	CreatedAt        string                `json:"created_at,omitempty" description:"when the package was created, RFC 3339, from the PRD frontmatter; the report and the verdict"`
+	UpdatedAt        string                `json:"updated_at,omitempty" description:"when a task of the package last changed state, RFC 3339, from progress.json; absent when none has; the report and the verdict"`
+	Profile          string                `json:"profile,omitempty" description:"the package's profile, full or lite, from the PRD frontmatter; absent when the frontmatter names none, which is full"`
+	IntentHash       string                `json:"intent_hash,omitempty" description:"the SHA-256 of the PRD's ## Intent section, recorded when the package was activated; absent while unset"`
+	ContractHash     map[string]string     `json:"contract_hash,omitempty" description:"the SHA-256 of each contract file, keyed requirements.json and tasks.json, over its canonical encoding without extension keys, recorded when the package was activated; absent for a draft and for a package activated without it; the report and the verdict"`
+	ContractDrift    *bool                 `json:"contract_drift,omitempty" description:"for a package with a contract_hash, true when requirements.json or tasks.json no longer hashes to it, so that every task change, every evidence call and sealing are refused, and false when both match; absent for a package without a contract_hash; the report and the verdict"`
+	EvidenceRequired bool                  `json:"evidence_required,omitempty" description:"true when the package is active and has a contract_hash, so that each task closes on evidence: a test per criterion seen failing, then passing; absent otherwise; the report and the verdict"`
+	EvidenceSummary  *EvidenceSummary      `json:"evidence_summary,omitempty" description:"for a package that requires evidence, what its record of evidence holds, counted: the done tasks, the forced closes, the exemptions, the declared changes, the entries that name no files and the tests never seen failing; absent otherwise; the report only"`
+	Replay           *Replay               `json:"replay,omitempty" description:"the answer of the replay form, --replay-red; absent otherwise"`
+	Environments     []EnvironmentCriteria `json:"environments,omitempty" description:"for each environment a check of the package names, in name order: how many criteria are checked there, and how many of them have, for every test of their evidence, a pass recorded there that is not stale; absent when no check names one; the report only"`
+	Supersedes       []string              `json:"supersedes,omitempty" description:"the spec ids this package supersedes; absent when it supersedes none"`
 
 	Valid           *bool    `json:"valid,omitempty" description:"whether the package validates. In the report, its own verdict, from the schemas and the cross-file rules C1 to C8; with --validate, the combined verdict: true exactly when no error was kept from the package's own rules or the cross-spec rules. Absent under --list, where each entry holds its own"`
 	FailingRules    []string `json:"failing_rules,omitempty" description:"the rules the package's errors break, in order of first appearance; the report only, and present only when valid is false"`
@@ -109,17 +111,18 @@ type TaskCounts struct {
 // PackageInfo is one entry of AdminResult.Packages. A package that did not
 // load holds spec_dir and load_error and nothing else.
 type PackageInfo struct {
-	SpecDir         string           `json:"spec_dir" description:"the package directory, relative to --dir when inside it, absolute otherwise; runnable as the input of specr and speca"`
-	SpecID          string           `json:"spec_id,omitempty" description:"the spec id, from the PRD frontmatter; absent when the package did not load"`
-	SpecName        string           `json:"spec_name,omitempty" description:"the spec name, from the PRD frontmatter; absent when the package did not load"`
-	Title           string           `json:"title,omitempty" description:"the spec title, from the PRD frontmatter; absent when the package did not load"`
-	Status          string           `json:"status,omitempty" description:"the package's lifecycle status; absent when the package did not load"`
-	Valid           *bool            `json:"valid,omitempty" description:"whether the package validates on its own rules; absent when the package did not load"`
-	TaskCounts      *TaskCounts      `json:"task_counts,omitempty" description:"the tasks counted by state, the integration task among them; absent when the package did not load"`
-	NextTask        *TaskInfo        `json:"next_task,omitempty" description:"the task to work on now: the first in_progress task, else the first ready one; absent when there is none"`
-	EvidenceSummary *EvidenceSummary `json:"evidence_summary,omitempty" description:"for a package that requires evidence, the evidence_summary of its report; absent otherwise"`
-	Archived        bool             `json:"archived,omitempty" description:"true for a package listed from archive/, whatever its status (a superseded package there is archived: true with status superseded); absent otherwise"`
-	LoadError       string           `json:"load_error,omitempty" description:"why the package did not load, in the library's words; present exactly when it did not, and then the only field besides spec_dir"`
+	SpecDir         string                `json:"spec_dir" description:"the package directory, relative to --dir when inside it, absolute otherwise; runnable as the input of specr and speca"`
+	SpecID          string                `json:"spec_id,omitempty" description:"the spec id, from the PRD frontmatter; absent when the package did not load"`
+	SpecName        string                `json:"spec_name,omitempty" description:"the spec name, from the PRD frontmatter; absent when the package did not load"`
+	Title           string                `json:"title,omitempty" description:"the spec title, from the PRD frontmatter; absent when the package did not load"`
+	Status          string                `json:"status,omitempty" description:"the package's lifecycle status; absent when the package did not load"`
+	Valid           *bool                 `json:"valid,omitempty" description:"whether the package validates on its own rules; absent when the package did not load"`
+	TaskCounts      *TaskCounts           `json:"task_counts,omitempty" description:"the tasks counted by state, the integration task among them; absent when the package did not load"`
+	NextTask        *TaskInfo             `json:"next_task,omitempty" description:"the task to work on now: the first in_progress task, else the first ready one; absent when there is none"`
+	EvidenceSummary *EvidenceSummary      `json:"evidence_summary,omitempty" description:"for a package that requires evidence, the evidence_summary of its report; absent otherwise"`
+	Environments    []EnvironmentCriteria `json:"environments,omitempty" description:"the environments of its report; absent when no check of the package names one"`
+	Archived        bool                  `json:"archived,omitempty" description:"true for a package listed from archive/, whatever its status (a superseded package there is archived: true with status superseded); absent otherwise"`
+	LoadError       string                `json:"load_error,omitempty" description:"why the package did not load, in the library's words; present exactly when it did not, and then the only field besides spec_dir"`
 }
 
 // EvidenceSummary counts, for a package that requires evidence, what its
@@ -132,6 +135,36 @@ type EvidenceSummary struct {
 	ChangedAfterRed        int `json:"changed_after_red" description:"the evidence entries that declare a test file changed after its failing run"`
 	FilesUnnamed           int `json:"files_unnamed" description:"the evidence entries of implement tasks that name no test files"`
 	TestsWithoutFailingRun int `json:"tests_without_failing_run" description:"the distinct tests of implement tasks that were never recorded failing"`
+}
+
+// Replay is the answer of speca <spec> --replay-red --task N: the task's
+// failing runs, each rebuilt from its commit and its patch and run again.
+type Replay struct {
+	Verdict string      `json:"verdict" description:"reproduced when every recorded test fails again on its rebuilt tree; not_reproduced when one passes; not_run when a run cannot be rebuilt or run, the task has no failing run, or a test is error, missing or skipped there"`
+	Reason  string      `json:"reason,omitempty" description:"not_reproduced and not_run: each test or run that made the verdict, and why; absent for reproduced"`
+	Runs    []ReplayRun `json:"runs" description:"each failing run that was rebuilt and run again, one per distinct commit and patch, in the order the task's tests first name it; [] when none was"`
+}
+
+// ReplayRun is one failing run of a task, rebuilt and run again.
+type ReplayRun struct {
+	Commit      string       `json:"commit" description:"the commit the run was recorded on"`
+	Patch       string       `json:"patch,omitempty" description:"the SHA-256 of the patch applied to it, the name of its file under the package's red/; absent for a run on a tree equal to its commit"`
+	TreeMatches bool         `json:"tree_matches" description:"whether the rebuilt tree, read as the gate reads a tree, is the tree the run recorded"`
+	Tests       []ReplayTest `json:"tests" description:"the tests recorded failing in the run, each with its status on the rebuilt tree"`
+}
+
+// ReplayTest is one test of a replayed run and its status there.
+type ReplayTest struct {
+	Test   string `json:"test" description:"the test identifier"`
+	Status string `json:"status" description:"pass, fail, error, missing or skipped, as the package's runner reported it on the rebuilt tree"`
+}
+
+// EnvironmentCriteria counts the criteria whose checks run in one
+// environment, and those of them whose evidence holds there now.
+type EnvironmentCriteria struct {
+	Name     string `json:"name" description:"the environment"`
+	Criteria int    `json:"criteria" description:"the criteria whose check runs there: its own check names it, or the check or the path's smoke check its same_as names does"`
+	Current  int    `json:"current" description:"those of them whose task is done and whose every recorded test has a pass recorded there that is not stale"`
 }
 
 // Change is one change a call made to a package, or under --dry-run would have

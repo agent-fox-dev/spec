@@ -1011,6 +1011,44 @@ func TestTask_ClosesATaskOnItsEvidence(t *testing.T) {
 	}
 }
 
+// A test whose check runs in an environment is held to its failing run at
+// the close, as any test is, and is neither run nor recorded passing there:
+// the gate does not have its environment.
+func TestTask_ClosesATaskWithoutRunningItsEnvironmentTests(t *testing.T) {
+	cluster := func(dir string) { setEnvironments(t, dir, map[string]string{"REQ-1.1": "cluster"}) }
+	r := newEvidenceRepoWith(t, true, nil, cluster)
+	r.recordAll(t)
+	r.answer(t, map[string]string{"T1": "fail", "T2": "pass", "T3": "pass"})
+	env, code := r.move(t, "1", "done")
+	if code != cli.ExitOK || onDisk(t, r.dir)[1] != "done" {
+		t.Fatalf("code %d, error %+v; on disk %v", code, env.Error, onDisk(t, r.dir))
+	}
+	ev := r.evidenceOnDisk(t, 1)
+	if got := testOf(ev, "REQ-1.1", "T1"); got.Failed == nil || got.Passed != nil {
+		t.Errorf("T1 recorded as %+v; want its failing run and no passing run", got)
+	}
+	for _, c := range [][2]string{{"REQ-1.2", "T2"}, {"REQ-1.3", "T3"}} {
+		if got := testOf(ev, c[0], c[1]); got.Passed == nil {
+			t.Errorf("%s recorded as %+v; want a passing run", c[1], got)
+		}
+	}
+	if asked := r.askedTests(t); !slices.Equal(asked, []string{"T2", "T3"}) {
+		t.Errorf("the close ran %v; want T2 and T3 alone", asked)
+	}
+
+	r = newEvidenceRepoWith(t, true, nil, cluster)
+	r.recordAll(t)
+	editJSON(t, filepath.Join(r.dir, afspec.ProgressFileName), func(m map[string]any) {
+		test := m["tasks"].([]any)[0].(map[string]any)["evidence"].([]any)[0].(map[string]any)["tests"].([]any)[0].(map[string]any)
+		delete(test, "failed")
+	})
+	r.answer(t, map[string]string{"T2": "pass", "T3": "pass"})
+	env, code = r.move(t, "1", "done")
+	if code != cli.ExitFailed || env.Error == nil || !strings.Contains(env.Error.Message, "T1 has no failing run") {
+		t.Errorf("without T1's failing run: code %d, error %+v; want the close refused naming T1", code, env.Error)
+	}
+}
+
 // A task that fails a check of the close is not closed, and neither is any
 // other task of the call: the refusal names each criterion without an entry,
 // each test without a failing run and each test that does not pass, and

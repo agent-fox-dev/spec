@@ -3,12 +3,13 @@ package envelope
 // EvidenceCheck is the answer of speca's verify form: every test recorded as
 // evidence for a done task, run again on the tree as it is.
 type EvidenceCheck struct {
-	Verdict string              `json:"verdict" description:"pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky (a test several packages recorded counted once), not_run when no done task has evidence or the tests could not be run"`
-	Reason  string              `json:"reason,omitempty" description:"not_run: why no test was checked; fail: why when more than 3 flaky tests caused it; absent otherwise"`
-	Tasks   []EvidenceCheckTask `json:"tasks" description:"each done task that has evidence, in plan order, with its tests' statuses, and in a package that requires evidence each done task that cannot be verified; [] when none was checked"`
-	Counts  EvidenceCounts      `json:"counts" description:"how many of the tasks' tests have each status, a test counted once for every entry that records it"`
-	Flaky   []EvidenceFlakyTest `json:"flaky" description:"each test that did not pass and then passed when run again alone; [] when none"`
-	Log     string              `json:"log,omitempty" description:"the log of the run, under the gate's state directory; absent when no test ran or the log could not be written"`
+	Verdict      string               `json:"verdict" description:"pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky (a test several packages recorded counted once), not_run when no done task has evidence or the tests could not be run"`
+	Reason       string               `json:"reason,omitempty" description:"not_run: why no test was checked; fail: why when more than 3 flaky tests or --strict-environments caused it; absent otherwise"`
+	Tasks        []EvidenceCheckTask  `json:"tasks" description:"each done task that has evidence, in plan order, with its tests' statuses, and in a package that requires evidence each done task that cannot be verified; [] when none was checked"`
+	Counts       EvidenceCounts       `json:"counts" description:"how many of the tasks' tests have each status, a test counted once for every entry that records it"`
+	Flaky        []EvidenceFlakyTest  `json:"flaky" description:"each test that did not pass and then passed when run again alone; [] when none"`
+	Environments []EnvironmentRecords `json:"environments,omitempty" description:"for each environment a check of the tests names, in name order, how many of their records are current, stale and missing, a test counted once for every entry that records it; absent when no test runs in an environment"`
+	Log          string               `json:"log,omitempty" description:"the log of the run, under the gate's state directory; absent when no test ran or the log could not be written"`
 }
 
 // The verdicts of a package in the --all form that do not count in its
@@ -39,6 +40,14 @@ type EvidenceFlakyTest struct {
 	Test    string `json:"test" description:"the test identifier"`
 }
 
+// EnvironmentRecords counts the records of the tests of one environment.
+type EnvironmentRecords struct {
+	Name    string `json:"name" description:"the environment"`
+	Current int    `json:"current" description:"tests whose record is a pass on a commit from which no file their task touches has changed"`
+	Stale   int    `json:"stale" description:"tests whose record is a pass on a commit from which a file their task touches has changed, or one the repository does not hold"`
+	Missing int    `json:"missing" description:"tests with no record of a pass in the environment"`
+}
+
 // EvidenceCheckAll is the answer of speca --verify-evidence --all: the
 // evidence of every package that requires it, checked at once.
 type EvidenceCheckAll struct {
@@ -51,19 +60,21 @@ type EvidenceCheckAll struct {
 // EvidenceCheckPackage is one package of the --all form, with the answer the
 // one-package form gives it.
 type EvidenceCheckPackage struct {
-	SpecDir string              `json:"spec_dir" description:"the package's directory, as a path from the repository"`
-	SpecID  string              `json:"spec_id" description:"the package's spec id"`
-	Verdict string              `json:"verdict" description:"pass, fail and not_run as the one-package form answers them; nothing_to_check for a package with no done task, superseded for a superseded one"`
-	Reason  string              `json:"reason,omitempty" description:"not_run: why the package was not checked; absent otherwise"`
-	Counts  EvidenceCounts      `json:"counts" description:"how many of its tests have each status; all 0 when none ran"`
-	Tasks   []EvidenceCheckTask `json:"tasks" description:"its done tasks with their tests' statuses, as the one-package form lists them; [] when none was checked"`
+	SpecDir      string               `json:"spec_dir" description:"the package's directory, as a path from the repository"`
+	SpecID       string               `json:"spec_id" description:"the package's spec id"`
+	Verdict      string               `json:"verdict" description:"pass, fail and not_run as the one-package form answers them; nothing_to_check for a package with no done task, superseded for a superseded one"`
+	Reason       string               `json:"reason,omitempty" description:"not_run: why the package was not checked; fail: why when --strict-environments caused it; absent otherwise"`
+	Counts       EvidenceCounts       `json:"counts" description:"how many of its tests have each status; all 0 when none ran"`
+	Tasks        []EvidenceCheckTask  `json:"tasks" description:"its done tasks with their tests' statuses, as the one-package form lists them; [] when none was checked"`
+	Environments []EnvironmentRecords `json:"environments,omitempty" description:"for each environment a check of the tests names, in name order, how many of their records are current, stale and missing, a test counted once for every entry that records it; absent when no test runs in an environment"`
 }
 
 // EvidenceCheckTask is one done task of an evidence check.
 type EvidenceCheckTask struct {
-	ID         int                  `json:"id" description:"the task id"`
-	Unverified string               `json:"unverified,omitempty" description:"in a package that requires evidence, why the task cannot be verified: forced for a task closed with --force, no evidence for a done task without any; absent for a task whose tests ran"`
-	Evidence   []EvidenceCheckEntry `json:"evidence" description:"each entry of its evidence; [] for an unverified task"`
+	ID                     int                  `json:"id" description:"the task id"`
+	Unverified             string               `json:"unverified,omitempty" description:"in a package that requires evidence, why the task cannot be verified: forced for a task closed with --force, no evidence for a done task without any; absent for a task whose tests ran"`
+	Evidence               []EvidenceCheckEntry `json:"evidence" description:"each entry of its evidence; [] for an unverified task"`
+	UnverifiedEnvironments []string             `json:"unverified_environments,omitempty" description:"the environments, in name order, of which a test of the task has a stale or missing record; absent when none has"`
 }
 
 // EvidenceCheckEntry is one entry of a task's evidence, checked.
@@ -74,7 +85,9 @@ type EvidenceCheckEntry struct {
 
 // EvidenceCheckTest is one test of an evidence check and its status.
 type EvidenceCheckTest struct {
-	Test      string   `json:"test" description:"the test identifier"`
-	Status    string   `json:"status" description:"pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"`
-	AmendedBy []string `json:"amended_by,omitempty" description:"amended: the criteria of later packages that amend what the test covers, each as <spec id>:REQ-N.M; absent otherwise"`
+	Test        string   `json:"test" description:"the test identifier"`
+	Status      string   `json:"status" description:"pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended; environment for one not run, its check running in an environment the gate does not have, which counts in no count and in no verdict but that of --strict-environments"`
+	Environment string   `json:"environment,omitempty" description:"environment: the environment the test's check runs in; absent otherwise"`
+	Record      string   `json:"record,omitempty" description:"environment: the state of the test's record of a run there, current, stale or missing; absent otherwise"`
+	AmendedBy   []string `json:"amended_by,omitempty" description:"amended: the criteria of later packages that amend what the test covers, each as <spec id>:REQ-N.M; absent otherwise"`
 }

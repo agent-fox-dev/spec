@@ -5,6 +5,12 @@ package afspec
 // How a criterion is verified: its own check (kind, setup, pseudocode), or the
 // same as another criterion's check or a path's smoke check (same_as).
 type Check struct {
+	// What the check needs that the gate does not have (a cluster, a device, a tool),
+	// by name: its tests run where it is, and their evidence is recorded there.
+	// Absent for a check the gate runs. Not beside same_as: a shared check runs where
+	// the check it shares runs.
+	Environment *string `json:"environment,omitempty,omitzero" yaml:"environment,omitempty" mapstructure:"environment,omitempty"`
+
 	// unit exercises one component with its collaborators stubbed; integration two or
 	// more real components; property an invariant over an input domain.
 	Kind *CheckKind `json:"kind,omitempty,omitzero" yaml:"kind,omitempty" mapstructure:"kind,omitempty"`
@@ -184,6 +190,10 @@ type RequirementsV3Json struct {
 type Smoke struct {
 	// The side effects at the end of the path.
 	EndState []string `json:"end_state" yaml:"end_state" mapstructure:"end_state"`
+
+	// What the smoke check needs that the gate does not have, by name, as a check's
+	// environment. Absent for a smoke check the gate runs.
+	Environment *string `json:"environment,omitempty,omitzero" yaml:"environment,omitempty" mapstructure:"environment,omitempty"`
 
 	// Language-agnostic assertions. May name the existing end-to-end test the check
 	// extends.

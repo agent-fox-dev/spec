@@ -44,6 +44,11 @@
         "default": false,
         "description": "with the task form, the evidence form (--evidence), the status form (--status), the render form (--render) or the migrate form (--migrate), run every check, and the tests the call runs, and report what would change, and write nothing"
       },
+      "environment": {
+        "type": "string",
+        "default": "",
+        "description": "with --verify-evidence and one package: run the recorded tests of the done tasks' entries whose check names this environment (a slug of 1 to 40 characters), here, where it is, and record each one's environment_run in progress.json: its status, the time, the commit HEAD names and whether the working tree differed from it; for a package that requires evidence and whose contract has not drifted"
+      },
       "evidence": {
         "type": "string",
         "default": "",
@@ -88,6 +93,11 @@
         "default": false,
         "description": "the render form: write the package's spec.md, the render every save writes beside its artifacts, whatever its status, and no other file; each package is reported written, unchanged or failed"
       },
+      "replay-red": {
+        "type": "boolean",
+        "default": false,
+        "description": "the replay form, with --task and one task id: rebuild each failing run of the task in a temporary directory, from the commit it recorded and its patch under the package's red/, run its tests there through the package's runner, and answer reproduced, not_reproduced or not_run in result.replay; whatever the package's status, and writing nothing under --dir"
+      },
       "since": {
         "type": "string",
         "default": "",
@@ -119,6 +129,11 @@
         ],
         "default": "",
         "description": "the status form: move the package to this lifecycle status: active (computes the intent hash), sealed, archived or superseded (which needs --by); archived and superseded packages are moved under archive/. A move the lifecycle does not allow is refused, with the moves that are allowed"
+      },
+      "strict-environments": {
+        "type": "boolean",
+        "default": false,
+        "description": "with --verify-evidence and no --environment: a test of an environment whose record is stale or missing fails the verdict instead of being listed"
       },
       "strict-handoffs": {
         "type": "boolean",
@@ -365,6 +380,97 @@
               "files_unnamed",
               "tests_without_failing_run"
             ]
+          },
+          "replay": {
+            "type": "object",
+            "description": "the answer of the replay form, --replay-red; absent otherwise",
+            "properties": {
+              "verdict": {
+                "type": "string",
+                "description": "reproduced when every recorded test fails again on its rebuilt tree; not_reproduced when one passes; not_run when a run cannot be rebuilt or run, the task has no failing run, or a test is error, missing or skipped there"
+              },
+              "reason": {
+                "type": "string",
+                "description": "not_reproduced and not_run: each test or run that made the verdict, and why; absent for reproduced"
+              },
+              "runs": {
+                "type": "array",
+                "description": "each failing run that was rebuilt and run again, one per distinct commit and patch, in the order the task's tests first name it; [] when none was",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "the commit the run was recorded on"
+                    },
+                    "patch": {
+                      "type": "string",
+                      "description": "the SHA-256 of the patch applied to it, the name of its file under the package's red/; absent for a run on a tree equal to its commit"
+                    },
+                    "tree_matches": {
+                      "type": "boolean",
+                      "description": "whether the rebuilt tree, read as the gate reads a tree, is the tree the run recorded"
+                    },
+                    "tests": {
+                      "type": "array",
+                      "description": "the tests recorded failing in the run, each with its status on the rebuilt tree",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "test": {
+                            "type": "string",
+                            "description": "the test identifier"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "pass, fail, error, missing or skipped, as the package's runner reported it on the rebuilt tree"
+                          }
+                        },
+                        "required": [
+                          "test",
+                          "status"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "commit",
+                    "tree_matches",
+                    "tests"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "verdict",
+              "runs"
+            ]
+          },
+          "environments": {
+            "type": "array",
+            "description": "for each environment a check of the package names, in name order: how many criteria are checked there, and how many of them have, for every test of their evidence, a pass recorded there that is not stale; absent when no check names one; the report only",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "the environment"
+                },
+                "criteria": {
+                  "type": "integer",
+                  "description": "the criteria whose check runs there: its own check names it, or the check or the path's smoke check its same_as names does"
+                },
+                "current": {
+                  "type": "integer",
+                  "description": "those of them whose task is done and whose every recorded test has a pass recorded there that is not stale"
+                }
+              },
+              "required": [
+                "name",
+                "criteria",
+                "current"
+              ]
+            }
           },
           "supersedes": {
             "type": "array",
@@ -1158,6 +1264,32 @@
                     "tests_without_failing_run"
                   ]
                 },
+                "environments": {
+                  "type": "array",
+                  "description": "the environments of its report; absent when no check of the package names one",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "the environment"
+                      },
+                      "criteria": {
+                        "type": "integer",
+                        "description": "the criteria whose check runs there: its own check names it, or the check or the path's smoke check its same_as names does"
+                      },
+                      "current": {
+                        "type": "integer",
+                        "description": "those of them whose task is done and whose every recorded test has a pass recorded there that is not stale"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "criteria",
+                      "current"
+                    ]
+                  }
+                },
                 "archived": {
                   "type": "boolean",
                   "description": "true for a package listed from archive/, whatever its status (a superseded package there is archived: true with status superseded); absent otherwise"
@@ -1500,6 +1632,32 @@
                   "tests_without_failing_run"
                 ]
               },
+              "environments": {
+                "type": "array",
+                "description": "the environments of its report; absent when no check of the package names one",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "the environment"
+                    },
+                    "criteria": {
+                      "type": "integer",
+                      "description": "the criteria whose check runs there: its own check names it, or the check or the path's smoke check its same_as names does"
+                    },
+                    "current": {
+                      "type": "integer",
+                      "description": "those of them whose task is done and whose every recorded test has a pass recorded there that is not stale"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "criteria",
+                    "current"
+                  ]
+                }
+              },
               "archived": {
                 "type": "boolean",
                 "description": "true for a package listed from archive/, whatever its status (a superseded package there is archived: true with status superseded); absent otherwise"
@@ -1717,7 +1875,7 @@
               },
               "reason": {
                 "type": "string",
-                "description": "not_run: why no test was checked; fail: why when more than 3 flaky tests caused it; absent otherwise"
+                "description": "not_run: why no test was checked; fail: why when more than 3 flaky tests or --strict-environments caused it; absent otherwise"
               },
               "tasks": {
                 "type": "array",
@@ -1755,7 +1913,15 @@
                                 },
                                 "status": {
                                   "type": "string",
-                                  "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"
+                                  "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended; environment for one not run, its check running in an environment the gate does not have, which counts in no count and in no verdict but that of --strict-environments"
+                                },
+                                "environment": {
+                                  "type": "string",
+                                  "description": "environment: the environment the test's check runs in; absent otherwise"
+                                },
+                                "record": {
+                                  "type": "string",
+                                  "description": "environment: the state of the test's record of a run there, current, stale or missing; absent otherwise"
                                 },
                                 "amended_by": {
                                   "type": "array",
@@ -1776,6 +1942,13 @@
                           "covers",
                           "tests"
                         ]
+                      }
+                    },
+                    "unverified_environments": {
+                      "type": "array",
+                      "description": "the environments, in name order, of which a test of the task has a stale or missing record; absent when none has",
+                      "items": {
+                        "type": "string"
                       }
                     }
                   },
@@ -1849,6 +2022,37 @@
                   ]
                 }
               },
+              "environments": {
+                "type": "array",
+                "description": "for each environment a check of the tests names, in name order, how many of their records are current, stale and missing, a test counted once for every entry that records it; absent when no test runs in an environment",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "the environment"
+                    },
+                    "current": {
+                      "type": "integer",
+                      "description": "tests whose record is a pass on a commit from which no file their task touches has changed"
+                    },
+                    "stale": {
+                      "type": "integer",
+                      "description": "tests whose record is a pass on a commit from which a file their task touches has changed, or one the repository does not hold"
+                    },
+                    "missing": {
+                      "type": "integer",
+                      "description": "tests with no record of a pass in the environment"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "current",
+                    "stale",
+                    "missing"
+                  ]
+                }
+              },
               "log": {
                 "type": "string",
                 "description": "the log of the run, under the gate's state directory; absent when no test ran or the log could not be written"
@@ -1893,7 +2097,7 @@
                     },
                     "reason": {
                       "type": "string",
-                      "description": "not_run: why the package was not checked; absent otherwise"
+                      "description": "not_run: why the package was not checked; fail: why when --strict-environments caused it; absent otherwise"
                     },
                     "counts": {
                       "type": "object",
@@ -1974,7 +2178,15 @@
                                       },
                                       "status": {
                                         "type": "string",
-                                        "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"
+                                        "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended; environment for one not run, its check running in an environment the gate does not have, which counts in no count and in no verdict but that of --strict-environments"
+                                      },
+                                      "environment": {
+                                        "type": "string",
+                                        "description": "environment: the environment the test's check runs in; absent otherwise"
+                                      },
+                                      "record": {
+                                        "type": "string",
+                                        "description": "environment: the state of the test's record of a run there, current, stale or missing; absent otherwise"
                                       },
                                       "amended_by": {
                                         "type": "array",
@@ -1996,11 +2208,49 @@
                                 "tests"
                               ]
                             }
+                          },
+                          "unverified_environments": {
+                            "type": "array",
+                            "description": "the environments, in name order, of which a test of the task has a stale or missing record; absent when none has",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
                           "id",
                           "evidence"
+                        ]
+                      }
+                    },
+                    "environments": {
+                      "type": "array",
+                      "description": "for each environment a check of the tests names, in name order, how many of their records are current, stale and missing, a test counted once for every entry that records it; absent when no test runs in an environment",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "the environment"
+                          },
+                          "current": {
+                            "type": "integer",
+                            "description": "tests whose record is a pass on a commit from which no file their task touches has changed"
+                          },
+                          "stale": {
+                            "type": "integer",
+                            "description": "tests whose record is a pass on a commit from which a file their task touches has changed, or one the repository does not hold"
+                          },
+                          "missing": {
+                            "type": "integer",
+                            "description": "tests with no record of a pass in the environment"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "current",
+                          "stale",
+                          "missing"
                         ]
                       }
                     }

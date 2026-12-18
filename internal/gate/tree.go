@@ -32,51 +32,154 @@ type Tree struct {
 // is not in a git work tree or git is not installed.
 func ReadTree(dir string) (Tree, error) { return ReadTreeWithout(dir) }
 
-// ReadTreeWithout is ReadTree with the named files left out of the tree, each
-// a path to a file in a directory that exists. A caller that compares the
-// tree at two moments leaves out what it writes between them itself.
+// ReadTreeWithout is ReadTree with the named paths left out of the tree, each
+// a file or a directory, in a directory that exists. A caller that compares
+// the tree at two moments leaves out what it writes between them itself.
 func ReadTreeWithout(dir string, without ...string) (Tree, error) {
+	s, err := writeTree(dir, without)
+	if err != nil {
+		return Tree{}, err
+	}
+	defer s.Close()
+	return s.Tree, nil
+}
+
+// Diff is the patch, in git's binary form with fixed a/ and b/ prefixes and
+// no renames, that turns commit into the work tree that holds dir as ReadTree
+// reads it, the paths of without (as ReadTreeWithout takes them) left out of
+// both sides; empty when they do not differ. The repository's objects are
+// read for the commit, and nothing is written to them.
+func Diff(dir, commit string, without ...string) ([]byte, error) {
+	s, err := Snap(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	return s.Diff(commit, nil, without)
+}
+
+// Snapshot is the working tree of a work tree as ReadTree reads it, written
+// to a temporary object directory, to be compared with commits as often as a
+// caller needs. Close removes it.
+type Snapshot struct {
+	Tree
+	tmp, objects string
+}
+
+// Snap takes the snapshot of the work tree that holds dir, without changing
+// the repository, as ReadTreeWithout does, the paths of without left out.
+func Snap(dir string, without ...string) (*Snapshot, error) { return writeTree(dir, without) }
+
+// Close removes the snapshot's temporary directory.
+func (s *Snapshot) Close() { removeAll(s.tmp) }
+
+// HasCommit reports whether the repository holds commit as a commit.
+func (s *Snapshot) HasCommit(commit string) bool {
+	_, err := s.git("cat-file", "-e", commit+"^{commit}")
+	return err == nil
+}
+
+// Diff is the patch, as the package's Diff gives it, from commit to the
+// snapshot, over the paths given (each from the top of the work tree, a file
+// or a directory; the whole tree when there are none), the paths of without
+// left out of both sides.
+func (s *Snapshot) Diff(commit string, paths, without []string) ([]byte, error) {
+	args := []string{"diff-tree", "-r", "-p", "--binary", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", commit, s.ID, "--"}
+	if len(paths) == 0 {
+		args = append(args, ".")
+	}
+	for _, p := range paths {
+		args = append(args, ":(literal)"+p)
+	}
+	for _, file := range without {
+		prefix, err := gitOut(filepath.Dir(file), nil, "rev-parse", "--show-prefix")
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, ":(exclude,literal)"+prefix+filepath.Base(file))
+	}
+	return s.git(args...)
+}
+
+// git runs git at the top of the snapshot's work tree, reading the
+// snapshot's objects and the repository's, and returns its output as it is.
+func (s *Snapshot) git(args ...string) ([]byte, error) {
+	objects, err := gitOut(s.Top, nil, "rev-parse", "--git-path", "objects")
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command("git", args...)
+	cmd.Dir = s.Top
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
+		"GIT_OBJECT_DIRECTORY="+s.objects, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+absUnder(s.Top, objects))
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
+}
+
+// writeTree writes the tree of the work tree that holds dir into a temporary
+// object directory, from a copy of the index, the paths of without left out.
+func writeTree(dir string, without []string) (*Snapshot, error) {
 	if _, err := exec.LookPath("git"); err != nil {
-		return Tree{}, errors.New("git is not installed")
+		return nil, errors.New("git is not installed")
 	}
 	top, err := gitOut(dir, nil, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return Tree{}, fmt.Errorf("%s is not in a git work tree", dir)
+		return nil, fmt.Errorf("%s is not in a git work tree", dir)
 	}
 	index, err := gitOut(top, nil, "rev-parse", "--git-path", "index")
 	if err != nil {
-		return Tree{}, err
+		return nil, err
 	}
 	index = absUnder(top, index)
 
 	tmp, err := os.MkdirTemp("", "speca-gate-tree-")
 	if err != nil {
-		return Tree{}, err
+		return nil, err
 	}
-	defer removeAll(tmp)
-	tmpIndex, tmpObjects := filepath.Join(tmp, "index"), filepath.Join(tmp, "objects")
-	if err := os.Mkdir(tmpObjects, 0o700); err != nil {
-		return Tree{}, err
+	s := &Snapshot{tmp: tmp, objects: filepath.Join(tmp, "objects")}
+	fail := func(err error) (*Snapshot, error) {
+		removeAll(tmp)
+		return nil, err
+	}
+	tmpIndex := filepath.Join(tmp, "index")
+	if err := os.Mkdir(s.objects, 0o700); err != nil {
+		return fail(err)
 	}
 	if err := copyFile(index, tmpIndex); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Tree{}, err
+		return fail(err)
 	}
-	env := []string{"GIT_INDEX_FILE=" + tmpIndex, "GIT_OBJECT_DIRECTORY=" + tmpObjects}
+	env := []string{"GIT_INDEX_FILE=" + tmpIndex, "GIT_OBJECT_DIRECTORY=" + s.objects}
 	if _, err := gitOut(top, env, "add", "--all", "--", "."); err != nil {
-		return Tree{}, err
+		return fail(err)
 	}
 	for _, file := range without {
-		if _, err := gitOut(filepath.Dir(file), env, "rm", "--cached", "--quiet", "--ignore-unmatch", "--", filepath.Base(file)); err != nil {
-			return Tree{}, err
+		if _, err := gitOut(filepath.Dir(file), env, "rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", filepath.Base(file)); err != nil {
+			return fail(err)
 		}
 	}
 	id, err := gitOut(top, env, "write-tree", "--missing-ok")
 	if err != nil {
-		return Tree{}, err
+		return fail(err)
 	}
 	// No commit yet is a tree all the same.
 	commit, _ := gitOut(top, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-	return Tree{Top: top, ID: id, Commit: commit}, nil
+	s.Tree = Tree{Top: top, ID: id, Commit: commit}
+	return s, nil
+}
+
+// Head is the commit checked out in the work tree that holds dir, empty when
+// there is none yet; it fails when dir is not in a git work tree.
+func Head(dir string) (string, error) {
+	if _, err := gitOut(dir, nil, "rev-parse", "--show-toplevel"); err != nil {
+		return "", fmt.Errorf("%s is not in a git work tree", dir)
+	}
+	commit, _ := gitOut(dir, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	return commit, nil
 }
 
 // ListFiles are the files under path, a path from top, that git lists as

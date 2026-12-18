@@ -22,6 +22,33 @@ type ActivationProfile string
 const ActivationProfileFull ActivationProfile = "full"
 const ActivationProfileLite ActivationProfile = "lite"
 
+// A run of a test in the environment its check names, recorded by a caller there.
+type EnvironmentRun struct {
+	// When the run was, RFC 3339.
+	At string `json:"at" yaml:"at" mapstructure:"at"`
+
+	// The commit HEAD named.
+	Commit string `json:"commit" yaml:"commit" mapstructure:"commit"`
+
+	// Whether the working tree differed from that commit, the package's own
+	// progress.json and red/ left out.
+	Dirty bool `json:"dirty" yaml:"dirty" mapstructure:"dirty"`
+
+	// The environment the test ran in.
+	Environment string `json:"environment" yaml:"environment" mapstructure:"environment"`
+
+	// What the runner reported of the test.
+	Status EnvironmentRunStatus `json:"status" yaml:"status" mapstructure:"status"`
+}
+
+type EnvironmentRunStatus string
+
+const EnvironmentRunStatusError EnvironmentRunStatus = "error"
+const EnvironmentRunStatusFail EnvironmentRunStatus = "fail"
+const EnvironmentRunStatusMissing EnvironmentRunStatus = "missing"
+const EnvironmentRunStatusPass EnvironmentRunStatus = "pass"
+const EnvironmentRunStatusSkipped EnvironmentRunStatus = "skipped"
+
 type EvidenceEntry struct {
 	// The declaration that a file of the entry changed after its failing run, with
 	// the reason: the close then stores the file's hash as green and warns, where it
@@ -61,18 +88,36 @@ type EvidenceRun struct {
 	// When the run was, RFC 3339.
 	At string `json:"at" yaml:"at" mapstructure:"at"`
 
+	// On a failing run: the commit HEAD named; absent outside a git work tree, before
+	// the first commit, and on a run recorded before it was kept.
+	Commit *string `json:"commit,omitempty,omitzero" yaml:"commit,omitempty" mapstructure:"commit,omitempty"`
+
+	// On a failing run whose working tree differed from its commit: the SHA-256 of
+	// the patch file <package>/red/<patch>.patch, which applied to the commit gives
+	// the run's tree.
+	Patch *string `json:"patch,omitempty,omitzero" yaml:"patch,omitempty" mapstructure:"patch,omitempty"`
+
+	// On a failing run whose patch was larger than 1 MiB: true, and no patch was
+	// stored.
+	PatchNotStored *bool `json:"patch_not_stored,omitempty,omitzero" yaml:"patch_not_stored,omitempty" mapstructure:"patch_not_stored,omitempty"`
+
 	// The git tree id of the working tree the run was on, as the gate computes it,
-	// with the package's own progress.json left out; absent outside a git work tree.
+	// with the package's own progress.json and red/ left out; absent outside a git
+	// work tree.
 	Tree *string `json:"tree,omitempty,omitzero" yaml:"tree,omitempty" mapstructure:"tree,omitempty"`
 }
 
 type EvidenceTest struct {
+	// The last run of the test in its environment, recorded by speca <package>
+	// --verify-evidence --environment; absent until then.
+	EnvironmentRun *EnvironmentRun `json:"environment_run,omitempty,omitzero" yaml:"environment_run,omitempty" mapstructure:"environment_run,omitempty"`
+
 	// The run in which speca saw the test fail; absent until then, and for an exempt
 	// test.
 	Failed *EvidenceRun `json:"failed,omitempty,omitzero" yaml:"failed,omitempty" mapstructure:"failed,omitempty"`
 
 	// The run in which speca saw the test pass when the task closed; absent until
-	// then.
+	// then, and for a test whose check names an environment.
 	Passed *EvidenceRun `json:"passed,omitempty,omitzero" yaml:"passed,omitempty" mapstructure:"passed,omitempty"`
 
 	// The test identifier, as the evidence command takes it.

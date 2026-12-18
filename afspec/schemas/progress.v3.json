@@ -60,7 +60,8 @@
       "properties": {
         "test": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "^[^\\r\\n]+$", "description": "The test identifier, as the evidence command takes it." },
         "failed": { "$ref": "#/$defs/evidence_run", "description": "The run in which speca saw the test fail; absent until then, and for an exempt test." },
-        "passed": { "$ref": "#/$defs/evidence_run", "description": "The run in which speca saw the test pass when the task closed; absent until then." }
+        "passed": { "$ref": "#/$defs/evidence_run", "description": "The run in which speca saw the test pass when the task closed; absent until then, and for a test whose check names an environment." },
+        "environment_run": { "$ref": "#/$defs/environment_run", "description": "The last run of the test in its environment, recorded by speca <package> --verify-evidence --environment; absent until then." }
       },
       "required": ["test"],
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
@@ -70,9 +71,27 @@
       "type": "object",
       "properties": {
         "at": { "type": "string", "minLength": 1, "description": "When the run was, RFC 3339." },
-        "tree": { "type": "string", "minLength": 1, "description": "The git tree id of the working tree the run was on, as the gate computes it, with the package's own progress.json left out; absent outside a git work tree." }
+        "tree": { "type": "string", "minLength": 1, "description": "The git tree id of the working tree the run was on, as the gate computes it, with the package's own progress.json and red/ left out; absent outside a git work tree." },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$", "description": "On a failing run: the commit HEAD named; absent outside a git work tree, before the first commit, and on a run recorded before it was kept." },
+        "patch": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "On a failing run whose working tree differed from its commit: the SHA-256 of the patch file <package>/red/<patch>.patch, which applied to the commit gives the run's tree." },
+        "patch_not_stored": { "type": "boolean", "const": true, "description": "On a failing run whose patch was larger than 1 MiB: true, and no patch was stored." }
       },
       "required": ["at"],
+      "dependentSchemas": { "patch_not_stored": { "properties": { "patch": false } } },
+      "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
+      "additionalProperties": false
+    },
+    "environment_run": {
+      "type": "object",
+      "description": "A run of a test in the environment its check names, recorded by a caller there.",
+      "properties": {
+        "environment": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The environment the test ran in." },
+        "status": { "type": "string", "enum": ["pass", "fail", "error", "missing", "skipped"], "description": "What the runner reported of the test." },
+        "at": { "type": "string", "minLength": 1, "description": "When the run was, RFC 3339." },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$", "description": "The commit HEAD named." },
+        "dirty": { "type": "boolean", "description": "Whether the working tree differed from that commit, the package's own progress.json and red/ left out." }
+      },
+      "required": ["environment", "status", "at", "commit", "dirty"],
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
       "additionalProperties": false
     },

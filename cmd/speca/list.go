@@ -111,5 +111,6 @@ func packageInfo(dir string, spec *afspec.Spec, archived bool) envelope.PackageI
 	}
 	info.Archived = archived
 	info.EvidenceSummary = evidenceSummary(spec)
+	info.Environments = environmentsOf(spec)
 	return info
 }

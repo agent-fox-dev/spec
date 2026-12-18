@@ -122,7 +122,8 @@ func cloneEvidence(entries []EvidenceEntry) []EvidenceEntry {
 			out[i].Files = append(out[i].Files, EvidenceFile{Path: f.Path, Red: f.Red, Green: cloneOf(f.Green)})
 		}
 		for j, t := range e.Tests {
-			out[i].Tests[j] = EvidenceTest{Test: t.Test, Failed: cloneRun(t.Failed), Passed: cloneRun(t.Passed)}
+			out[i].Tests[j] = EvidenceTest{Test: t.Test, Failed: cloneRun(t.Failed), Passed: cloneRun(t.Passed),
+				EnvironmentRun: cloneOf(t.EnvironmentRun)}
 		}
 	}
 	return out
@@ -132,10 +133,69 @@ func cloneRun(r *EvidenceRun) *EvidenceRun {
 	if r == nil {
 		return nil
 	}
-	c := EvidenceRun{At: r.At}
-	if r.Tree != nil {
-		tree := *r.Tree
-		c.Tree = &tree
+	return &EvidenceRun{At: r.At, Tree: cloneOf(r.Tree), Commit: cloneOf(r.Commit), Patch: cloneOf(r.Patch),
+		PatchNotStored: cloneOf(r.PatchNotStored)}
+}
+
+// EntryEnvironment is the environment that the evidence entry covering covers
+// of the task with the given id runs in: the environment of the covered
+// criterion's own check, or of the check or the smoke check its same_as
+// names, one link as same_as is; for the integration task, of the covered
+// path's smoke check. It is "" for an entry the gate runs, and for a task or
+// an id the package does not have.
+func (s *Spec) EntryEnvironment(taskID int, covers string) string {
+	if _, ok := s.GetTask(taskID); !ok || s.Requirements == nil {
+		return ""
 	}
-	return &c
+	if env, ok := s.pathEnvironment(covers); ok {
+		return env
+	}
+	for _, r := range s.Requirements.Requirements {
+		for _, c := range r.Criteria {
+			if c.Id != covers {
+				continue
+			}
+			if c.Check.SameAs == nil {
+				return valueOf(c.Check.Environment)
+			}
+			if env, ok := s.pathEnvironment(*c.Check.SameAs); ok {
+				return env
+			}
+			return s.criterionEnvironment(*c.Check.SameAs)
+		}
+	}
+	return ""
+}
+
+// pathEnvironment is the environment of the smoke check of the path id, and
+// whether the package has that path.
+func (s *Spec) pathEnvironment(id string) (string, bool) {
+	for _, p := range s.Requirements.ExecutionPaths {
+		if p.Id == id {
+			return valueOf(p.Smoke.Environment), true
+		}
+	}
+	return "", false
+}
+
+// criterionEnvironment is the environment of the own check of the criterion
+// id, "" for none.
+func (s *Spec) criterionEnvironment(id string) string {
+	for _, r := range s.Requirements.Requirements {
+		for _, c := range r.Criteria {
+			if c.Id == id {
+				return valueOf(c.Check.Environment)
+			}
+		}
+	}
+	return ""
+}
+
+// valueOf is what p points to, the zero value for nil.
+func valueOf[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
 }
