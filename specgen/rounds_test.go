@@ -694,6 +694,64 @@ func TestRunPlanRounds_ApplyThePRDReviewsRules(t *testing.T) {
 	}
 }
 
+// The criteria the discrimination rubric reads are drawn once, and every
+// round's review is given the same list; the seed is recorded when the
+// list is a sample.
+func TestRunPlanRounds_ReadTheSameDiscriminationSampleEveryRound(t *testing.T) {
+	wide := planUnderReview(t)
+	unit := afspec.CheckKindUnit
+	req := afspec.Requirement{Id: "REQ-1", Title: "Many"}
+	for i := range 25 {
+		cond := "a request arrives"
+		req.Criteria = append(req.Criteria, afspec.Criterion{Id: fmt.Sprintf("REQ-1.%d", i+1), Pattern: afspec.CriterionPatternEventDriven,
+			Condition: &cond, Action: "answer it", Check: afspec.Check{Kind: &unit}})
+	}
+	requirements := *wide.Requirements
+	requirements.Requirements = []afspec.Requirement{req}
+	wide.Requirements = &requirements
+
+	for _, tc := range []struct {
+		name   string
+		plan   *afspec.PartialSpec
+		ids    int
+		seeded bool
+	}{
+		{"the fixture plan", planUnderReview(t), 4, false},
+		{"25 criteria", wide, 20, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rv := &scriptedReviewer{t: t, planReviews: []reviewOutcome{{severities: []string{"major"}}, {}},
+				planRevisions: []revisionOutcome{{}}}
+			e := roundEnv(t, rv, 2)
+			_, review, err := e.runPlanRounds(context.Background(), roundPRD(), *tc.plan, nil, nil, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rv.planReviewReqs) != 2 {
+				t.Fatalf("%d plan reviews, want 2", len(rv.planReviewReqs))
+			}
+			first := rv.planReviewReqs[0].Discrimination
+			if len(first) != tc.ids || !slices.Equal(rv.planReviewReqs[1].Discrimination, first) {
+				t.Fatalf("the rounds read %v and %v; want the same %d ids", first, rv.planReviewReqs[1].Discrimination, tc.ids)
+			}
+			for _, req := range rv.planReviewReqs {
+				if prompt := planReviewUserPrompt(req); !strings.Contains(prompt, strings.Join(first, ", ")) {
+					t.Errorf("round %d's prompt does not list %v", req.Round, first)
+				}
+			}
+			if !tc.seeded {
+				if review.DiscriminationSeed != nil {
+					t.Errorf("a seed %d with every criterion read", *review.DiscriminationSeed)
+				}
+				return
+			}
+			if s := review.DiscriminationSeed; s == nil || *s < 1 || *s > 1<<53-1 {
+				t.Errorf("the seed is %v, want one in 1..2^53-1", s)
+			}
+		})
+	}
+}
+
 // A plan phase that does not finish stops the rounds as incomplete with a
 // warning of the plan's own, and leaves its round's findings unanswered.
 func TestRunPlanRounds_AnUnfinishedPhaseStopsTheRounds(t *testing.T) {

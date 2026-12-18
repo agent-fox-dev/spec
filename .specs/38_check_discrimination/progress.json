@@ -3,7 +3,7 @@
   "spec_id": "38",
   "spec_name": "check_discrimination",
   "schema_version": 3,
-  "updated_at": "2026-12-18T10:31:13Z",
+  "updated_at": "2026-12-18T10:39:07Z",
   "tasks": [
     {
       "id": 1,
@@ -126,7 +126,73 @@
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_TakesARubricAndASeverityOfItsSets",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./specgen:TestDiscriminationSample_ReadsTheFailuresTheSharedAndTwentyOthers",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./specgen:TestDiscriminationSample_ReadsTheFailuresTheSharedAndTwentyOthers",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./specgen:TestRunPlanRounds_ReadTheSameDiscriminationSampleEveryRound",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 4,

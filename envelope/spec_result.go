@@ -208,6 +208,10 @@ type Review struct {
 	EscalatedCount  int `json:"escalated_count"`
 	DeclinedCount   int `json:"declined_count"`
 	UnansweredCount int `json:"unanswered_count"`
+	// DiscriminationSeed is the seed the plan review drew to choose the
+	// criteria its discrimination rubric reads, absent when it reads them
+	// all.
+	DiscriminationSeed *uint64 `json:"discrimination_seed,omitempty"`
 	// Rounds are the rounds in order. The --detail summary view leaves them
 	// out and keeps the counts.
 	Rounds []ReviewRound `json:"rounds,omitempty"`
@@ -235,6 +239,9 @@ type ReviewFinding struct {
 	Flaw     string `json:"flaw"`
 	Evidence string `json:"evidence"`
 	Remedy   string `json:"remedy"`
+	// Counterexample is a discrimination finding's: the implementation that
+	// passes the check and violates its criterion.
+	Counterexample string `json:"counterexample,omitempty"`
 	// Reopens is the id of an earlier contested finding this one raises
 	// again with evidence the contest did not answer.
 	Reopens string `json:"reopens,omitempty"`
@@ -298,6 +305,9 @@ const (
 	// RubricGrounding is a path, symbol or claim a plan names that is not
 	// there.
 	RubricGrounding = "grounding"
+	// RubricDiscrimination is a check that an implementation violating its
+	// criterion also passes.
+	RubricDiscrimination = "discrimination"
 )
 
 // Why the rounds of a review stopped.

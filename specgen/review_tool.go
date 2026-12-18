@@ -38,18 +38,22 @@ var rubricDescriptions = map[string]string{
 	envelope.RubricZeroDecision: "zero_decision: the plan leaves a design choice to its coder.",
 	envelope.RubricGrounding: "grounding: the plan names a path, symbol or claim that is not there; for a path, " +
 		"the evidence is the grounding fact.",
+	envelope.RubricDiscrimination: "discrimination: the check lets an implementation through that violates the " +
+		"criterion; the counterexample names that implementation.",
 }
 
 // reviewSchema is a review phase's contract: one list of findings, every
 // field of a finding required, with a rubric of the allowed ones. It has no
-// optional property, so it adds no union parameter to a strict request.
-func reviewSchema(allowed []string, section string) *schema.Schema {
+// optional property, so it adds no union parameter to a strict request; a
+// plan review's finding carries a counterexample, empty for a rubric that
+// asks for none.
+func reviewSchema(allowed []string, section string, counterexample bool) *schema.Schema {
 	limit := maxFindings
 	var described []string
 	for _, r := range allowed {
 		described = append(described, rubricDescriptions[r])
 	}
-	findings := schema.Array(schema.Object(
+	finding := []schema.Field{
 		schema.Prop("severity", schema.Enum(
 			"critical: the package would specify the wrong thing. major: a requirement would be "+
 				"missing or untestable. minor: wording or clarity.", severities...)),
@@ -63,7 +67,13 @@ func reviewSchema(allowed []string, section string) *schema.Schema {
 		schema.Prop("reopens", schema.String(
 			"The id of an earlier CONTESTED finding this one raises again with evidence the contest "+
 				"did not answer, e.g. R1-F2; an empty string otherwise. Always empty in round 1.")),
-	), "Every flaw you found, most serious first. An empty list says it stands as it is.")
+	}
+	if counterexample {
+		finding = append(finding, schema.Prop("counterexample", schema.String(
+			"For a discrimination finding, the implementation that passes the check and violates the criterion, "+
+				"in 1 to 300 characters; an empty string for a finding of another rubric.")))
+	}
+	findings := schema.Array(schema.Object(finding...), "Every flaw you found, most serious first. An empty list says it stands as it is.")
 	findings.MaxItems = &limit
 	return schema.Object(schema.Prop("findings", findings))
 }
@@ -82,7 +92,7 @@ func newReviewTool(sink *reviewSink, round int, earlier []Finding, steering stri
 		name: ToolSubmitPRDReview,
 		description: "Submit the flaws you found in the PRD and end this phase. Call this once, after you " +
 			"have checked the PRD against the input and the code.",
-		schema:   reviewSchema(rubrics, "The PRD section the flaw is in, e.g. 'Goals' or 'Requirements > Rounds'"),
+		schema:   reviewSchema(rubrics, "The PRD section the flaw is in, e.g. 'Goals' or 'Requirements > Rounds'", false),
 		rubrics:  rubrics,
 		steering: steering,
 	}, sink, round, earlier)

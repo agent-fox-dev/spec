@@ -17,7 +17,7 @@ import (
 const ToolSubmitPlanReview = "submit_plan_review"
 
 // planRubrics are the standards a finding of the plan review applies.
-var planRubrics = []string{envelope.RubricZeroDecision, envelope.RubricGrounding, envelope.RubricSteering}
+var planRubrics = []string{envelope.RubricZeroDecision, envelope.RubricGrounding, envelope.RubricSteering, envelope.RubricDiscrimination}
 
 // planReviewRequest is what a plan review is sent: the run context of a PRD
 // review, whose input it never shows, and the plan and its grounding facts.
@@ -27,6 +27,9 @@ type planReviewRequest struct {
 	Plan *afspec.PartialSpec
 	// Facts are the grounding facts, computed before the first round.
 	Facts []groundingFact
+	// Discrimination are the ids of the criteria the discrimination rubric
+	// reads, drawn before the first round.
+	Discrimination []string
 }
 
 // planRevisionRequest is what a plan revision is sent: what the review was
@@ -54,7 +57,7 @@ func newPlanReviewTool(sink *reviewSink, round int, earlier []Finding, plan *afs
 		description: "Submit the flaws you found in the plan and end this phase. Call this once, after you " +
 			"have checked the plan against the PRD, the grounding facts and the code.",
 		schema: reviewSchema(planRubrics, "The place in the plan by id: a task by its number ('task 3'), "+
-			"a criterion id or an execution path id"),
+			"a criterion id or an execution path id", true),
 		rubrics:  planRubrics,
 		steering: steering,
 		extra: func(f *Finding, pos int) []string {

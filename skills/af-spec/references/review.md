@@ -47,6 +47,12 @@ Without `jq`, read the paths from `tasks.json` and test each one yourself; the
 facts are the same list either way. With no path in any task, the fact is
 "the plan's tasks name no path".
 
+List the **criteria the `discrimination` rubric reads**, once, for every
+round: every `unwanted` criterion and every criterion whose check is
+`same_as`, and of the others every one, unless the package holds more than 20
+criteria and more than 20 others; then choose 20 of those at random and say
+in the report that you did. Keep them in plan order.
+
 ## 2. Brief the reviewer
 
 The subagent knows only what the brief says. Give it, in this order:
@@ -62,11 +68,13 @@ The subagent knows only what the brief says. Give it, in this order:
 2. **The files to read**, by absolute path: the rendered package, the PRD
    (`.specs/<NN_name>/prd.md`), `.specs/steering.md` when it exists, and the
    repository root it may read the code under.
-3. **The grounding facts**, inline, from the file of step 1.
-4. **The three rubrics, the severities and the rules** below, verbatim.
+3. **The grounding facts** and **the criteria the `discrimination` rubric
+   reads**, inline, from step 1.
+4. **The four rubrics, the severities and the rules** below, verbatim.
 5. **The output**: a JSON array, and nothing else, of findings
    `{"id": "F1", "rubric": "...", "severity": "...", "section": "...",
-   "flaw": "...", "evidence": "..."}`, the most serious first.
+   "flaw": "...", "evidence": "...", "counterexample": "..."}`, the most
+   serious first, `counterexample` empty but for a `discrimination` finding.
 
 In a second round, add the findings of the earlier rounds with your answer
 to each (step 4).
@@ -115,6 +123,36 @@ a finding whose evidence quotes the directive verbatim and the text of the
 plan that contradicts it, and whose severity is `critical` or `major`. With no
 steering there is nothing to check.
 
+**`discrimination`: a wrong implementation fails the check.** The plan fails
+if a check passes an implementation that violates its criterion: such a check
+proves nothing about the criterion. Of each criterion listed, with its check,
+or the check or smoke check its `same_as` names, try to write an
+implementation that passes the check and violates the criterion. Ask:
+
+1. A value the criterion states (a default, a limit, a constant, a message):
+   is it asserted against the value the production code uses, not one the
+   test sets itself?
+2. A limit: are both sides asserted, at the limit and one past it?
+3. A condition with alternatives ("A or B", a list): is each alternative
+   exercised?
+4. An assertion that something is absent, refused or not called: does the
+   same setup also show it present where the criterion says it is?
+5. A `same_as`: does the named check assert this criterion's `contract`?
+6. Does the check assert what a caller sees, or an exact invocation
+   (arguments, call order) the criterion does not require?
+7. A stand-in for an external program or service: is the stand-in held to
+   the real program's recorded output?
+8. A smoke check: do its `real_components` go through the production wiring
+   and defaults?
+
+Every finding of this rubric carries `counterexample`: the implementation, in
+1 to 300 characters, that passes the check and violates the criterion. A
+finding without one is dropped before it is answered. Its `section` is the
+criterion id, or the execution path id for a smoke check, never a task. Its
+severity is `critical` on an `unwanted` criterion and `major` on any other
+criterion and on a path, whatever the reviewer wrote. A finding of another
+rubric leaves `counterexample` empty.
+
 ### Severity
 
 - `critical`: the plan builds the wrong thing, or its checks contradict its
@@ -123,6 +161,9 @@ steering there is nothing to check.
   on; a path or symbol does not exist and nothing creates it; or a directive
   is contradicted.
 - `minor`: a choice no check or task sees, or the wording.
+
+A `discrimination` finding is `critical` on an `unwanted` criterion and
+`major` otherwise.
 
 Severity decides whether the plan is reviewed again, so do not inflate it.
 

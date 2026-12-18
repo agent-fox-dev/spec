@@ -41,10 +41,14 @@ func (e *runEnv) runRounds(ctx context.Context, prd PRD, label string, split *sp
 // PRD's: the same triage, repeat rules, convergence and failure handling, on
 // the plan's two phases.
 func (e *runEnv) runPlanRounds(ctx context.Context, prd PRD, plan afspec.PartialSpec, facts []groundingFact, deps []string, label string) (afspec.PartialSpec, *Review, error) {
+	// The sample is drawn once, as the facts are computed once, so every
+	// round reads the same criteria and the rounds can be compared.
+	sample, seed := drawDiscriminationSample(&plan)
 	request := func(doc afspec.PartialSpec, round, limit int, earlier []Finding) planReviewRequest {
-		return planReviewRequest{reviewRequest: e.reviewRequest(prd, nil, round, limit, earlier), Plan: &doc, Facts: facts}
+		return planReviewRequest{reviewRequest: e.reviewRequest(prd, nil, round, limit, earlier), Plan: &doc, Facts: facts,
+			Discrimination: sample}
 	}
-	return runStage(ctx, e, plan, label, stage[afspec.PartialSpec]{
+	reviewed, review, err := runStage(ctx, e, plan, label, stage[afspec.PartialSpec]{
 		scope: prd.SpecName, noun: "the plan",
 		reviewPhase: agentrun.PhasePlanReview, revisionPhase: agentrun.PhasePlanRevision,
 		review: func(ctx context.Context, doc afspec.PartialSpec, round, limit int, earlier []Finding) ([]Finding, agentrun.Result, error) {
@@ -59,6 +63,10 @@ func (e *runEnv) runPlanRounds(ctx context.Context, prd PRD, plan afspec.Partial
 					"the last complete plan", prd.SpecName, round, phase, reason)
 		},
 	})
+	if review != nil {
+		review.DiscriminationSeed = seed
+	}
+	return reviewed, review, err
 }
 
 // stage is one adversarial review — of the PRD or of the plan — as the round

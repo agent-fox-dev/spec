@@ -1,7 +1,9 @@
 package specgen
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,8 +69,9 @@ func TestPlanReviewTool_TakesARubricAndASeverityOfItsSets(t *testing.T) {
 		{"zero_decision", "major", nil},
 		{"grounding", "critical", nil},
 		{"steering", "major", nil},
-		{"style", "major", []string{"finding 1", "zero_decision, grounding or steering"}},
-		{"", "major", []string{"finding 1", "zero_decision, grounding or steering"}},
+		{"discrimination", "major", nil},
+		{"style", "major", []string{"finding 1", "zero_decision, grounding, steering or discrimination"}},
+		{"", "major", []string{"finding 1", "zero_decision, grounding, steering or discrimination"}},
 		{"zero_decision", "minor", nil},
 		{"zero_decision", "blocker", []string{"finding 1", "critical, major, minor"}},
 		{"zero_decision", "", []string{"finding 1", "critical, major, minor"}},
@@ -81,6 +84,31 @@ func TestPlanReviewTool_TakesARubricAndASeverityOfItsSets(t *testing.T) {
 			}
 			planCase(t, plan, steeringBody, f, tc.says...)
 		})
+	}
+
+	// A discrimination finding is recorded with its rubric and the
+	// implementation it names, and the schema offers the four rubrics.
+	f := planFinding()
+	f.Rubric, f.Section, f.Counterexample = "discrimination", "REQ-1.1", "returns the default the test itself set"
+	var sink reviewSink
+	tool := newPlanReviewTool(&sink, 1, nil, plan, planFacts, "")
+	if r := submitReview(t, tool, []reviewInput{f}); !r.OK {
+		t.Fatalf("turned back: %+v", r)
+	}
+	got, _ := sink.get()
+	if len(got) != 1 || got[0].Rubric != "discrimination" || got[0].Counterexample != "returns the default the test itself set" {
+		t.Errorf("recorded %+v", got)
+	}
+	var enum []string
+	for _, v := range tool.InputSchema.Properties["findings"].Items.Properties["rubric"].Enum {
+		var s string
+		if err := json.Unmarshal(v, &s); err != nil {
+			t.Fatal(err)
+		}
+		enum = append(enum, s)
+	}
+	if want := []string{"zero_decision", "grounding", "steering", "discrimination"}; !slices.Equal(enum, want) {
+		t.Errorf("the schema's rubrics are %q, want %q", enum, want)
 	}
 }
 
