@@ -25,6 +25,20 @@ func TestCrossSpec_KeepsTheFindingsThatConcernTheSpec(t *testing.T) {
 	if got, err = crossSpec(root, a, nil); err != nil || len(got.Errors) != 0 {
 		t.Errorf("for the package depended on: %+v, %v; want none", got.Errors, err)
 	}
+
+	// An amendment of a criterion of an archived package resolves from
+	// archive/; one of a package that is nowhere does not.
+	savedSpec(t, filepath.Join(root, "archive"), loadedSpec(t, "03", "c", "alpha"))
+	for entry, want := range map[string][]string{"03:REQ-1.1": nil, "04:REQ-1.1": {"cross_spec_amends_target"}} {
+		amending := loadedSpec(t, "05", "e", "alpha")
+		reason := "the limit moved"
+		c := &amending.Requirements.Requirements[0].Criteria[0]
+		c.Amends, c.AmendsReason = []string{entry}, &reason
+		got, err := crossSpec(root, amending, nil)
+		if err != nil || !slices.Equal(rulesOf(got), want) {
+			t.Errorf("amending %s: %+v, %v; want %v", entry, got.Errors, err, want)
+		}
+	}
 }
 
 // A shared actor satisfies the rule, whatever its case.

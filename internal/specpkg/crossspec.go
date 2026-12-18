@@ -43,8 +43,10 @@ func Verdict(specsDir string, spec *afspec.Spec, siblings ...*afspec.Spec) (afsp
 // crossSpec runs the cross-spec rules over every package of specsDir that loads,
 // with spec in the place of the package at its directory, or after them when
 // there is none (an archived package is not in the spec root), and the
-// siblings likewise. It returns the findings that concern spec. A package that
-// fails to load is left out. The graph is made of the dependencies the packages
+// siblings likewise. The packages under archive/ that load are given to the
+// rules as well, as the targets an amendment may name and nothing else. It
+// returns the findings that concern spec. A package that fails to load is
+// left out. The graph is made of the dependencies the packages
 // hold, not of the tasks.json on disk, so a package that is not on disk has its
 // edges all the same.
 func crossSpec(specsDir string, spec *afspec.Spec, siblings []*afspec.Spec) (afspec.ValidationResult, error) {
@@ -77,7 +79,24 @@ func crossSpec(specsDir string, spec *afspec.Spec, siblings []*afspec.Spec) (afs
 		}
 	}
 
-	return afspec.CrossSpecFindings(specs, spec), nil
+	return afspec.CrossSpecFindings(specs, spec, archivedSpecs(specsDir)...), nil
+}
+
+// archivedSpecs are the packages under specsDir's archive/ that load; none
+// when it has no archive or the archive cannot be read.
+func archivedSpecs(specsDir string) []*afspec.Spec {
+	archive := filepath.Join(specsDir, "archive")
+	names, err := List(archive)
+	if err != nil {
+		return nil
+	}
+	var out []*afspec.Spec
+	for _, name := range names {
+		if s, err := afspec.LoadSpec(filepath.Join(archive, name)); err == nil {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // SameDir reports whether two paths are one directory, however they are spelled.

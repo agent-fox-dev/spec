@@ -33,6 +33,15 @@ type Criterion struct {
 	// Action corresponds to the JSON schema field "action".
 	Action string `json:"action" yaml:"action" mapstructure:"action"`
 
+	// The criteria of earlier packages whose behaviour this criterion changes, each
+	// as <spec id>:REQ-N.M: a package this one depends on, directly or transitively,
+	// or one under archive/. Their tests then no longer have to pass. Requires
+	// amends_reason.
+	Amends []string `json:"amends,omitempty,omitzero" yaml:"amends,omitempty" mapstructure:"amends,omitempty"`
+
+	// Why this criterion changes the criteria it amends. Requires amends.
+	AmendsReason *string `json:"amends_reason,omitempty,omitzero" yaml:"amends_reason,omitempty" mapstructure:"amends_reason,omitempty"`
+
 	// Check corresponds to the JSON schema field "check".
 	Check Check `json:"check" yaml:"check" mapstructure:"check"`
 
