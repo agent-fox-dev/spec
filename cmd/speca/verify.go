@@ -186,7 +186,7 @@ func workTreeState(root string, spec *afspec.Spec) (string, bool, error) {
 // ownFiles are the files speca writes in the package itself while a task is
 // worked on: progress.json and the patches under red/.
 func ownFiles(spec *afspec.Spec) []string {
-	return []string{filepath.Join(spec.Dir, afspec.ProgressFileName), filepath.Join(spec.Dir, "red")}
+	return []string{filepath.Join(spec.Dir, afspec.ProgressFileName), filepath.Join(spec.Dir, redDir)}
 }
 
 // executeVerifyAll is the --all form: speca --verify-evidence --all. It checks

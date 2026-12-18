@@ -67,8 +67,8 @@ type Snapshot struct {
 }
 
 // Snap takes the snapshot of the work tree that holds dir, without changing
-// the repository, as ReadTree does.
-func Snap(dir string) (*Snapshot, error) { return writeTree(dir, nil) }
+// the repository, as ReadTreeWithout does, the paths of without left out.
+func Snap(dir string, without ...string) (*Snapshot, error) { return writeTree(dir, without) }
 
 // Close removes the snapshot's temporary directory.
 func (s *Snapshot) Close() { removeAll(s.tmp) }

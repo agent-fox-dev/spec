@@ -392,7 +392,18 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	spec.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	spec.Progress.UpdatedAt = spec.UpdatedAt
 	validity := validateWritten(spec, afspec.ProgressFileName)
+	if runs.fresh && len(ran.patch) > maxRedPatch {
+		ran.warnings = append(ran.warnings, plannedWarning{cli.WarnEvidenceRedNotStored, "low", fmt.Sprintf(
+			"task %d: the patch of the failing run's working tree against its commit is %d bytes, more than the %d a patch is stored at: "+
+				"the run records its commit and patch_not_stored, and no patch", id, len(ran.patch), maxRedPatch)})
+	}
 	if !c.opts.dryRun {
+		if runs.fresh {
+			if err := storeRedPatch(spec, ran.patch); err != nil {
+				return c.refused(dir, spec, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
+					Message: fmt.Sprintf("%s: the patch of the failing run could not be written, and nothing was recorded: %v", name, err)})
+			}
+		}
 		if failure := writeProgress(spec, name); failure != nil {
 			return c.onDisk(dir, failure)
 		}
@@ -409,6 +420,42 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 			Why: "the same call without --dry-run, which records this evidence"}}
 	}
 	return r, nil
+}
+
+// failingRun is the record of a test seen failing in the run: when and on
+// which tree, and, in a work tree with a commit, the commit and the patch
+// that turns it into that tree, by its SHA-256, or patch_not_stored when it
+// is too large to keep.
+func (ran testRun) failingRun() *afspec.EvidenceRun {
+	run := &afspec.EvidenceRun{At: ran.at, Tree: ran.tree, Commit: ran.commit}
+	switch {
+	case len(ran.patch) == 0:
+	case len(ran.patch) > maxRedPatch:
+		stored := true
+		run.PatchNotStored = &stored
+	default:
+		sum := sha256.Sum256(ran.patch)
+		hash := hex.EncodeToString(sum[:])
+		run.Patch = &hash
+	}
+	return run
+}
+
+// storeRedPatch writes the patch of a failing run to the package's red/,
+// named by its SHA-256, unless it is empty, too large, or there already.
+func storeRedPatch(spec *afspec.Spec, patch []byte) error {
+	if len(patch) == 0 || len(patch) > maxRedPatch {
+		return nil
+	}
+	sum := sha256.Sum256(patch)
+	path := filepath.Join(spec.Dir, redDir, hex.EncodeToString(sum[:])+".patch")
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, patch, 0o644)
 }
 
 // takesEvidence refuses a package that does not require evidence, and a task
@@ -460,7 +507,21 @@ type testRun struct {
 	tree     *string
 	log      string
 	warnings []plannedWarning
+	// commit is the commit HEAD named when the run began, nil outside a
+	// work tree or before the first commit; patch turns it into tree, empty
+	// when they are the same.
+	commit *string
+	patch  []byte
 }
+
+// maxRedPatch is the largest patch of a failing run that is stored: a
+// larger one is a change no reviewer reads back, and would bloat the
+// repository.
+const maxRedPatch = 1 << 20
+
+// redDir is the directory of a package that holds the patches of its
+// failing runs.
+const redDir = "red"
 
 // runEvidenceTests runs the tests once through the package's evidence command,
 // or the built-in Go runner, in --dir, under --timeout, with its log in the
@@ -469,16 +530,26 @@ type testRun struct {
 // writes that file between the failing run and the passing one (ADR 35). A run that could not reach its end is the failure.
 func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) (testRun, *cli.ErrorInfo) {
 	repo, at := c.root, time.Now().UTC().Format(time.RFC3339)
-	var tree *string
-	if t, err := gate.ReadTreeWithout(c.root, filepath.Join(spec.Dir, afspec.ProgressFileName)); err == nil {
-		repo, tree = t.Top, &t.ID
+	var tree, commit *string
+	var patch []byte
+	if snap, err := gate.Snap(c.root, ownFiles(spec)...); err == nil {
+		repo, tree = snap.Top, &snap.ID
+		if snap.Commit != "" {
+			commit = &snap.Commit
+			if patch, err = snap.Diff(snap.Commit, nil, ownFiles(spec)); err != nil {
+				snap.Close()
+				return testRun{}, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
+					Message: fmt.Sprintf("%s: the changes of the working tree could not be read, and nothing was written: %v", name, err)}
+			}
+		}
+		snap.Close()
 	}
 	run, err := c.runTests(evidenceCommand(spec), repo, tests)
 	if err != nil {
 		return testRun{}, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
 			Message: fmt.Sprintf("%s: the tests could not be run, and nothing was written: %v", name, err)}
 	}
-	run.at, run.tree = at, tree
+	run.at, run.tree, run.commit, run.patch = at, tree, commit, patch
 	return run, nil
 }
 
@@ -622,7 +693,7 @@ func judgeFirstRun(name string, spec *afspec.Spec, task *afspec.PlannedTask, ent
 					faults = append(faults, statusFault(t, status)+" (a test that need not fail first must still pass or fail)")
 				}
 			case status == evidence.Fail:
-				failed[t], runs.fresh = &afspec.EvidenceRun{At: ran.at, Tree: ran.tree}, true
+				failed[t], runs.fresh = ran.failingRun(), true
 			default:
 				faults = append(faults, statusFault(t, status))
 			}
