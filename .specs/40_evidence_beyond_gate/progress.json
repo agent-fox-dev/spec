@@ -3,7 +3,7 @@
   "spec_id": "40",
   "spec_name": "evidence_beyond_gate",
   "schema_version": 3,
-  "updated_at": "2026-12-18T12:33:44Z",
+  "updated_at": "2026-12-18T12:41:49Z",
   "tasks": [
     {
       "id": 1,
@@ -292,7 +292,127 @@
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_ClosesATaskWithoutRunningItsEnvironmentTests",
+              "failed": {
+                "at": "2026-12-18T12:39:15Z",
+                "tree": "03552bd7c804a8ccef6d11527ccf80c605cda460"
+              },
+              "passed": {
+                "at": "2026-12-18T12:41:43Z",
+                "tree": "4f684ff38f011b24d71524ab05fd566f38ff08bb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_HoldsAnEnvironmentTestToItsRecord",
+              "failed": {
+                "at": "2026-12-18T12:39:15Z",
+                "tree": "03552bd7c804a8ccef6d11527ccf80c605cda460"
+              },
+              "passed": {
+                "at": "2026-12-18T12:41:43Z",
+                "tree": "4f684ff38f011b24d71524ab05fd566f38ff08bb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_CallsARecordStaleWhenTheTouchedFilesChanged",
+              "failed": {
+                "at": "2026-12-18T12:39:15Z",
+                "tree": "03552bd7c804a8ccef6d11527ccf80c605cda460"
+              },
+              "passed": {
+                "at": "2026-12-18T12:41:43Z",
+                "tree": "4f684ff38f011b24d71524ab05fd566f38ff08bb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_HoldsAnEnvironmentTestToItsRecord",
+              "failed": {
+                "at": "2026-12-18T12:39:15Z",
+                "tree": "03552bd7c804a8ccef6d11527ccf80c605cda460"
+              },
+              "passed": {
+                "at": "2026-12-18T12:41:43Z",
+                "tree": "4f684ff38f011b24d71524ab05fd566f38ff08bb"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.5",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceDoesNotHold",
+              "failed": {
+                "at": "2026-12-18T12:39:15Z",
+                "tree": "03552bd7c804a8ccef6d11527ccf80c605cda460"
+              },
+              "passed": {
+                "at": "2026-12-18T12:41:43Z",
+                "tree": "4f684ff38f011b24d71524ab05fd566f38ff08bb"
+              }
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "cmd/speca/close.go",
+          "sha256": "7659b35fedbbb61a9fb8d65a37356e064f9e482b77157af226dc302f1353fde0"
+        },
+        {
+          "path": "cmd/speca/task_test.go",
+          "sha256": "481d547e89cb5cad24e7c18cf7bf225e899ab4564161005e10954a51ac75f662"
+        },
+        {
+          "path": "cmd/speca/verify.go",
+          "sha256": "50285b2bbdb49f0ba28bec0e3f82a1f4fb1d43a48dd5671629253e72cc876afc"
+        },
+        {
+          "path": "cmd/speca/verify_test.go",
+          "sha256": "56f01d1a209e82fd379336e7a1254734fe7fc9c277e7b656a27236f4c978a979"
+        },
+        {
+          "path": "docs/adr/42-record-the-checks-the-gate-cannot-run-where-they-run.md",
+          "absent": true
+        },
+        {
+          "path": "docs/speca.md",
+          "sha256": "44c9dfa9005a28759aa04fdb2f4dbc04cad7da24ada8e36bc507c74a7a675a37"
+        },
+        {
+          "path": "envelope/evidence_check.go",
+          "sha256": "1100268013087949eb7e016b99dcc9b951ca303827d406fb5bffc5d2708ffea2"
+        },
+        {
+          "path": "internal/specrun/land.go",
+          "sha256": "14e8d7397bafc4b9c17183c03cc18a402ff5afc178e95fe5a32e26be2609f8c1"
+        },
+        {
+          "path": "internal/specrun/loop_test.go",
+          "sha256": "3eabf5f232ea9954475d5f3a405c9022a765cd220412e594e690f04c5b7e0663"
+        }
+      ]
     },
     {
       "id": 4,

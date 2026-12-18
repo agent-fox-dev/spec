@@ -564,13 +564,19 @@ func TestLoop_StopsWhenTheEvidenceDoesNotHold(t *testing.T) {
 	budget := "5 tests are flaky, more than 3: ./a:T1, ./a:T2, ./a:T3, ./b:T4, ./b:T5"
 	tooFlaky := maps.Clone(passes)
 	tooFlaky["verdict"], tooFlaky["reason"] = "fail", budget
+	elsewhere := map[string]any{"verdict": "fail", "flaky": []any{}, "packages": []any{
+		map[string]any{"spec_dir": ".specs/05_x", "spec_id": "05", "verdict": "fail", "tasks": []any{
+			map[string]any{"id": 1, "evidence": []any{map[string]any{"covers": "REQ-1.1", "tests": []any{
+				map[string]any{"test": "./a:TestX", "status": "fail"},
+				map[string]any{"test": "./a:TestEnv", "status": "environment", "environment": "cluster", "record": "missing"}}}}}}}}}
 	for name, tc := range map[string]struct {
 		check map[string]any
 		says  []string
 	}{
 		"a failing test and an unverified task": {fails,
 			[]string{".specs/05_x: ./a:TestX is fail (task 2, REQ-1.1)", ".specs/06_y: task 1 is unverified (forced)"}},
-		"too many flaky tests": {tooFlaky, []string{budget}},
+		"too many flaky tests":                           {tooFlaky, []string{budget}},
+		"a failing test beside a test of an environment": {elsewhere, []string{".specs/05_x: ./a:TestX is fail (task 1, REQ-1.1)"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -589,8 +595,8 @@ func TestLoop_StopsWhenTheEvidenceDoesNotHold(t *testing.T) {
 						t.Errorf("the stop says %q; want %q in it", text, want)
 					}
 				}
-				if strings.Contains(text, "TestY") {
-					t.Errorf("the stop says %q; want no test that passes in it", text)
+				if strings.Contains(text, "TestY") || strings.Contains(text, "TestEnv") {
+					t.Errorf("the stop says %q; want no test that passes, and none of an environment, in it", text)
 				}
 			}
 			if lines := f.landedLines(t); len(lines) != 0 || len(r.Landed) != 0 {

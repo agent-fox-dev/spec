@@ -7,7 +7,6 @@ import (
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
-	"github.com/agent-fox-dev/spec/internal/gate"
 	"github.com/agent-fox-dev/spec/internal/specpkg"
 )
 
@@ -121,10 +120,14 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 // stale. It is nil when no check names an environment. The report and the
 // list give the same counts.
 func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
+	type recorded struct {
+		task int
+		*afspec.EnvironmentRun
+	}
 	type held struct {
 		env   string
 		done  bool
-		tests []afspec.EvidenceTest
+		tests []recorded
 	}
 	criteria := map[string]*held{}
 	for _, t := range spec.Plan() {
@@ -144,8 +147,11 @@ func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
 			}
 			h.done = h.done && t.State == afspec.TaskStateDone
 			for _, e := range entries {
-				if e.Covers == id {
-					h.tests = append(h.tests, e.Tests...)
+				if e.Covers != id {
+					continue
+				}
+				for _, test := range e.Tests {
+					h.tests = append(h.tests, recorded{t.Id, test.EnvironmentRun})
 				}
 			}
 		}
@@ -153,7 +159,8 @@ func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
 	if len(criteria) == 0 {
 		return nil
 	}
-	fresh := recordFreshness(spec)
+	records := newRecords()
+	defer records.close()
 	counts := map[string]*envelope.EnvironmentCriteria{}
 	for _, h := range criteria {
 		c, ok := counts[h.env]
@@ -164,7 +171,7 @@ func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
 		c.Criteria++
 		current := h.done && len(h.tests) > 0
 		for _, test := range h.tests {
-			current = current && fresh(test.EnvironmentRun, h.env) && test.EnvironmentRun.Status == afspec.EnvironmentRunStatusPass
+			current = current && records.state(spec, test.task, test.EnvironmentRun, h.env) == recordCurrent
 		}
 		if current {
 			c.Current++
@@ -175,16 +182,6 @@ func environmentsOf(spec *afspec.Spec) []envelope.EnvironmentCriteria {
 		out = append(out, *counts[name])
 	}
 	return out
-}
-
-// recordFreshness answers whether a test's record of a run in an environment
-// is one of env, and still says something of the tree: until the code this
-// package changes is known, a record is fresh when HEAD names its commit.
-func recordFreshness(spec *afspec.Spec) func(r *afspec.EnvironmentRun, env string) bool {
-	head, _ := gate.Head(spec.Dir)
-	return func(r *afspec.EnvironmentRun, env string) bool {
-		return r != nil && r.Environment == env && head != "" && r.Commit == head
-	}
 }
 
 // evidenceSummary counts what the record of evidence of a package that

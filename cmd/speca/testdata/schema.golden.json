@@ -1805,7 +1805,7 @@
               },
               "reason": {
                 "type": "string",
-                "description": "not_run: why no test was checked; fail: why when more than 3 flaky tests caused it; absent otherwise"
+                "description": "not_run: why no test was checked; fail: why when more than 3 flaky tests or --strict-environments caused it; absent otherwise"
               },
               "tasks": {
                 "type": "array",
@@ -1843,7 +1843,15 @@
                                 },
                                 "status": {
                                   "type": "string",
-                                  "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"
+                                  "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended; environment for one not run, its check running in an environment the gate does not have, which counts in no count and in no verdict but that of --strict-environments"
+                                },
+                                "environment": {
+                                  "type": "string",
+                                  "description": "environment: the environment the test's check runs in; absent otherwise"
+                                },
+                                "record": {
+                                  "type": "string",
+                                  "description": "environment: the state of the test's record of a run there, current, stale or missing; absent otherwise"
                                 },
                                 "amended_by": {
                                   "type": "array",
@@ -1864,6 +1872,13 @@
                           "covers",
                           "tests"
                         ]
+                      }
+                    },
+                    "unverified_environments": {
+                      "type": "array",
+                      "description": "the environments, in name order, of which a test of the task has a stale or missing record; absent when none has",
+                      "items": {
+                        "type": "string"
                       }
                     }
                   },
@@ -1937,6 +1952,37 @@
                   ]
                 }
               },
+              "environments": {
+                "type": "array",
+                "description": "for each environment a check of the tests names, in name order, how many of their records are current, stale and missing, a test counted once for every entry that records it; absent when no test runs in an environment",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "the environment"
+                    },
+                    "current": {
+                      "type": "integer",
+                      "description": "tests whose record is a pass on a commit from which no file their task touches has changed"
+                    },
+                    "stale": {
+                      "type": "integer",
+                      "description": "tests whose record is a pass on a commit from which a file their task touches has changed, or one the repository does not hold"
+                    },
+                    "missing": {
+                      "type": "integer",
+                      "description": "tests with no record of a pass in the environment"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "current",
+                    "stale",
+                    "missing"
+                  ]
+                }
+              },
               "log": {
                 "type": "string",
                 "description": "the log of the run, under the gate's state directory; absent when no test ran or the log could not be written"
@@ -1981,7 +2027,7 @@
                     },
                     "reason": {
                       "type": "string",
-                      "description": "not_run: why the package was not checked; absent otherwise"
+                      "description": "not_run: why the package was not checked; fail: why when --strict-environments caused it; absent otherwise"
                     },
                     "counts": {
                       "type": "object",
@@ -2062,7 +2108,15 @@
                                       },
                                       "status": {
                                         "type": "string",
-                                        "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"
+                                        "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended; environment for one not run, its check running in an environment the gate does not have, which counts in no count and in no verdict but that of --strict-environments"
+                                      },
+                                      "environment": {
+                                        "type": "string",
+                                        "description": "environment: the environment the test's check runs in; absent otherwise"
+                                      },
+                                      "record": {
+                                        "type": "string",
+                                        "description": "environment: the state of the test's record of a run there, current, stale or missing; absent otherwise"
                                       },
                                       "amended_by": {
                                         "type": "array",
@@ -2084,11 +2138,49 @@
                                 "tests"
                               ]
                             }
+                          },
+                          "unverified_environments": {
+                            "type": "array",
+                            "description": "the environments, in name order, of which a test of the task has a stale or missing record; absent when none has",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
                           "id",
                           "evidence"
+                        ]
+                      }
+                    },
+                    "environments": {
+                      "type": "array",
+                      "description": "for each environment a check of the tests names, in name order, how many of their records are current, stale and missing, a test counted once for every entry that records it; absent when no test runs in an environment",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "the environment"
+                          },
+                          "current": {
+                            "type": "integer",
+                            "description": "tests whose record is a pass on a commit from which no file their task touches has changed"
+                          },
+                          "stale": {
+                            "type": "integer",
+                            "description": "tests whose record is a pass on a commit from which a file their task touches has changed, or one the repository does not hold"
+                          },
+                          "missing": {
+                            "type": "integer",
+                            "description": "tests with no record of a pass in the environment"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "current",
+                          "stale",
+                          "missing"
                         ]
                       }
                     }

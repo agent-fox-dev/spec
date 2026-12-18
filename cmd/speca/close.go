@@ -55,7 +55,7 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 		return "", nil
 	}
 
-	tests := recordedTests(spec, closing)
+	tests, elsewhere := recordedTests(spec, closing)
 	var ran testRun
 	if len(tests) > 0 {
 		var failure *cli.ErrorInfo
@@ -67,7 +67,7 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 	top := c.repoTop()
 	var faults []string
 	for _, task := range closing {
-		f := append(closeFaults(spec, task, ran), changedFileFaults(top, spec.TaskEvidence(task.Id))...)
+		f := append(closeFaults(spec, task, ran, elsewhere), changedFileFaults(top, spec.TaskEvidence(task.Id))...)
 		f = append(f, unchangedTreeFaults(spec.TaskEvidence(task.Id), ran)...)
 		if ran.tree != nil {
 			f = append(f, onlyTestsFaults(top, spec, task)...)
@@ -92,6 +92,9 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 		entries := spec.TaskEvidence(task.Id)
 		for i := range entries {
 			for j := range entries[i].Tests {
+				if spec.EntryEnvironment(task.Id, entries[i].Covers) != "" {
+					continue
+				}
 				run := *passed
 				entries[i].Tests[j].Passed = &run
 			}
@@ -122,18 +125,28 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 
 // recordedTests is every test the evidence of the tasks names, each once, in
 // the order the entries give them.
-func recordedTests(spec *afspec.Spec, tasks []*afspec.PlannedTask) []string {
+func recordedTests(spec *afspec.Spec, tasks []*afspec.PlannedTask) ([]string, map[string]bool) {
 	var tests []string
+	elsewhere := map[string]bool{}
+	for _, task := range tasks {
+		for _, e := range spec.TaskEvidence(task.Id) {
+			env := spec.EntryEnvironment(task.Id, e.Covers) != ""
+			for _, t := range e.Tests {
+				here, seen := elsewhere[t.Test]
+				elsewhere[t.Test] = env && (here || !seen)
+			}
+		}
+	}
 	for _, task := range tasks {
 		for _, e := range spec.TaskEvidence(task.Id) {
 			for _, t := range e.Tests {
-				if !slices.Contains(tests, t.Test) {
+				if !elsewhere[t.Test] && !slices.Contains(tests, t.Test) {
 					tests = append(tests, t.Test)
 				}
 			}
 		}
 	}
-	return tests
+	return tests, elsewhere
 }
 
 // unchangedTreeFaults are the tests that pass in ran on the tree their
@@ -209,7 +222,7 @@ func onlyTestsFaults(top string, spec *afspec.Spec, task *afspec.PlannedTask) []
 // tests' statuses in ran: each criterion (for the integration task, path) it
 // owns without an entry, each test of an implement task without a failing run
 // that is not exempt, and each test that is not pass now.
-func closeFaults(spec *afspec.Spec, task *afspec.PlannedTask, ran testRun) []string {
+func closeFaults(spec *afspec.Spec, task *afspec.PlannedTask, ran testRun, elsewhere map[string]bool) []string {
 	entries := spec.TaskEvidence(task.Id)
 	covered := map[string]bool{}
 	exempt := map[string]bool{}
@@ -240,7 +253,7 @@ func closeFaults(spec *afspec.Spec, task *afspec.PlannedTask, ran testRun) []str
 			if task.Kind == afspec.TaskKindImplement && t.Failed == nil && !exempt[t.Test] {
 				faults = append(faults, fmt.Sprintf("%s has no failing run and is not exempt", t.Test))
 			}
-			if s := ran.status[t.Test]; s != evidence.Pass {
+			if s := ran.status[t.Test]; s != evidence.Pass && !elsewhere[t.Test] {
 				faults = append(faults, fmt.Sprintf("%s is %s now", t.Test, s))
 			}
 		}

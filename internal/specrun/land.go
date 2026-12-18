@@ -159,7 +159,7 @@ func evidenceFaults(check *specenvelope.EvidenceCheckAll) string {
 			}
 			for _, e := range task.Evidence {
 				for _, t := range e.Tests {
-					if t.Status != "pass" && t.Status != "flaky" && t.Status != "amended" {
+					if t.Status != "pass" && t.Status != "flaky" && t.Status != "amended" && t.Status != "environment" {
 						faults = append(faults, fmt.Sprintf("%s: %s is %s (task %d, %s)", p.SpecDir, t.Test, t.Status, task.ID, e.Covers))
 					}
 				}

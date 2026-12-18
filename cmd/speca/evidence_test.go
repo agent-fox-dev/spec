@@ -45,6 +45,13 @@ func newEvidenceRepo(t *testing.T, inGit bool, states ...string) *evidenceRepo {
 // newEvidenceRepoTouching is newEvidenceRepo with the touches of task 1.
 func newEvidenceRepoTouching(t *testing.T, inGit bool, touches []string, states ...string) *evidenceRepo {
 	t.Helper()
+	return newEvidenceRepoWith(t, inGit, touches, func(string) {}, states...)
+}
+
+// newEvidenceRepoWith is newEvidenceRepoTouching with edit applied to the
+// package before it is committed and activated.
+func newEvidenceRepoWith(t *testing.T, inGit bool, touches []string, edit func(dir string), states ...string) *evidenceRepo {
+	t.Helper()
 	r := &evidenceRepo{root: t.TempDir(), bin: t.TempDir()}
 	t.Setenv(gate.StateEnv, t.TempDir())
 	r.answers, r.asked = filepath.Join(r.bin, "answers"), filepath.Join(r.bin, "asked")
@@ -63,6 +70,7 @@ func newEvidenceRepoTouching(t *testing.T, inGit bool, touches []string, states 
 	}
 	setTasks(t, r.dir, task(1, "REQ-1", nil), task(2, "REQ-2", []int{}), integrationTask(states[2]))
 	setEvidenceCommand(t, r.dir, r.stub(t)+" {tests}")
+	edit(r.dir)
 	if inGit {
 		gitInit(t, r.root)
 	}

@@ -28,6 +28,10 @@ const flaky evidence.Status = "flaky"
 // covers being amended by a later package.
 const statusAmended = "amended"
 
+// statusEnvironment is the status of a test that was not run, its check
+// running in an environment the gate does not have: its record answers for it.
+const statusEnvironment = "environment"
+
 // maxFlaky is how many flaky tests one call takes before its verdict is
 // fail: a few should not stop a landing, many mean the evidence no longer
 // says anything.
@@ -47,7 +51,10 @@ func executeVerify(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	if failure != nil {
 		return nil, failure
 	}
+	records := newRecords()
+	defer records.close()
 	p := collectEvidence(specpkg.Display(dir, c.root), spec, spec.RequiresEvidence(), c.amendments())
+	p.records = records
 	if len(p.done) == 0 {
 		p.check.Verdict = envelope.GateVerdictNotRun
 		p.check.Reason = fmt.Sprintf("no done task of %s has evidence: there is nothing to check", p.name)
@@ -195,6 +202,8 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 	}
 	all := envelope.EvidenceCheckAll{Packages: []envelope.EvidenceCheckPackage{}, Flaky: []envelope.EvidenceFlakyTest{}}
 	amended := c.amendments()
+	records := newRecords()
+	defer records.close()
 	var listed, checked []*verified
 	for _, d := range dirs {
 		name := specpkg.Display(d.path, c.root)
@@ -213,6 +222,7 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 			continue
 		}
 		p := collectEvidence(name, spec, true, amended)
+		p.records = records
 		switch {
 		case spec.Status == string(afspec.PrdFrontmatterV3JsonStatusSuperseded):
 			p.check.Verdict = envelope.EvidenceVerdictSuperseded
@@ -228,7 +238,7 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 	var verdicts []string
 	for _, p := range listed {
 		all.Packages = append(all.Packages, envelope.EvidenceCheckPackage{SpecDir: p.name, SpecID: p.id,
-			Verdict: p.check.Verdict, Reason: p.check.Reason, Counts: p.check.Counts, Tasks: p.check.Tasks})
+			Verdict: p.check.Verdict, Reason: p.check.Reason, Counts: p.check.Counts, Tasks: p.check.Tasks, Environments: p.check.Environments})
 		all.Flaky = append(all.Flaky, p.check.Flaky...)
 		verdicts = append(verdicts, p.check.Verdict)
 	}
@@ -301,6 +311,10 @@ type verified struct {
 	tests    []string
 	amended  map[string][]string
 	check    envelope.EvidenceCheck
+	// records judges the tests of the entries whose check runs in an
+	// environment, which are listed with their record and not run; nil in
+	// the environment form, which runs them.
+	records *records
 }
 
 // heldTask is a done task of a verify call: its evidence, or why it cannot
@@ -324,6 +338,7 @@ func newCheck() envelope.EvidenceCheck {
 func collectEvidence(name string, spec *afspec.Spec, bound bool, amendments map[string][]string) *verified {
 	p := &verified{name: name, id: spec.SpecID, spec: spec, amended: map[string][]string{}, check: newCheck()}
 	covers := map[string][]string{}
+	here := map[string]bool{}
 	for _, t := range spec.Plan() {
 		if t.State != afspec.TaskStateDone {
 			continue
@@ -342,15 +357,20 @@ func collectEvidence(name string, spec *afspec.Spec, bound bool, amendments map[
 		}
 		p.done = append(p.done, heldTask{id: t.Id, entries: entries})
 		for _, e := range entries {
+			elsewhere := spec.EntryEnvironment(t.Id, e.Covers) != ""
 			for _, test := range e.Tests {
 				if _, seen := covers[test.Test]; !seen {
 					p.tests = append(p.tests, test.Test)
 				}
 				covers[test.Test] = append(covers[test.Test], e.Covers)
+				here[test.Test] = here[test.Test] || !elsewhere
 			}
 		}
 	}
 	p.tests = slices.DeleteFunc(p.tests, func(test string) bool {
+		if !here[test] {
+			return true
+		}
 		by := amendedBy(spec.SpecID, covers[test], amendments)
 		if by != nil {
 			p.amended[test] = by
@@ -466,6 +486,9 @@ func (c *call) checkEvidence(ps []*verified) {
 		c.runAgainAlone(command, tests, ran.status)
 		for _, p := range groups[command] {
 			p.answer(ran)
+			if c.opts.strictEnvironments {
+				p.holdEnvironments()
+			}
 		}
 	}
 }
@@ -499,6 +522,7 @@ func (c *call) runTestsOf(command string, tests []string) (testRun, error) {
 func (p *verified) answer(ran testRun) {
 	check := &p.check
 	listed := map[string]bool{}
+	tally := environmentTally{}
 	check.Verdict, check.Log = envelope.GateVerdictPass, ran.log
 	for _, h := range p.done {
 		if h.unverified != "" {
@@ -507,10 +531,23 @@ func (p *verified) answer(ran testRun) {
 		task := envelope.EvidenceCheckTask{ID: h.id, Unverified: h.unverified, Evidence: []envelope.EvidenceCheckEntry{}}
 		for _, e := range h.entries {
 			entry := envelope.EvidenceCheckEntry{Covers: e.Covers}
+			env := ""
+			if p.records != nil {
+				env = p.spec.EntryEnvironment(h.id, e.Covers)
+			}
 			for _, test := range e.Tests {
 				if by, ok := p.amended[test.Test]; ok {
 					check.Counts.Amended++
 					entry.Tests = append(entry.Tests, envelope.EvidenceCheckTest{Test: test.Test, Status: statusAmended, AmendedBy: by})
+					continue
+				}
+				if env != "" {
+					record := p.records.state(p.spec, h.id, test.EnvironmentRun, env)
+					tally.add(env, record)
+					if record != recordCurrent && !slices.Contains(task.UnverifiedEnvironments, env) {
+						task.UnverifiedEnvironments = append(task.UnverifiedEnvironments, env)
+					}
+					entry.Tests = append(entry.Tests, envelope.EvidenceCheckTest{Test: test.Test, Status: statusEnvironment, Environment: env, Record: record})
 					continue
 				}
 				status := ran.status[test.Test]
@@ -526,8 +563,31 @@ func (p *verified) answer(ran testRun) {
 			}
 			task.Evidence = append(task.Evidence, entry)
 		}
+		slices.Sort(task.UnverifiedEnvironments)
 		check.Tasks = append(check.Tasks, task)
 	}
+	check.Environments = tally.list()
+}
+
+// holdEnvironments fails the package's verdict when a record of a test of
+// an environment is stale or missing, naming each such environment with its
+// counts: --strict-environments asks for every check, wherever it runs, to
+// hold now.
+func (p *verified) holdEnvironments() {
+	var faults []string
+	for _, e := range p.check.Environments {
+		if e.Stale+e.Missing > 0 {
+			faults = append(faults, fmt.Sprintf("%s (%d stale, %d missing)", e.Name, e.Stale, e.Missing))
+		}
+	}
+	if len(faults) == 0 {
+		return
+	}
+	reason := "the records of tests run in an environment are not current: " + strings.Join(faults, ", ")
+	if p.check.Reason != "" {
+		reason = p.check.Reason + "; " + reason
+	}
+	p.check.Verdict, p.check.Reason = envelope.GateVerdictFail, reason
 }
 
 // count adds one test of the status to the counts.

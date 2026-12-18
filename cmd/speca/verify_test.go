@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -798,13 +799,30 @@ func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
 // called run. It returns the root and the package's directory.
 func envRepo(t *testing.T, environments map[string]string, evidence ...entry) (*allRoot, string) {
 	t.Helper()
+	return envRepoWith(t, environments, nil, nil, evidence...)
+}
+
+// envRepoWith is envRepo with task 1 touching touches, and the files given,
+// by path from the root, written before the first commit.
+func envRepoWith(t *testing.T, environments map[string]string, touches []string, files map[string]string, evidence ...entry) (*allRoot, string) {
+	t.Helper()
 	a := newAllRoot(t)
 	cmd := a.command(t, "run")
 	dir := addPackage(t, a.root, "05_a", "05", "a")
 	setEnvironments(t, dir, environments)
+	for path, content := range files {
+		full := filepath.Join(a.root, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, full, content)
+	}
 	task := func(id int, criteria string) map[string]any {
 		m := planTask(id, "pending", nil)
 		m["criteria"] = []any{criteria}
+		if id == 1 && touches != nil {
+			m["touches"] = touches
+		}
 		return m
 	}
 	setTasks(t, dir, task(1, "REQ-1"), task(2, "REQ-2"), integrationTask("pending"))
@@ -1003,4 +1021,166 @@ func TestVerifyEvidence_RefusesToRecordAnEnvironmentWhereNoWriteIsAllowed(t *tes
 // checkedTestOf is the entry of the one-package check for test.
 func checkedTestOf(check *envelope.EvidenceCheck, test string) envelope.EvidenceCheckTest {
 	return checkedTest(envelope.EvidenceCheckPackage{Tasks: check.Tasks}, test)
+}
+
+// setRecord gives the recorded test of the package an environment_run of
+// cluster with the status and the commit given, or none when status is "".
+func setRecord(t *testing.T, dir, test, status, commit string) {
+	t.Helper()
+	editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) {
+		for _, task := range m["tasks"].([]any) {
+			entries, _ := task.(map[string]any)["evidence"].([]any)
+			for _, e := range entries {
+				for _, rec := range e.(map[string]any)["tests"].([]any) {
+					rec := rec.(map[string]any)
+					switch {
+					case rec["test"] != test:
+					case status == "":
+						delete(rec, "environment_run")
+					default:
+						rec["environment_run"] = map[string]any{"environment": "cluster", "status": status,
+							"at": "2026-12-18T10:00:00Z", "commit": commit, "dirty": false}
+					}
+				}
+			}
+		}
+	})
+}
+
+// The verify forms run no test whose check runs in an environment: each is
+// listed with its environment and its record, current, stale or missing, its
+// task names the environments not current, the check counts the records per
+// environment, and the verdict is what the other tests make it; with
+// --strict-environments a record not current fails it, naming the counts.
+func TestVerifyEvidence_HoldsAnEnvironmentTestToItsRecord(t *testing.T) {
+	for name, tc := range map[string]struct {
+		records     [2]string
+		want        [2]string
+		unverified  []string
+		counts      envelope.EnvironmentRecords
+		strict      string
+		strictCount string
+	}{
+		"both current":             {[2]string{"pass", "pass"}, [2]string{"current", "current"}, nil, envelope.EnvironmentRecords{Name: "cluster", Current: 2}, "pass", ""},
+		"one current, one failing": {[2]string{"pass", "fail"}, [2]string{"current", "missing"}, []string{"cluster"}, envelope.EnvironmentRecords{Name: "cluster", Current: 1, Missing: 1}, "fail", "1 missing"},
+		"none":                     {[2]string{"", ""}, [2]string{"missing", "missing"}, []string{"cluster"}, envelope.EnvironmentRecords{Name: "cluster", Missing: 2}, "fail", "2 missing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, dir := envRepo(t, map[string]string{"REQ-1.1": "cluster"},
+				entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1", "./a:TestC2"}}, entry{Covers: "REQ-1.2", Tests: []string{"./a:TestG"}})
+			head := git(t, a.root, "rev-parse", "HEAD")
+			setRecord(t, dir, "./a:TestC1", tc.records[0], head)
+			setRecord(t, dir, "./a:TestC2", tc.records[1], head)
+			a.answer(t, "run", map[string][]string{"./a:TestG": {"pass"}})
+
+			for _, strict := range []bool{false, true} {
+				args := []string{"--dir", a.root, "05", "--verify-evidence"}
+				verdict := "pass"
+				if strict {
+					args, verdict = append(args, "--strict-environments"), tc.strict
+				}
+				env, code, _ := run(t, args...)
+				check := result(t, env).EvidenceCheck
+				if code != cli.ExitOK || check == nil || check.Verdict != verdict {
+					t.Fatalf("strict %v: code %d, error %+v, evidence_check %+v; want %s", strict, code, env.Error, check, verdict)
+				}
+				if strict && tc.strictCount != "" && (!strings.Contains(check.Reason, "cluster") || !strings.Contains(check.Reason, tc.strictCount)) {
+					t.Errorf("reason %q; want cluster and %q in it", check.Reason, tc.strictCount)
+				}
+				for i, test := range []string{"./a:TestC1", "./a:TestC2"} {
+					if got := checkedTestOf(check, test); got.Status != "environment" || got.Environment != "cluster" || got.Record != tc.want[i] {
+						t.Errorf("strict %v: %s listed as %+v; want status environment, cluster, %s", strict, test, got, tc.want[i])
+					}
+				}
+				if got := check.Tasks[0].UnverifiedEnvironments; !slices.Equal(got, tc.unverified) {
+					t.Errorf("unverified_environments %v; want %v", got, tc.unverified)
+				}
+				if want := []envelope.EnvironmentRecords{tc.counts}; !reflect.DeepEqual(check.Environments, want) {
+					t.Errorf("environments %+v; want %+v", check.Environments, want)
+				}
+				if check.Counts.Pass != 1 {
+					t.Errorf("counts %+v; want the one test the gate runs counted alone", check.Counts)
+				}
+			}
+			for _, call := range a.calls(t, "run") {
+				if slices.Contains(call, "./a:TestC1") || slices.Contains(call, "./a:TestC2") {
+					t.Errorf("the stub was given a test of an environment: %v", call)
+				}
+			}
+
+			// The --all form gives the package the same, and with
+			// --strict-environments its verdict and the overall one.
+			for _, strict := range []bool{false, true} {
+				var extra []string
+				verdict := "pass"
+				if strict {
+					extra, verdict = []string{"--strict-environments"}, tc.strict
+				}
+				all, _ := a.verifyAll(t, extra...)
+				p := all.Packages[0]
+				if all.Verdict != verdict || p.Verdict != verdict || statusOf(p, "./a:TestC1") != "environment" ||
+					checkedTest(p, "./a:TestC2").Record != tc.want[1] || !reflect.DeepEqual(p.Environments, []envelope.EnvironmentRecords{tc.counts}) {
+					t.Errorf("strict %v: --all answers %s with %+v; want %s and the package as the one-package form gives it", strict, all.Verdict, p, verdict)
+				}
+			}
+		})
+	}
+}
+
+// A pass recorded in an environment is stale once a file under a path the
+// task touches differs from the record's commit, or the repository does not
+// hold that commit; anything else leaves it current.
+func TestVerifyEvidence_CallsARecordStaleWhenTheTouchedFilesChanged(t *testing.T) {
+	files := map[string]string{"internal/x/a.go": "package x\n", "cmd/y.go": "package main\n", "docs/z.md": "z\n", ".gitignore": "*.log\n"}
+	for name, tc := range map[string]struct {
+		change func(t *testing.T, root, dir string) string
+		want   string
+	}{
+		"no change": {func(*testing.T, string, string) string { return "" }, "current"},
+		"a touched file edited": {func(t *testing.T, root, _ string) string {
+			writeFile(t, filepath.Join(root, "internal/x/a.go"), "package x // edited\n")
+			return ""
+		}, "stale"},
+		"a touched path gains a file": {func(t *testing.T, root, _ string) string {
+			writeFile(t, filepath.Join(root, "internal/x/new.go"), "package x\n")
+			return ""
+		}, "stale"},
+		"a touched file deleted": {func(t *testing.T, root, _ string) string {
+			if err := os.Remove(filepath.Join(root, "cmd/y.go")); err != nil {
+				t.Fatal(err)
+			}
+			return ""
+		}, "stale"},
+		"a file outside the touches edited": {func(t *testing.T, root, _ string) string {
+			writeFile(t, filepath.Join(root, "docs/z.md"), "edited\n")
+			return ""
+		}, "current"},
+		"an ignored file under a touched path": {func(t *testing.T, root, _ string) string {
+			writeFile(t, filepath.Join(root, "internal/x/run.log"), "log\n")
+			return ""
+		}, "current"},
+		"a commit the repository does not hold": {func(*testing.T, string, string) string { return strings.Repeat("0", 40) }, "stale"},
+		"the package's own progress.json edited": {func(t *testing.T, _, dir string) string {
+			editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) { m["updated_at"] = "2026-12-18T11:00:00Z" })
+			return ""
+		}, "current"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, dir := envRepoWith(t, map[string]string{"REQ-1.1": "cluster"}, []string{"internal/x", "cmd/y.go"}, files,
+				entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1"}})
+			commit := git(t, a.root, "rev-parse", "HEAD")
+			if other := tc.change(t, a.root, dir); other != "" {
+				commit = other
+			}
+			setRecord(t, dir, "./a:TestC1", "pass", commit)
+			env, code, _ := run(t, "--dir", a.root, "05", "--verify-evidence")
+			check := result(t, env).EvidenceCheck
+			if code != cli.ExitOK || check == nil {
+				t.Fatalf("code %d, error %+v", code, env.Error)
+			}
+			if got := checkedTestOf(check, "./a:TestC1").Record; got != tc.want {
+				t.Errorf("the record is %q; want %s", got, tc.want)
+			}
+		})
+	}
 }
