@@ -12,6 +12,11 @@ speca <spec> --migrate                   convert a version 2 package to version 
 speca --migrate [--all]                  convert every version 2 package
 speca <spec> --gate task|full            run the package's linter and all_tests (affected_tests at the task level, when named) → one verdict
 speca <spec> --gate-report               sum the package's gate runs since a commit
+speca <spec> --task N --evidence <file>  record the failing run of each test of task N
+speca <spec> --verify-evidence           run the recorded tests of every done task again
+speca <spec> --verify-evidence --environment E   run and record the tests whose check runs in E, where E is
+speca --verify-evidence --all            the same for every package that requires evidence
+speca <spec> --replay-red --task N       rebuild task N's failing runs and run their tests again
 ```
 
 `speca` is the spec admin command. It reads a version 3 package through
@@ -52,7 +57,11 @@ a failed write has left the package as it was (ADR 38). Moving the directory und
 file. With `--dry-run` no form writes anything. The gate form starts the
 package's `linter` and `all_tests` commands as processes and keeps their logs,
 the passes it reuses and a run log in the user's state directory, outside the
-repository; it and the gate report write nothing under `--dir`. `speca` makes
+repository; it and the gate report write nothing under `--dir`. The evidence
+form writes `progress.json` and, for a failing run on a tree that differs from
+its commit, the patch of that tree under the package's `red/`; the verify form
+writes nothing, except with `--environment`, where it writes `progress.json`
+alone; the replay form writes nothing under `--dir`. `speca` makes
 no model call and no network call, and reads no credential (what the gate's
 commands do is theirs).
 
@@ -75,6 +84,9 @@ speca 16 --migrate                      # convert 16 from version 2 to version 3
 speca --migrate --all --dry-run         # which packages, archive/ included, are still version 2
 speca 16 --gate full                    # run 16's linter and all_tests; reuse a pass of the same tree
 speca 16 --gate-report --since 4388b94  # the gates of 16 since that commit, summed
+speca 16 --verify-evidence --environment cluster   # on the cluster: run and record its tests
+speca 16 --verify-evidence --strict-environments   # a stale or missing environment record fails
+speca 16 --replay-red --task 3          # do task 3's tests still fail on the trees they failed on?
 speca --schema                          # the interface, as JSON Schema
 ```
 
@@ -137,6 +149,8 @@ Every one of these messages begins with `speca`.
 | `--task N --evidence F --dry-run` | the same, for evidence that was not written: `dry_run` is true |
 | `--verify-evidence` | `evidence_check`: every test recorded for every done task, run again on the tree as it is, with one verdict |
 | `--verify-evidence --all` with no input | `evidence_check_all`: the same for every package that requires evidence, under the spec root and under `archive/`, with one verdict over them |
+| `--verify-evidence --environment E` | `evidence_check`: the recorded tests whose check runs in the environment `E`, run where it is, each one's run recorded in `progress.json` |
+| `--replay-red --task N` | `replay`: task N's failing runs, each rebuilt from its commit and its patch and run again, with one verdict |
 
 A call names one operation. `--validate` with `--list`, the task form or the
 status form with either of them or with each other, `--next` with any other
@@ -154,9 +168,15 @@ no other operation, nor with each other; `--clean-env` and `--timeout` go with
 takes a package and `--task` with exactly one task id (not `next` or `all`),
 and goes with no `--state`, no `--force` and no other operation;
 `--verify-evidence` takes a package, or `--all` and no input, and goes with no
-other operation.
-`--timeout` goes with `--gate`, `--evidence`, `--verify-evidence` and
-`--state done`, the forms that may run a package's tests, and with no other.
+other operation. `--environment` goes with `--verify-evidence` and one
+package, never with `--all`, and takes a slug of 1 to 40 lower-case letters and
+digits in words joined by single hyphens; `--strict-environments` goes with
+`--verify-evidence`, with or without `--all`, and never with `--environment`.
+`--replay-red` takes a package and `--task` with exactly one task id, and goes
+with no `--state` and no other operation.
+`--timeout` goes with `--gate`, `--evidence`, `--verify-evidence`,
+`--replay-red` and `--state done`, the forms that may run a package's tests,
+and with no other.
 
 ## The report: `speca <spec>`
 
@@ -177,6 +197,7 @@ empty, except where the table says the empty list is written.
 | `contract_drift` | for a package with a `contract_hash`: `true` when `requirements.json` or `tasks.json` no longer hashes to it, `false` when both match; absent for a package without one. See [the contract hash](#the-contract-hash) |
 | `evidence_required` | `true` when the package is active and has a `contract_hash`, so that its tasks close on evidence; absent otherwise |
 | `amended_by` | the criteria of the package that later packages amend (format v3 §6.2.1): one entry per amended criterion, in criterion order, `{criterion, by}`, `by` the amending criteria (`06:REQ-1.1`) in spec order. Amending packages are those `active`, `sealed` or `archived`, under the spec root or under `archive/`; a draft or a superseded package amends nothing. Absent when none is amended; `spec.md` does not show it |
+| `environments` | for each environment a check of the package names (format v3 §6.3), in name order, `{name, criteria, current}`: the criteria whose check runs there (its own `environment`, or that of the check or the smoke check its `same_as` names), and those of them that are current: every task that owns the criterion is `done`, it has evidence, and every test of that evidence has a `pass` recorded in the environment that is not stale (see [the environments](#the-tests-of-an-environment)). Absent when no check names an environment |
 | `evidence_summary` | for a package that requires evidence, six counts of its record: `done_tasks`; `forced`, the tasks closed with `--force`; `no_red`, the exempt entries; `changed_after_red`, the entries that declare a changed test file; `files_unnamed`, the entries of implement tasks that name no `files`; `tests_without_failing_run`, the distinct tests of implement tasks never recorded failing. Absent otherwise |
 | `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, and `forced`, the time of a close with `--force`, when the task was closed so. `[]` when the plan has none |
 | `task_counts` | `pending`, `in_progress`, `done`, `dropped` and `total`, the number of tasks, the integration task among them. A task whose state is none of the four (the package then does not validate) is in the total and in no count |
@@ -341,6 +362,7 @@ such a package must be listed, with the reason.
 | `valid` | the package's own verdict from `Validate`. `false` is written |
 | `task_counts` | as in the report |
 | `evidence_summary` | as in the report; absent for a package that requires no evidence |
+| `environments` | as in the report; absent when no check of the package names an environment |
 | `next_task` | as in the report; absent when there is none |
 | `archived` | `true` for a package listed from `archive/`, whatever its status: a superseded package under `archive/` is `archived: true` with `status: superseded`. Absent otherwise |
 | `load_error` | why the package did not load, in the library's words. Such an entry holds `spec_dir` and `load_error` and nothing else, and the call goes on with the next package |
@@ -626,10 +648,21 @@ directory cannot be written there is no log, and a low
 **Each test is judged**: one that already has a recorded failing run keeps it,
 whatever its status now; an exempt test, and every test of the integration
 task, must be `pass` or `fail` and gets no failing run; every other test must
-be `fail`, and the run is recorded as its failing run, `{"at", "tree"}`, the
-time and the gate's tree id of the working tree with the package's own
-`progress.json` left out, since `speca` writes that file between the two runs
-it compares (no `tree` outside a git work tree). A second call keeps the
+be `fail`, and the run is recorded as its failing run, `{"at", "tree",
+"commit", "patch"}`: the time; the gate's tree id of the working tree with the
+package's own `progress.json` and `red/` left out, since `speca` writes them
+between the two runs it compares (no `tree` outside a git work tree); the
+commit `HEAD` names (none outside a git work tree or before the first commit);
+and, when the tree differs from that commit, the SHA-256 of the **patch** that
+turns the commit into it. The patch is git's binary diff of the commit's tree
+against the working tree as the gate reads it, with `a/` and `b/` prefixes and
+no renames, the same two paths left out, and `speca` writes it to
+`<package>/red/<sha256>.patch` (unless that file is there already), to be
+committed with `progress.json`: it is what `--replay-red` rebuilds the run's
+tree from, and applied to the commit's files it gives the recorded tree. A
+patch over 1,048,576 bytes is not stored: the run records `patch_not_stored:
+true` instead of `patch`, and a low `evidence_red_not_stored` warning names
+the task, the patch's size and the limit. A second call keeps the
 failing run of a test only while every entry that lists it still binds it to
 its files: the entry names the files it named before, each with the hash
 recorded as its `red`. An entry that names a file for the first time, names
@@ -642,7 +675,7 @@ named before, the failing run and the `red` recorded are kept whatever a file
 is now, and the reason is stored. Each entry keeps its own `red` of a file. When every test meets its rule, the task's evidence in
 `progress.json` is replaced by the file's entries with their runs (the runs
 of a test no longer listed are dropped), `updated_at` is set, and no other
-file is written.
+file is written but the patch of a failing run recorded by the call.
 
 **The files the task touches are recorded** with the evidence of an implement
 task in a git work tree, as the task's `touched`: for each entry of its
@@ -656,7 +689,7 @@ start again. A directory git cannot list refuses the call at stage
 `evidence`. More than 200 files are not hashed: none is
 recorded, and a low `evidence_touches_unhashed` warning gives the count. The result is the report, with the task's `evidence`, one change
 `{"kind": "evidence", "id": N}` and `evidence_log`. `--dry-run` runs the tests
-and every check and writes nothing.
+and every check and writes nothing, no patch included.
 
 **Refusals**, each with nothing written and exit code 1:
 
@@ -684,7 +717,10 @@ close, after the state machine's own checks:
    task, every execution path);
 2. every test of those entries has a recorded failing run or is exempt (not
    for the integration task, whose paths the tasks before it made live);
-3. every test, run now through the evidence command, is `pass`;
+3. every test, run now through the evidence command, is `pass`; a test whose
+   every entry covers a criterion whose check runs in an environment (see
+   [the tests of an environment](#the-tests-of-an-environment)) is not run:
+   the gate does not have its environment, and its record answers for it;
 4. every file an entry names in `files` still has the hash recorded as its
    `red`, unless the entry carries `changed_after_red`. The refusal names
    each file that changed, is gone or is no regular file any more, and the two ways on: record the
@@ -701,7 +737,7 @@ close, after the state machine's own checks:
    task has no `touched`, and when every touched file is a test file.
 
 When every task of the call passes, each test's passing run is recorded with
-its time and tree id, and the states and the evidence are written to
+its time and tree id, except on an entry whose check runs in an environment, and the states and the evidence are written to
 `progress.json` in one write, with `evidence_log` naming the run's log. The
 close warns of what weakens the evidence it accepted:
 
@@ -732,11 +768,12 @@ when the package cannot be loaded.
 
 | Field | Meaning |
 |---|---|
-| `verdict` | `pass` when every test is `pass`, `flaky` or `amended`; `fail` when one is `fail`, `error`, `missing` or `skipped`, a task is unverified, or more than three tests are flaky; `not_run` when no done task has evidence or the tests could not be run |
-| `reason` | with `not_run`, why; with a `fail` the flaky tests caused, `<n> tests are flaky, more than 3: <each test>` |
+| `verdict` | `pass` when every test is `pass`, `flaky`, `amended` or `environment`; `fail` when one is `fail`, `error`, `missing` or `skipped`, a task is unverified, more than three tests are flaky, or, with `--strict-environments`, a record of a test of an environment is stale or missing; `not_run` when no done task has evidence or the tests could not be run |
+| `reason` | with `not_run`, why; with a `fail` the flaky tests caused, `<n> tests are flaky, more than 3: <each test>`; with a `fail` `--strict-environments` caused, each environment with its stale and missing counts |
 | `counts` | how many of the package's tests ended in each status: `pass`, `fail`, `error`, `missing`, `skipped`, `flaky`, `amended` |
-| `tasks` | each done task with evidence, in plan order: `id`, and `evidence`, each `covers` with its `tests`, each `{test, status}`, with `amended_by` for an amended test. In a package that requires evidence, also each done task that cannot be verified, with `unverified` (`forced` for a task closed with `--force`, `no evidence` for one without any) and `evidence` `[]`; none of its tests is run. `[]` when none was checked |
+| `tasks` | each done task with evidence, in plan order: `id`, and `evidence`, each `covers` with its `tests`, each `{test, status}`, with `amended_by` for an amended test and `environment` and `record` for a test of an environment, and `unverified_environments` when one of its environments has a stale or missing record. In a package that requires evidence, also each done task that cannot be verified, with `unverified` (`forced` for a task closed with `--force`, `no evidence` for one without any) and `evidence` `[]`; none of its tests is run. `[]` when none was checked |
 | `flaky` | each flaky test, once, `{spec_dir, test}`. `[]` when there is none |
+| `environments` | for each environment a test's check runs in, in name order, `{name, current, stale, missing}`: its records counted, a test once for every entry that records it; absent when no test runs in an environment |
 | `log` | the run's log, as for the evidence form |
 
 **A test that does not pass is run again**, once, alone. When it passes then,
@@ -780,7 +817,7 @@ packages recorded counted once.
 |---|---|
 | `verdict` | `fail` when a package is `fail` or more than three tests are flaky; otherwise `not_run` when a package is `not_run`, or when no package requires evidence; otherwise `pass`. A package that is `nothing_to_check` or `superseded` does not count, so a spec root whose packages have not started their work passes: nothing of it can have decayed |
 | `reason` | with `not_run`: `no package requires evidence` when no package was activated with a contract hash, else the packages that could not be checked; with a `fail` the flaky tests caused, as above |
-| `packages` | each package that requires evidence, in number order, the spec root's first: `spec_dir`, `spec_id`, `verdict`, `reason`, `counts` and `tasks`, as the one-package form gives them. A package's own `verdict` is also `nothing_to_check` when it has no done task to check, and `superseded` for a superseded package; neither runs a test. A package that cannot be read, or whose runner cannot start or outruns `--timeout`, is `not_run` with the reason, and the others are still checked |
+| `packages` | each package that requires evidence, in number order, the spec root's first: `spec_dir`, `spec_id`, `verdict`, `reason`, `counts`, `tasks` and `environments`, as the one-package form gives them. A package's own `verdict` is also `nothing_to_check` when it has no done task to check, and `superseded` for a superseded package; neither runs a test. A package that cannot be read, or whose runner cannot start or outruns `--timeout`, is `not_run` with the reason, and the others are still checked |
 | `flaky` | every flaky test of every package, `{spec_dir, test}` |
 
 It exits 0 for every verdict; 1 when the spec root cannot be read; 2 for
@@ -796,6 +833,75 @@ verdict=$(speca --verify-evidence --all | jq -r .result.evidence_check_all.verdi
 A project where no package requires evidence yet answers `not_run` with the
 reason `no package requires evidence`; a step that should pass there accepts
 that reason too.
+
+### The tests of an environment
+
+A check, or a path's smoke check, may name the **environment** it needs that
+the gate does not have (a cluster, a device, a tool) by a slug, `cluster`
+(format v3 §6.3); a criterion whose check is `same_as` another runs where that
+check runs, and an entry of the integration task where its path's smoke check
+runs. The tests of an entry whose check runs in an environment are proved by
+a record made there, not by the gate ([ADR
+42](adr/42-record-the-checks-the-gate-cannot-run-where-they-run.md)):
+
+- **The failing run is required as for any test**, recorded with `--evidence`
+  where the environment is; the close runs none of the entry's tests and
+  records no passing run on it.
+- **`speca <spec> --verify-evidence --environment <name>`**, called where the
+  environment is, runs the recorded tests of the done tasks' entries whose
+  check runs in it, once (no second run of a test that fails), answers in
+  `evidence_check` as the verify form does over them (`pass` when each is
+  `pass`, `fail` otherwise, a test the runner skips included), and records on
+  each test `environment_run` `{environment, status, at, commit, dirty}`: its
+  status, the time, the commit `HEAD` names, and whether the working tree
+  differed from it, the package's `progress.json` and `red/` left out. A later
+  call replaces the record. It writes `progress.json` alone, and only to a
+  package that requires evidence and takes a write: one that does not is
+  refused at stage `evidence`, one whose contract or intent drifted, or that is
+  sealed, at stage `status`. With no done task recording a test there it
+  answers `not_run`, runs nothing and writes nothing.
+- **Both verify forms without `--environment` run none of these tests.** Each
+  is listed with the status `environment`, its `environment` and its
+  `record`: `current` for a `pass` recorded in the environment on a commit
+  from which no file under a path the task `touches` (any file, for a task
+  that names none) differs in the working tree, the package's `progress.json`
+  and `red/` left out; `stale` when such a file differs, or the repository
+  does not hold the commit; `missing` when there is no record of a pass there.
+  Each done task lists its `unverified_environments`, the environments of
+  which a test is stale or missing, in name order, and the check (and each
+  package of `--all`) counts the records per environment in `environments`,
+  `[{name, current, stale, missing}]`. These tests count in no count and in no
+  verdict: the verdict is what the other tests make it.
+- **`--strict-environments`** makes a stale or missing record fail the
+  verdict, in the one-package form and for each package of `--all`, with a
+  reason that names each environment and its counts, `cluster (1 stale, 0
+  missing)`.
+
+`specrun` leaves the tests of status `environment` out of the faults it names
+when a landing's evidence fails.
+
+## The replay form: `speca <spec> --replay-red --task N`
+
+The replay form answers whether a task's tests still fail on the trees they
+were recorded failing on. It groups the task's tests by their failing run,
+one run per distinct commit and patch, in the order the tests first name it,
+and for each run makes a directory under the system's temporary directory,
+exports the commit into it (`git archive` piped to `tar`), applies the stored
+patch with `git apply --binary`, reads its tree id as the gate does, the
+package's `progress.json` and `red/` left out, and runs the run's tests there
+through the package's runner under `--timeout`. Every directory it makes is
+removed however the call ends; it writes nothing under `--dir`, `.git`
+included, and reads the package whatever its status.
+
+| Field of `replay` | Meaning |
+|---|---|
+| `verdict` | `reproduced` when every test fails again; `not_reproduced` when one passes; otherwise `not_run` |
+| `reason` | `not_reproduced`: the tests that pass, then anything that also kept a run from being made; `not_run`: each run that could not be made (recorded before the commit was kept, a commit the repository does not hold, a patch file that is missing, a patch that was not stored, a runner that cannot start or outruns `--timeout`), a task with no failing run, and each test that is `error`, `missing` or `skipped` on its tree |
+| `runs` | each run that was rebuilt and run: `commit`, `patch` (absent for a run on a tree equal to its commit), `tree_matches` (whether the rebuilt tree is the tree the run recorded) and `tests`, each `{test, status}` |
+
+It exits 0 for every verdict, 1 when the package cannot be loaded or the task
+is not in its plan, and 2 for `--replay-red` without `--task` or a package, or
+with another form.
 
 ## The status form: `speca <spec> --status S`
 
@@ -1679,6 +1785,7 @@ else.
 | `task_state_forced` | high | task | `--force` set a state the machine would have refused. One for each such task, naming it and its two states |
 | `evidence_command_missing` | low | validate | `--validate` only: a draft, or a package that requires evidence, names no `evidence_tests` and `--dir` holds no `go.mod`, so nothing could run its tests. `valid` is as it would be without it |
 | `evidence_log_not_written` | low | evidence | the evidence form, a close on evidence or the verify form ran the tests, but the state directory could not be written, so no log was kept |
+| `evidence_red_not_stored` | low | evidence | the evidence form recorded a failing run whose patch was over 1,048,576 bytes: no patch was stored, and the run records `patch_not_stored`. The warning names the task, the size and the limit |
 | `evidence_no_red` | low | task | a task closed on its evidence with an exempt entry: one per entry, naming the task, the criterion and the reason |
 | `evidence_test_changed` | medium | task | a task closed with an entry that declares, with `changed_after_red`, a test file changed after its failing run: one per entry, naming the criterion, the file and the reason |
 | `evidence_files_unnamed` | low | task | a task closed with an entry of an implement task that names no `files`: one per entry |
@@ -1711,9 +1818,12 @@ that were not made. The shell adds `; <n> high-severity warning(s)` to the
 | `--migrate` | off | the migrate form: convert a version 2 package to version 3 in place, whatever its status, by format v3 §13; a version 3 package is left alone |
 | `--gate` | | the gate form: `task` or `full`, the level of the gate to run |
 | `--clean-env` | off | with `--gate`: run the commands with an empty temporary `HOME`, no global or system git configuration and `GIT_TERMINAL_PROMPT=0` |
-| `--timeout` | `20m` | with `--gate`: how long one command may run, a Go duration greater than zero; with `--evidence`, `--verify-evidence` and `--state done`: how long the tests may run |
+| `--timeout` | `20m` | with `--gate`: how long one command may run, a Go duration greater than zero; with `--evidence`, `--verify-evidence`, `--replay-red` and `--state done`: how long the tests may run |
 | `--evidence` | | the evidence form, with `--task` and one task id: the evidence file to record |
 | `--verify-evidence` | off | the verify form: run every recorded test of every done task again, of one package, or with `--all` of every package that requires evidence |
+| `--environment` | | with `--verify-evidence` and one package: run the tests whose check runs in this environment, here, and record each one's run |
+| `--strict-environments` | off | with `--verify-evidence`: a stale or missing record of a test of an environment fails the verdict |
+| `--replay-red` | off | the replay form, with `--task` and one task id: rebuild the task's failing runs and run their tests again |
 | `--base` | `HEAD` | with `--gate task`: the commit a package's `affected_tests` runs from, in place of `{base}` |
 | `--gate-report` | off | the gate report: sum the package's gate runs since a commit |
 | `--since` | the merge base of `HEAD` and the base branch | with `--gate-report`: the commit the runs are counted from |

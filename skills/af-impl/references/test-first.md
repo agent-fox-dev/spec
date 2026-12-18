@@ -56,7 +56,10 @@ file changed since the failing run, and when only test files did.
 A Go test is `<package>:<Test>` or `<package>:<Test>/<subtest>`, the package
 as `go test` takes it; another project names the identifiers its
 `evidence_tests` command takes. `speca` runs the tests, refuses a test that
-does not fail, and records each failing run in `progress.json`. A refusal
+does not fail, and records each failing run in `progress.json`, with the
+patch of its tree under `<package>/red/`, committed with the task. A check
+that names an `environment` is recorded failing where that environment is;
+the close does not run its tests. A refusal
 names each test and why: one that passes needs its entry's `no_red` if the
 behaviour already existed, and one that does not build is not a failing
 test. Fix the tests and record again. The close (`--state done`) runs them

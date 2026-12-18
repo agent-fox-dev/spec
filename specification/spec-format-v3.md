@@ -314,12 +314,20 @@ criterion does not have. The criterion's `condition` is the test's given, its
 | `setup` | array of strings | no | The preconditions the `condition` does not state. |
 | `pseudocode` | string | no | Language-agnostic assertions. It names the function, handler or command the check exercises and, when the repository has a test file for it, that file and the existing test it extends. |
 | `same_as` | string | shared check | The id of a criterion of this package whose own check verifies this one too, or of a path whose smoke check does. |
+| `environment` | string | no | The environment the check needs that the gate does not have (a cluster, a device, a tool), as a slug of 1 to 40 lower-case letters and digits in words joined by single hyphens: `cluster`, `gpu-node`. A check without it runs in the gate. |
 
-A check is either its own (`kind`, with `setup` and `pseudocode` optional) or
-shared (`same_as` alone). A shared check never points at a criterion whose
+A check is either its own (`kind`, with `setup`, `pseudocode` and
+`environment` optional) or shared (`same_as` alone). A shared check never points at a criterion whose
 check is itself shared (rule C3), so a reader follows one link. The 7 % of
 criteria that one test verified in v2 are written as one criterion with the
 check and its neighbours with `same_as`.
+
+A shared check runs where the check or the smoke check it names runs. The
+tests of a criterion whose check runs in an environment are not run by the
+gate or by the close of their task: their failing run is recorded where the
+environment is, as for any test, and their passing run there, as the test's
+`environment_run` (§8.3), which the tools report as current, stale or missing
+and need not hold a landing to.
 
 ### 6.3 Execution paths
 
@@ -366,6 +374,7 @@ the checks verify.
 | `setup` | array of strings | no | Preconditions. |
 | `end_state` | array of strings | yes | Non-empty. The side effects at the end of the path. |
 | `pseudocode` | string | no | Language-agnostic assertions, naming the existing end-to-end test it extends when there is one. |
+| `environment` | string | no | The environment the smoke check needs that the gate does not have, as a check's `environment` (§6.2.2). |
 
 ### 6.4 External APIs (optional)
 
@@ -556,7 +565,8 @@ task is the first `in_progress` task in id order, else the first ready one.
       "evidence": [
         { "covers": "REQ-1.1", "tests": [
           { "test": "./cmd/x:TestA",
-            "failed": { "at": "2026-05-19T09:10:00Z", "tree": "4b825dc6…" },
+            "failed": { "at": "2026-05-19T09:10:00Z", "tree": "4b825dc6…",
+                        "commit": "e75dbd2c…", "patch": "3b1f0a92…" },
             "passed": { "at": "2026-05-19T09:25:00Z", "tree": "9c2f1e0a…" } } ],
           "files": [ { "path": "cmd/x/a_test.go", "red": "5f2c…", "green": "a91e…" } ],
           "changed_after_red": "the assertion compared the wrong field" }
@@ -578,13 +588,17 @@ task is the first `in_progress` task in id order, else the first ready one.
 | `activation` | object | no | What the package was activated with: `profile` (`full` or `lite`; `full` for a frontmatter that names none), `intent_hash` and `contract_hash`, as the activation wrote them into the frontmatter. Written by the activation and kept by every save. Absent for a draft, and for a package activated before the record was kept. While the frontmatter's `status` is `draft`, or its `profile`, `intent_hash` or `contract_hash` is not the record's, the tools refuse every write of the package and every lifecycle move (§8.7). |
 | `tasks` | array | yes | One `{id, state}` per task of the plan and one for the integration task, in id order. A task with no entry is `pending`. Every entry names a task of the plan or the integration task, each at most once (C8). |
 | `tasks[].evidence` | array | no | In a package that requires evidence (§4.1), the tests that cover each criterion the task owns (for the integration task, each execution path): entries of `covers` (the id), `tests` (1 to 50, each `{test, failed?, passed?}`, a run being `{at, tree?}`, `tree` the git tree id of the working tree the run was on, with the package's own `progress.json` left out) and an optional `no_red` (1 to 500 characters), the reason its tests need not be seen failing first. Written by the tools: the failing runs before the task is implemented, the passing runs when it closes. A move to `pending` removes it. |
+| `tasks[].evidence[].tests[].failed` | object | no | Besides `at` and `tree`: `commit`, the commit `HEAD` named (40 or 64 lowercase hex digits; absent outside a git work tree or before the first commit), and, for a tree that differs from it, either `patch`, the SHA-256 of the patch that turns the commit into the tree, stored as `red/<patch>.patch` in the package directory, or `patch_not_stored: true` for a patch over 1 MiB. Never both. The patch is git's binary diff with `a/` and `b/` prefixes and no renames, the package's `progress.json` and `red/` left out of it as they are left out of `tree`. |
+| `tasks[].evidence[].tests[].environment_run` | object | no | For a test whose check runs in an environment (§6.2.2), its last run there: `environment`, `status` (`pass`, `fail`, `error`, `missing` or `skipped`), `at`, `commit` (the commit `HEAD` named) and `dirty` (whether the working tree differed from it, the package's `progress.json` and `red/` left out). Every field is required. Written by the tools where the environment is; a later run replaces it. |
 | `tasks[].evidence[].files` | array | no | The files that hold the entry's tests, 1 to 20, as the caller named them: each `{path, red, green?}`, `path` from the repository's top level, `red` the SHA-256 of the file when the failing run was recorded and `green` its SHA-256 at the close, written only for a file that changed under a declared `changed_after_red`. Hashes are 64 lowercase hex digits. |
 | `tasks[].evidence[].changed_after_red` | string | no | 1 to 500 characters: the declaration that a file of the entry changed after its failing run, with the reason. |
 | `tasks[].touched` | array | no | At most 200: the files the task's `touches` (§7.2) name, as they were when its evidence was recorded, sorted by path. Each is `{path, sha256}` or, for a path that named nothing, `{path, absent: true}`. A move to `pending` removes it. |
 | `tasks[].forced` | string | no | When the task was closed without the checks of its evidence, RFC 3339. A move to `pending` removes it. |
 
 The file is written by every save of the package, and `Spec.SaveProgress`
-writes it alone. A package without it loads with every task `pending`. It is
+writes it alone. The patches of the failing runs, under `red/`, are written
+beside it by the call that records the runs and are committed with it; no
+save of the package removes them. A package without it loads with every task `pending`. It is
 never rendered into `spec.md`, never hashed, and never a reason to refuse a
 package: a task move on an active package writes this one file.
 
