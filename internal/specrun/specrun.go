@@ -344,7 +344,7 @@ func (r *run) dryRun() int {
 		r.result.Recovery = r.recovery(r.result.Diagnosis, step)
 		if spec := r.wouldResume(step); spec != nil {
 			next = &afspec.NextPackage{Dir: step.SpecDir, Spec: spec}
-			r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: step.SpecDir, Resumes: true, Verifies: r.wouldVerify(step.SpecDir)}
+			r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: step.SpecDir, Resumes: true, Verifies: verifyCall}
 			r.result.AllDone = false
 		}
 	}
@@ -363,7 +363,7 @@ func (r *run) dryRun() int {
 		r.printStop(nil)
 		return r.emit(envelope.ExitOK, summary, nil)
 	case next != nil:
-		r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: next.Dir, Verifies: r.wouldVerify(next.Dir)}
+		r.result.NextStep = &NextStep{Kind: kindImplement, SpecDir: next.Dir, Verifies: verifyCall}
 		if why := r.handoffsRefuse(next); why != "" {
 			r.result.WouldStop = append(r.result.WouldStop, StopIssue{SpecDir: next.Dir, Reason: why})
 		}
@@ -717,19 +717,23 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 		reason = o.explain(r.landed(filepath.Join(r.root, filepath.FromSlash(next.Dir)), before))
 	}
 	// A package that passed the landing checks is landed only once what it
-	// dropped is accounted for and its evidence holds on the base branch.
-	evidence, detail := "", ""
+	// dropped is accounted for and the evidence of every package holds on the
+	// base branch.
+	var check evidenceCheck
+	detail := ""
 	if reason == "" {
 		reason, detail = r.droppedTasks(next.Dir)
 	}
 	if reason == "" {
-		evidence, reason, detail = r.verifyEvidence(next.Dir)
+		check = r.verifyEvidence()
+		reason, detail = check.reason, check.detail
 	}
 
 	ended := r.host.now().UTC().Truncate(time.Second)
 	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),
 		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
-		ClaudeSessionID: o.sessionID, Evidence: evidence}
+		ClaudeSessionID: o.sessionID}
+	line.withEvidence(check)
 	short := ""
 	var labelErr error
 	var serious []StopIssue

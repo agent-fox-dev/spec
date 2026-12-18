@@ -218,6 +218,9 @@ func TestState_VerifiesTheEvidenceOfALandingItFinds(t *testing.T) {
 			f.plan(t, land(0))
 
 			env, code, stderr := runMain(t, "--max", "1")
+			if calls := f.specaCalls(t); len(calls) == 0 || !strings.Contains(calls[0], "\t--verify-evidence --all\t") {
+				t.Errorf("speca calls %q; want --verify-evidence --all", calls)
+			}
 			if tc.reason == "" {
 				lines := f.landedLines(t)
 				if code != 0 || len(lines) != 1 || lines[0]["subject"] != "01_a" || lines[0]["resumed_from"] != earlierRun || lines[0]["evidence"] != "pass" {
@@ -247,7 +250,7 @@ func TestState_VerifiesTheEvidenceOfALandingItFinds(t *testing.T) {
 			calls := len(f.specaCalls(t))
 			env, code, _ = runMain(t, "--dry-run")
 			if r := env.Result; code != 0 || r == nil || r.NextStep == nil || r.NextStep.SpecDir != ".specs/01_a" || !r.NextStep.Resumes ||
-				r.NextStep.Verifies != "speca .specs/01_a --verify-evidence" {
+				r.NextStep.Verifies != "speca --verify-evidence --all" {
 				t.Fatalf("the dry run: code %d, result %+v, error %+v; want 01_a taken up again and verified", code, r, env.Error)
 			}
 			if n := len(f.specaCalls(t)); n != calls {

@@ -42,43 +42,44 @@ const (
 	reasonEvidenceNotRun = "evidence not run"
 )
 
-// evidencePass is the verdict a landed line carries for a package whose
-// evidence was verified.
+// evidencePass is the verdict a landed line carries when the evidence of
+// every package that requires it was verified.
 const evidencePass = "pass"
 
-// defaultEvidenceLimit is how long speca may take to verify a package's
-// evidence.
+// noPackageRequiresEvidence is speca's reason for a check that had no
+// package to answer for: the landing is recorded without a verdict.
+const noPackageRequiresEvidence = "no package requires evidence"
+
+// defaultEvidenceLimit is how long speca may take to verify the evidence of
+// every package.
 const defaultEvidenceLimit = 30 * time.Minute
 
-// verifyCall is the call that verifies the evidence of the package in
-// specDir, as a dry run names it.
-func verifyCall(specDir string) string { return "speca " + specDir + " --verify-evidence" }
+// verifyCall is the call that verifies the evidence of every package, as a
+// stop and a dry run name it.
+const verifyCall = "speca --verify-evidence --all"
 
-// requiresEvidence reports whether the package in specDir, a path from the
-// root, closes its tasks on evidence.
-func (r *run) requiresEvidence(specDir string) bool {
-	spec, err := afspec.LoadSpec(filepath.Join(r.root, filepath.FromSlash(specDir)))
-	return err == nil && spec.RequiresEvidence()
+// evidenceCheck is what the check at a landing found: the verdict to record
+// ("" for none), or the reason the step stops with and what speca found,
+// and the tests that were flaky.
+type evidenceCheck struct {
+	verdict, reason, detail string
+	flaky                   []flakyTest
 }
 
-// verifyEvidence has speca run again every test recorded as evidence for the
-// package in specDir, on the tree as it is, for a package that requires
-// evidence: the speca on the host's PATH, in the root, in a process group of
-// its own that is ended at the host's limit with the groups of the tests it
-// started (ADR 23 has specrun call the
-// tools, not link them). It returns the verdict to record, "" for a package
-// that requires none, or the reason the step stops with and what speca
-// found.
-func (r *run) verifyEvidence(specDir string) (verdict, reason, detail string) {
-	if !r.requiresEvidence(specDir) {
-		return "", "", ""
-	}
-	notRun := func(format string, args ...any) (string, string, string) {
-		return "", reasonEvidenceNotRun, fmt.Sprintf(format, args...)
+// verifyEvidence has speca run again every test recorded as evidence by
+// every package that requires evidence, on the base branch as it is, at
+// every landing, since a later package can break the evidence of an earlier
+// one that it does not depend on: the speca on the host's PATH, in the
+// root, in a process group of its own that is ended at the host's limit
+// with the groups of the tests it started (ADR 23 has specrun call the
+// tools, not link them).
+func (r *run) verifyEvidence() evidenceCheck {
+	notRun := func(format string, args ...any) evidenceCheck {
+		return evidenceCheck{reason: reasonEvidenceNotRun, detail: fmt.Sprintf(format, args...)}
 	}
 	speca, err := r.host.lookPath("speca")
 	if err != nil {
-		return notRun("speca is not on the PATH: %s cannot be run", verifyCall(specDir))
+		return notRun("speca is not on the PATH: %s cannot be run", verifyCall)
 	}
 	limit := r.host.evidenceLimit
 	if limit <= 0 {
@@ -86,7 +87,7 @@ func (r *run) verifyEvidence(specDir string) (verdict, reason, detail string) {
 	}
 	ctx, cancel := context.WithTimeout(r.ctx, limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, speca, specDir, "--verify-evidence")
+	cmd := exec.CommandContext(ctx, speca, "--verify-evidence", "--all")
 	cmd.Dir, cmd.Env = r.root, r.host.env
 	stdout, stderr := capped{left: maxVerifyOutput}, capped{left: maxVerifyOutput}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -95,35 +96,42 @@ func (r *run) verifyEvidence(specDir string) (verdict, reason, detail string) {
 	runErr := cmd.Run()
 	switch {
 	case r.ctx.Err() != nil:
-		return "", reasonInterrupted, ""
+		return evidenceCheck{reason: reasonInterrupted}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return notRun("%s was still running after %s and was ended", verifyCall(specDir), limit)
+		return notRun("%s was still running after %s and was ended", verifyCall, limit)
 	}
 	env, decodeErr := specenvelope.DecodeSpeca(stdout.buf.Bytes())
 	if runErr != nil {
 		if decodeErr == nil && env.Error != nil && env.Error.Message != "" {
 			return notRun("%s", env.Error.Message)
 		}
-		return notRun("%s failed: %v%s", verifyCall(specDir), runErr, firstLine(stderr.buf.String()))
+		return notRun("%s failed: %v%s", verifyCall, runErr, firstLine(stderr.buf.String()))
 	}
-	if decodeErr != nil || env.Result == nil || env.Result.EvidenceCheck == nil {
-		return notRun("the output of %s could not be read as an envelope with an evidence_check", verifyCall(specDir))
+	if decodeErr != nil || env.Result == nil || env.Result.EvidenceCheckAll == nil {
+		return notRun("the output of %s could not be read as an envelope with an evidence_check_all", verifyCall)
 	}
-	check := env.Result.EvidenceCheck
+	check := env.Result.EvidenceCheckAll
 	switch check.Verdict {
 	case specenvelope.GateVerdictPass:
-		return evidencePass, "", ""
+		out := evidenceCheck{verdict: evidencePass}
+		for _, f := range check.Flaky {
+			out.flaky = append(out.flaky, flakyTest{SpecDir: f.SpecDir, Test: f.Test})
+		}
+		return out
 	case specenvelope.GateVerdictFail:
-		return "", reasonEvidenceFailed, evidenceFaults(check)
+		return evidenceCheck{reason: reasonEvidenceFailed, detail: evidenceFaults(check)}
 	}
-	if check.Reason != "" {
+	switch {
+	case check.Reason == noPackageRequiresEvidence:
+		return evidenceCheck{}
+	case check.Reason != "":
 		return notRun("%s", check.Reason)
 	}
-	return notRun("%s answered %q", verifyCall(specDir), check.Verdict)
+	return notRun("%s answered %q", verifyCall, check.Verdict)
 }
 
 // maxVerifyOutput is how much of speca's output the check keeps: an envelope
-// that names every test of a package is far below it.
+// that names every test of every package is far below it.
 const maxVerifyOutput = 16 << 20
 
 // capped keeps the first bytes written to it, up to left, and drops the rest.
@@ -139,21 +147,27 @@ func (c *capped) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// evidenceFaults names what a failed evidence check found: each test that is
-// not pass with its status, and each task that could not be verified.
-func evidenceFaults(check *specenvelope.EvidenceCheck) string {
+// evidenceFaults names what a failed check found, each with its package:
+// each test that is not pass with its status, each task that could not be
+// verified, and the check's own reason, which the flaky tests give.
+func evidenceFaults(check *specenvelope.EvidenceCheckAll) string {
 	var faults []string
-	for _, task := range check.Tasks {
-		if task.Unverified != "" {
-			faults = append(faults, fmt.Sprintf("task %d is unverified (%s)", task.ID, task.Unverified))
-		}
-		for _, e := range task.Evidence {
-			for _, t := range e.Tests {
-				if t.Status != "pass" {
-					faults = append(faults, fmt.Sprintf("%s is %s (task %d, %s)", t.Test, t.Status, task.ID, e.Covers))
+	for _, p := range check.Packages {
+		for _, task := range p.Tasks {
+			if task.Unverified != "" {
+				faults = append(faults, fmt.Sprintf("%s: task %d is unverified (%s)", p.SpecDir, task.ID, task.Unverified))
+			}
+			for _, e := range task.Evidence {
+				for _, t := range e.Tests {
+					if t.Status != "pass" && t.Status != "flaky" && t.Status != "amended" {
+						faults = append(faults, fmt.Sprintf("%s: %s is %s (task %d, %s)", p.SpecDir, t.Test, t.Status, task.ID, e.Covers))
+					}
 				}
 			}
 		}
+	}
+	if check.Reason != "" {
+		faults = append(faults, check.Reason)
 	}
 	return strings.Join(faults, "; ")
 }
@@ -240,13 +254,4 @@ func countedTasks(ids []string) string {
 	default:
 		return "tasks " + strings.Join(ids[:len(ids)-1], ", ") + " and " + ids[len(ids)-1]
 	}
-}
-
-// wouldVerify is the call a step for the package in specDir would end with,
-// "" for a package that requires no evidence.
-func (r *run) wouldVerify(specDir string) string {
-	if !r.requiresEvidence(specDir) {
-		return ""
-	}
-	return verifyCall(specDir)
 }

@@ -43,9 +43,13 @@ type ledgerLine struct {
 	// package's merge commit, as the trailer gave them; absent without one.
 	Gate      json.RawMessage `json:"gate,omitempty"`
 	OpenItems json.RawMessage `json:"open_items,omitempty"`
-	// Evidence is the verdict of speca's check of a landed package's
-	// evidence, pass; absent for a package that requires none.
+	// Evidence is the verdict of speca's check of the evidence of every
+	// package at the landing, pass; absent when no package requires evidence.
 	Evidence string `json:"evidence,omitempty"`
+	// Flaky and FlakyTests are how many tests that check found flaky, and
+	// each with its package; absent when none was.
+	Flaky      int         `json:"flaky,omitempty"`
+	FlakyTests []flakyTest `json:"flaky_tests,omitempty"`
 	// Issues are the serious defects a landed package left open, which
 	// stopped the loop.
 	Issues []StopIssue `json:"issues,omitempty"`
@@ -55,6 +59,18 @@ type ledgerLine struct {
 	Adopted *int `json:"adopted,omitempty"`
 	Closed  *int `json:"closed,omitempty"`
 	Settled *int `json:"settled,omitempty"`
+}
+
+// flakyTest is a test that did not pass and then passed when run again
+// alone, with the package that recorded it.
+type flakyTest struct {
+	SpecDir string `json:"spec_dir"`
+	Test    string `json:"test"`
+}
+
+// withEvidence puts on the line what the check at its landing found.
+func (l *ledgerLine) withEvidence(c evidenceCheck) {
+	l.Evidence, l.Flaky, l.FlakyTests = c.verdict, len(c.flaky), c.flaky
 }
 
 // readLedger reads the ledger in dir; a missing ledger is no line, and a line

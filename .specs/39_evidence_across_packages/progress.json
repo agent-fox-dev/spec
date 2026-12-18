@@ -3,7 +3,7 @@
   "spec_id": "39",
   "spec_name": "evidence_across_packages",
   "schema_version": 3,
-  "updated_at": "2026-12-18T11:39:12Z",
+  "updated_at": "2026-12-18T11:46:32Z",
   "tasks": [
     {
       "id": 1,
@@ -285,7 +285,132 @@
     },
     {
       "id": 5,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceDoesNotHold",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceCannotBeChecked",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_LandsWithoutEvidenceWhenNoPackageRequiresIt",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestState_VerifiesTheEvidenceOfALandingItFinds",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_DryRunNamesTheEvidenceCheck",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.3",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_RecordsTheFlakyTestsOnTheLandedLine",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            },
+            {
+              "test": "./internal/specrun:TestLedger_AndTheRunRecordMatchTheirSchemas",
+              "failed": {
+                "at": "2026-12-18T11:41:35Z",
+                "tree": "100b751e10f51ef984cdd51caf50c654cd25b555"
+              },
+              "passed": {
+                "at": "2026-12-18T11:46:26Z",
+                "tree": "6bcaa65593e72bae6b5f89952460b3c045cd2f8f"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 6,

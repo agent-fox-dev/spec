@@ -2,9 +2,11 @@ package specrun
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -521,12 +523,12 @@ func TestLoop_StopsWithTheErrorASessionEndedWith(t *testing.T) {
 	})
 }
 
-// A package whose tasks close on evidence lands only once speca has verified
-// that evidence on the base branch: one call, after the session and before
-// the ledger line, whose verdict goes on the line. A package that requires
-// no evidence lands as it always did, with no call.
+// A package lands only once speca has verified the evidence of every package
+// on the base branch, whether or not the package requires evidence itself:
+// one call, after the session and before the ledger line, whose verdict goes
+// on the line.
 func TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands(t *testing.T) {
-	for name, required := range map[string]bool{"evidence required": true, "no evidence required": false} {
+	for name, required := range map[string]bool{"a package with a contract hash": true, "a package without": false} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			dir := f.addPackage(t, "01_a", "01", "pending")
@@ -543,16 +545,10 @@ func TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands(t *testing.T) {
 			if len(lines) != 1 || lines[0]["subject"] != "01_a" {
 				t.Fatalf("landed lines %v; want one, of 01_a", lines)
 			}
-			if !required {
-				if _, has := lines[0]["evidence"]; has || len(calls) != 0 {
-					t.Errorf("line %v, speca calls %v; want no evidence on the line and no call", lines[0], calls)
-				}
-				return
-			}
 			if lines[0]["evidence"] != "pass" {
 				t.Errorf("the line's evidence is %v; want pass", lines[0]["evidence"])
 			}
-			want := realPath(t, f.root) + "\t.specs/01_a --verify-evidence\tafter-session ledger-unwritten"
+			want := realPath(t, f.root) + "\t--verify-evidence --all\tafter-session ledger-unwritten"
 			if len(calls) != 1 || calls[0] != want {
 				t.Errorf("speca calls %q; want one, %q", calls, want)
 			}
@@ -561,34 +557,106 @@ func TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands(t *testing.T) {
 }
 
 // Evidence that does not hold stops the loop like any landing check that
-// fails: the stop names each test that is not pass and each task that could
-// not be verified, and the package is not recorded as landed.
+// fails: the stop names, with its package, each test that is not pass and
+// each task that could not be verified, or the reason the flaky tests gave,
+// and the package is not recorded as landed.
 func TestLoop_StopsWhenTheEvidenceDoesNotHold(t *testing.T) {
-	f := newFixture(t)
-	f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
-	f.addPackage(t, "02_b", "02", "pending")
-	f.fakeSpeca(t, f.answering(t, fails))
-	f.plan(t, land(0))
-	env, code, _ := runMain(t)
-	r := env.Result
-	if code != 1 || env.OK || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" {
-		t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed", code, r, env.Error)
-	}
-	for _, text := range []string{r.Stopped.Detail, env.Error.Message} {
-		for _, want := range []string{"./a:TestX", "fail", "task 2", "forced"} {
-			if !strings.Contains(text, want) {
-				t.Errorf("the stop says %q; want %q in it", text, want)
+	budget := "5 tests are flaky, more than 3: ./a:T1, ./a:T2, ./a:T3, ./b:T4, ./b:T5"
+	tooFlaky := maps.Clone(passes)
+	tooFlaky["verdict"], tooFlaky["reason"] = "fail", budget
+	for name, tc := range map[string]struct {
+		check map[string]any
+		says  []string
+	}{
+		"a failing test and an unverified task": {fails,
+			[]string{".specs/05_x: ./a:TestX is fail (task 2, REQ-1.1)", ".specs/06_y: task 1 is unverified (forced)"}},
+		"too many flaky tests": {tooFlaky, []string{budget}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
+			f.addPackage(t, "02_b", "02", "pending")
+			f.fakeSpeca(t, f.answering(t, tc.check))
+			f.plan(t, land(0))
+			env, code, _ := runMain(t)
+			r := env.Result
+			if code != 1 || env.OK || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" {
+				t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed", code, r, env.Error)
 			}
-		}
-		if strings.Contains(text, "TestY") {
-			t.Errorf("the stop says %q; want no test that passes in it", text)
+			for _, text := range []string{r.Stopped.Detail, env.Error.Message} {
+				for _, want := range tc.says {
+					if !strings.Contains(text, want) {
+						t.Errorf("the stop says %q; want %q in it", text, want)
+					}
+				}
+				if strings.Contains(text, "TestY") {
+					t.Errorf("the stop says %q; want no test that passes in it", text)
+				}
+			}
+			if lines := f.landedLines(t); len(lines) != 0 || len(r.Landed) != 0 {
+				t.Errorf("landed lines %v, landed %v; want none", lines, r.Landed)
+			}
+			if n := len(f.starts(t)); n != 1 {
+				t.Errorf("%d sessions; want one", n)
+			}
+		})
+	}
+}
+
+// A landing whose check finds no package that requires evidence is recorded
+// without an evidence verdict, and the loop goes on.
+func TestLoop_LandsWithoutEvidenceWhenNoPackageRequiresIt(t *testing.T) {
+	f := newFixture(t)
+	f.addPackage(t, "01_a", "01", "pending")
+	f.addPackage(t, "02_b", "02", "pending")
+	f.fakeSpeca(t, f.answering(t, noneRequired))
+	f.plan(t, land(0), land(0))
+	env, code, stderr := runMain(t)
+	if code != 0 || env.Result == nil || strings.Join(env.Result.Landed, ",") != "01_a,02_b" {
+		t.Fatalf("code %d, result %+v, error %+v; want both packages landed\n%s", code, env.Result, env.Error, stderr)
+	}
+	for _, line := range f.landedLines(t) {
+		if _, has := line["evidence"]; has {
+			t.Errorf("landed line %v has an evidence key", line)
 		}
 	}
-	if lines := f.landedLines(t); len(lines) != 0 || len(r.Landed) != 0 {
-		t.Errorf("landed lines %v, landed %v; want none", lines, r.Landed)
+	if calls := f.specaCalls(t); len(calls) != 2 {
+		t.Errorf("speca calls %q; want one at each landing", calls)
 	}
-	if n := len(f.starts(t)); n != 1 {
-		t.Errorf("%d sessions; want one", n)
+}
+
+// The landed line holds how many tests were flaky in the landing's check, and
+// each of them with its package; neither key when none was.
+func TestLoop_RecordsTheFlakyTestsOnTheLandedLine(t *testing.T) {
+	for name, flaky := range map[string][][2]string{
+		"two flaky tests of two packages": {{".specs/01_a", "./a:TestX"}, {".specs/02_b", "./b:TestZ"}},
+		"none":                            nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPackage(t, "01_a", "01", "pending")
+			f.fakeSpeca(t, f.answering(t, flakyIn(flaky...)))
+			f.plan(t, land(0))
+			if _, code, stderr := runMain(t); code != 0 {
+				t.Fatalf("code %d\n%s", code, stderr)
+			}
+			lines := f.landedLines(t)
+			if len(lines) != 1 {
+				t.Fatalf("landed lines %v; want one", lines)
+			}
+			if flaky == nil {
+				for _, key := range []string{"flaky", "flaky_tests"} {
+					if _, has := lines[0][key]; has {
+						t.Errorf("the line has %s: %v", key, lines[0])
+					}
+				}
+				return
+			}
+			want := []any{map[string]any{"spec_dir": ".specs/01_a", "test": "./a:TestX"}, map[string]any{"spec_dir": ".specs/02_b", "test": "./b:TestZ"}}
+			if lines[0]["flaky"] != float64(2) || !reflect.DeepEqual(lines[0]["flaky_tests"], want) {
+				t.Errorf("the line's flaky %v, flaky_tests %v; want 2 and %v", lines[0]["flaky"], lines[0]["flaky_tests"], want)
+			}
+		})
 	}
 }
 
@@ -606,8 +674,11 @@ func TestLoop_StopsWhenTheEvidenceCannotBeChecked(t *testing.T) {
 				"error": map[string]any{"stage": "load", "category": "input", "message": "the package cannot be read"}}, 1)
 		}, []string{"the package cannot be read"}},
 		"speca prints no envelope": {func(*testing.T, *fixture) string { return "echo not json" }, []string{"could not be read"}},
+		"speca answers the one-package form": {func(t *testing.T, f *fixture) string {
+			return f.printing(t, map[string]any{"tool": "speca", "ok": true, "exit_code": 0, "result": map[string]any{"evidence_check": passes}}, 0)
+		}, []string{"evidence_check_all"}},
 		"speca answers not_run": {func(t *testing.T, f *fixture) string {
-			return f.answering(t, map[string]any{"verdict": "not_run", "reason": "no runner", "tasks": []any{}})
+			return f.answering(t, map[string]any{"verdict": "not_run", "reason": "no runner", "packages": []any{}, "flaky": []any{}})
 		}, []string{"no runner"}},
 		"speca is still running at the limit": {func(t *testing.T, f *fixture) string {
 			f.evidenceLimit = 200 * time.Millisecond
@@ -654,10 +725,10 @@ func TestLoop_StopsWhenTheEvidenceCannotBeChecked(t *testing.T) {
 	}
 }
 
-// A dry run names the verification a step would end with, for a package
-// that requires evidence, and starts nothing.
+// A dry run names the verification a step would end with, for every
+// package, and starts nothing.
 func TestLoop_DryRunNamesTheEvidenceCheck(t *testing.T) {
-	for name, required := range map[string]bool{"evidence required": true, "no evidence required": false} {
+	for name, required := range map[string]bool{"a package with a contract hash": true, "a package without": false} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			dir := f.addPackage(t, "01_a", "01", "pending")
@@ -677,11 +748,7 @@ func TestLoop_DryRunNamesTheEvidenceCheck(t *testing.T) {
 			if n := len(f.starts(t)); n != 0 {
 				t.Errorf("the dry run started %d sessions", n)
 			}
-			want := ""
-			if required {
-				want = "speca .specs/01_a --verify-evidence"
-			}
-			if r.NextStep.Verifies != want {
+			if want := "speca --verify-evidence --all"; r.NextStep.Verifies != want {
 				t.Errorf("the next step verifies with %q; want %q", r.NextStep.Verifies, want)
 			}
 			if calls := f.specaCalls(t); len(calls) != 0 {

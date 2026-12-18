@@ -233,8 +233,12 @@ func TestLedger_AndTheRunRecordMatchTheirSchemas(t *testing.T) {
 	f.forge.add("00_zero: the order is wrong", "open", "af:defect", "af:severity-correctness", "af:from-00")
 	repairPlan(t, f, map[string]any{"merge": true, "outcome": "fixed", "close": true},
 		map[string]any{"merge": true, "outcome": "already_fixed", "close": true})
+	f.fakeSpeca(t, f.answering(t, flakyIn([2]string{".specs/01_a", "./a:TestX"})))
 	if _, code, stderr := runMain(t, "--reconcile-every", "1", "--max", "2", "--repair-max", "5"); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr)
+	}
+	if lines := f.landedLines(t); len(lines) == 0 || lines[0]["flaky_tests"] == nil {
+		t.Errorf("landed lines %v; want one with flaky tests", lines)
 	}
 
 	c := jsonschema.NewCompiler()

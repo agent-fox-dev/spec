@@ -232,10 +232,11 @@ func (r *run) resume() (*afspec.NextPackage, *Stopped) {
 		return nil, nil
 	}
 	if len(spec.OpenTasks()) == 0 && r.movedPast(run.Head) {
-		evidence := ""
+		var check evidenceCheck
 		reason, detail := r.droppedTasks(run.SpecDir)
 		if reason == "" {
-			evidence, reason, detail = r.verifyEvidence(run.SpecDir)
+			check = r.verifyEvidence()
+			reason, detail = check.reason, check.detail
 		}
 		if reason != "" {
 			earlier, _ := readLedger(r.logDir)
@@ -251,7 +252,8 @@ func (r *run) resume() (*afspec.NextPackage, *Stopped) {
 			minutes = ended.Sub(started).Minutes()
 		}
 		line := ledgerLine{Kind: run.Kind, Subject: run.Subject, StartedAt: run.StartedAt,
-			EndedAt: ended.Format(time.RFC3339), WallMinutes: minutes, Outcome: outcomeLanded, ResumedFrom: run.RunID, Evidence: evidence}
+			EndedAt: ended.Format(time.RFC3339), WallMinutes: minutes, Outcome: outcomeLanded, ResumedFrom: run.RunID}
+		line.withEvidence(check)
 		if t, ok := r.readTrailer(); ok {
 			line.Gate, line.OpenItems = t.Gate, t.OpenItems
 		}
@@ -348,19 +350,15 @@ func (r *run) stoppedStep() *runningStep {
 
 // wouldResume is the package of the stopped implement step that a start
 // would run again, as resume decides once the base branch is up to date: nil
-// for another kind of step, a package that is gone, or one that landed. A
-// landed package that requires evidence is taken up too: resume verifies it
-// before it records the landing.
+// for another kind of step or a package that is gone. A landed package is
+// taken up too: resume verifies the evidence of every package before it
+// records the landing.
 func (r *run) wouldResume(step *runningStep) *afspec.Spec {
 	if step.Kind != kindImplement {
 		return nil
 	}
 	spec, err := afspec.LoadSpec(filepath.Join(r.root, filepath.FromSlash(step.SpecDir)))
 	if err != nil {
-		return nil
-	}
-	base := commitOf(r.root, "refs/heads/"+r.base)
-	if len(spec.OpenTasks()) == 0 && base != "" && base != step.Head && isAncestor(r.root, step.Head, base) && !spec.RequiresEvidence() {
 		return nil
 	}
 	return spec
