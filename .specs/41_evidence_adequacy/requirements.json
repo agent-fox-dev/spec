@@ -1,0 +1,274 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "41",
+  "spec_name": "evidence_adequacy",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "The mutation command and its record in the format",
+      "rationale": "A project names its mutation tool once in the plan, and the record of a measure is a field the format knows.",
+      "system": "spec library",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "optional",
+          "condition": "the test_commands of tasks.json hold mutation_tests, a command that, split as the gate splits a command, has exactly one argument that is {files} and exactly one that is {tests} and holds neither placeholder anywhere else",
+          "action": "accept the command, giving no mutation_tests_placeholder error, and keep it through every save of the package",
+          "contract": "valid is true and no validation entry has check mutation_tests_placeholder; the command is read back unchanged from tasks.json after a save",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a valid package fixture whose tasks.json is edited to hold the command"
+            ],
+            "pseudocode": "in afspec/validate_test.go, a table over the commands {'mutate {files} -- {tests}', 'mutate --run {tests} {files}', \"mutate '{files}' {tests}\"}: r = spec.Validate(); assert r.Valid; assert no entry has check mutation_tests_placeholder; save the package and load it again; assert TestCommands.MutationTests is the command as written"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "unwanted",
+          "condition": "mutation_tests cannot be split, or has no argument that is {files} or none that is {tests}, or has two arguments that are the same placeholder, or holds a placeholder inside another argument",
+          "action": "report the command as invalid",
+          "contract": "one validation error with check mutation_tests_placeholder, artifact tasks.json and entity test_commands.mutation_tests, whose message names the command and both placeholders; valid is false",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in afspec/validate_test.go beside the evidence_tests_placeholder cases, a table over {'mutate {tests}', 'mutate {files}', 'mutate {files} {files} {tests}', 'mutate --files={files} {tests}', 'mutate {files} {tests} \"open'}: r = spec.Validate(); assert !r.Valid; e = the one error with check mutation_tests_placeholder; assert e.Artifact == 'tasks.json' and e.EntityID == 'test_commands.mutation_tests'; assert e.Message contains the command, '{files}' and '{tests}'"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "ubiquitous",
+          "action": "accept on a task entry of progress.json a mutation object holding exactly killed and total, each an integer of 0 or more, and reject one that holds another key, lacks either count or holds a negative count",
+          "contract": "a progress.json whose task entry holds a well-formed mutation validates; one holding another key, lacking a count or holding a negative count is a json_schema error on progress.json and valid is false",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestValidate_TakesTheEvidenceAndTheContractHashAsOptional in afspec/validate_test.go with a table over a task entry's mutation {killed: 3, total: 5} and {killed: 0, total: 0} (valid) and {killed: -1, total: 5}, {killed: 3}, {killed: 3, total: 5, score: 0.6} (each a json_schema error on progress.json); assert a package whose progress has no mutation validates as it did"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "event_driven",
+          "condition": "a package whose test_commands hold mutation_tests is rendered",
+          "action": "list mutation_tests with its command among the test commands of the render, after evidence_tests",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in afspec/render_test.go, beside the test that lists affected_tests and evidence_tests: md = Render(spec with mutation_tests 'mutate {files} {tests}'); assert md contains '- **mutation_tests:** `mutate {files} {tests}`' after the evidence_tests line; a spec without it renders no mutation_tests line"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "The mutation run at the close",
+      "rationale": "A test that passes on the change says nothing about whether it would fail on a wrong one; the mutants of the changed lines ask it.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "event_driven",
+          "condition": "speca <package> --task N --state done closes an implement task of a package that requires evidence and names mutation_tests, and every check of the close has passed",
+          "action": "run the mutation command once for that task, with no shell, in --dir, with {files} replaced by one argument per changed file of the task in path order and {tests} replaced by one argument per test of the task's evidence that the close ran, each once, in the order the entries name them",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a git repository holding a Go module and an active package that requires evidence, whose mutation_tests is a script that writes its arguments to a file outside the repository and prints one mutant line",
+              "task 1 touches calc/calc.go, calc/sub.go and calc/calc_test.go; its entry names calc/calc_test.go in files and covers its criterion with ./calc:TestAdd and ./calc:TestSub"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go beside TestTask_ClosesATaskOnItsEvidence: record the evidence; change calc/calc.go and calc/sub.go; run speca 05 --task 1 --state done; assert exit 0; args = the arguments the script wrote; assert args == [the script's own arguments before {files}] + ['calc/calc.go', 'calc/sub.go'] + [its arguments between] + ['./calc:TestAdd', './calc:TestSub']; assert the script ran with --dir as its working directory"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "ubiquitous",
+          "action": "give as the changed files of a task the files its touches name, a directory standing for the files in it that git lists as tracked or untracked and not ignored, less every file an entry of the task names in files, whose bytes at the close differ from the same path in the tree of the task's earliest failing run or which that tree does not hold, and leave out a file that is gone at the close",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the repository and package of the check of REQ-2.1, task 1 touching the directory calc/ and the file docs/notes.md"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go, a table over what changes between the evidence call and the close: {calc/calc.go edited -> given}, {calc/new.go created -> given}, {calc/calc.go and calc/calc_test.go edited -> only calc/calc.go given}, {docs/notes.md removed and calc/calc.go edited -> only calc/calc.go given}, {calc/ignored.go created and listed in .gitignore, calc/calc.go edited -> only calc/calc.go given}: close the task; assert the files the script received are the expected ones, in path order"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "ubiquitous",
+          "action": "count a mutant line only when its line is a changed line: a line of the file as it is at the close, counted from 1, that a line diff from the same path in the tree of the task's earliest failing run marks as added or replaced, every line of a file that tree does not hold being changed",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in cmd/speca/mutation_test.go (new), a table over pairs (before, after) of file contents: {absent, 3 lines -> lines 1,2,3}, {'a\\nb\\nc\\n', 'a\\nB\\nc\\n' -> line 2}, {'a\\nc\\n', 'a\\nb\\nc\\n' -> line 2}, {'a\\nb\\nc\\n', 'a\\nc\\n' -> none}, {'a\\nb\\n', 'a\\nb\\n' -> none}, {'a\\n', 'a\\nb\\nc\\n' -> lines 2,3}: assert changedLines(before, after) == expected"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "ubiquitous",
+          "action": "read as a mutant line each line of the command's stdout that is a JSON object whose file is a path it was given, whose line is an integer of 1 or more and whose status is killed, survived, timeout or invalid, ignore every other line, and count the mutant lines on changed lines with killed and timeout as killed, survived as counted and not killed and invalid not at all, reading a command that exits non-zero after printing a mutant line as one that exits 0",
+          "contract": "the count {killed, total}, total being the killed, timeout and survived mutant lines on changed lines and killed the killed and timeout ones, and the {file, line} of each counted survivor",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in internal/evidence/mutation_test.go (new), beside the parse tests of run_test.go: a stdout holding, for given files a.go and b.go with changed lines a.go:{1,2,3} and b.go:{7}, the lines {a.go:1 killed}, {a.go:2 timeout}, {a.go:3 survived}, {a.go:3 invalid}, {b.go:7 survived}, {b.go:9 killed (unchanged line)}, {c.go:1 killed (file not given)}, {a.go:0 killed}, {a.go:2 'weird'}, 'not json', '{\"test\": \"x\"}': assert the count is killed 2, total 4; assert survivors == [a.go:3, b.go:7]; run the same lines through a script exiting 1 and assert the same count"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "event_driven",
+          "condition": "the close is of the integration task, or is made with --force, or is refused, or is in a package whose test_commands name no mutation_tests",
+          "action": "run no mutation command and store no mutation",
+          "contract": "the script that stands for the mutation command was not started; the task's progress entry holds no mutation; the result holds no mutation and no evidence_mutation_low or evidence_mutation_not_run warning; a refused close still exits 1 with stage evidence",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a table over {the integration task closed on its smoke tests, task 1 closed with --force, task 1 whose test still fails (refused), task 1 in a package without mutation_tests}: close; assert the script left no file behind; assert progress task entry has no mutation; assert result.Mutation is empty and no warning code starts with evidence_mutation"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "The record of the measure",
+      "rationale": "A score a later reader cannot find changes nothing.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "event_driven",
+          "condition": "the mutation run of a close is counted",
+          "action": "store the count as the task's mutation in progress.json, in the same write as the task's state and evidence, and list the task in the call's result with the count and its survivors, at most the first 20 in file then line order",
+          "contract": "progress.json tasks[N].mutation == {killed, total}; result.mutation holds one entry per task measured, in task order, {task, killed, total, survivors: [{file, line}]}, survivors at most 20",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "the repository and package of the check of REQ-2.1, the script printing the mutant lines the table gives, all on changed lines"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go, a table over the survivors printed {0 of 3 lines, 20 of 25 lines, 21 of 21 lines}: close task 1; assert progress tasks[1].mutation == {killed, total} of the table; assert result.mutation == [{task: 1, killed, total, survivors}] with len(survivors) == min(survivors printed, 20), sorted by file then line; a run whose lines are all on unchanged lines stores {killed: 0, total: 0}"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "event_driven",
+          "condition": "speca <package> reports a package",
+          "action": "show on each task's entry of tasks the mutation its progress entry holds",
+          "contract": "result.tasks[i].mutation == {killed, total} for a task with one; absent for a task with none",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in cmd/speca/report_test.go: a package whose progress gives task 1 mutation {killed: 4, total: 6} and task 2 none; r = speca 05; assert r.tasks[0].mutation == {4, 6}; assert r.tasks[1] has no mutation key in the JSON"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "event_driven",
+          "condition": "a task whose progress entry holds a mutation moves to pending",
+          "action": "remove its mutation with its evidence, its touched files and its forced",
+          "contract": "the task's progress entry holds no mutation after the move",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends the pending case of TestTask_ForceClosesWithoutTheChecks in cmd/speca/task_test.go: a done task with mutation {killed: 4, total: 6}; speca 05 --task 1 --state pending --force; assert the progress entry of task 1 has no mutation, no evidence, no touched and no forced"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "state_driven",
+          "condition": "the close is made with --dry-run",
+          "action": "run the mutation command as for a close, report the count in the result with its warnings, and write nothing",
+          "contract": "result.dry_run is true and result.mutation holds the task's count; progress.json is byte for byte as before the call",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "extends TestTask_ADryRunCloseWritesNothing in cmd/speca/task_test.go with a package naming the script as mutation_tests: before = bytes of progress.json; speca 05 --task 1 --state done --dry-run; assert the script ran; assert result.dry_run and result.mutation[0].task == 1; assert progress.json == before"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "What a weak or missing measure says",
+      "rationale": "A score is useful only when a weak one is said and a missing one is not mistaken for a good one; neither stops the close.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "event_driven",
+          "condition": "a counted mutation run has a total of 5 or more and kills less than 60 % of it",
+          "action": "close the task and add a medium warning evidence_mutation_low naming the task, the killed and total counts and the survivors listed in the result",
+          "contract": "exit 0; the task is done; one warning with code evidence_mutation_low and severity medium whose message names the task, killed/total and each survivor listed as file:line; no such warning at 60 % or more or under 5 counted mutants",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a table over (killed, total) printed by the script on changed lines: {(59, 100) -> warns}, {(60, 100) -> none}, {(61, 100) -> none}, {(2, 5) -> warns}, {(3, 5) -> none}, {(0, 4) -> none}: close task 1; assert exit 0 and task 1 done; assert the evidence_mutation_low warnings are as expected, medium, naming 'task 1', 'killed/total' and each survivor as file:line"
+          }
+        },
+        {
+          "id": "REQ-4.2",
+          "pattern": "unwanted",
+          "condition": "the mutation command does not end within --timeout, cannot be started, or prints no mutant line",
+          "action": "end every process the command started, close the task, store no mutation and warn that the measure was not taken",
+          "contract": "exit 0; the task is done; its progress entry holds no mutation; result.mutation does not list it; one warning with code evidence_mutation_not_run and severity low whose message names the task, the command and the reason: timed out after the --timeout, could not start, or printed no mutant line; no process the command started is left running",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, as TestEvidence_EndsACommandAndItsProcessesAtTheTimeout does for the evidence command, a table over {a script that sleeps with a child past --timeout 2s, a command naming a program that does not exist, a script that prints only 'done', a script that prints nothing and exits 1}: close task 1; assert exit 0 and task 1 done; assert no mutation in progress or result; assert one evidence_mutation_not_run warning, low, naming the reason; for the sleeping script assert its child is gone"
+          }
+        },
+        {
+          "id": "REQ-4.3",
+          "pattern": "unwanted",
+          "condition": "the task changed no file outside its tests, or the tree of its earliest failing run cannot be rebuilt because no failing run of it records a commit, the repository does not hold that commit, or its patch file is missing or was not stored",
+          "action": "start no mutation command, close the task, store no mutation and warn that the measure was not taken",
+          "contract": "exit 0; the task is done; the script that stands for the mutation command was not started; its progress entry holds no mutation; one warning with code evidence_mutation_not_run and severity low whose message names the task and the reason: no file changed outside the tests, no failing run with a commit, the commit is not in this repository, or the patch is missing or not stored",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a table over {an entry naming no files and touches naming only calc/doc.go, which does not change, while calc/calc.go, outside the touches, is fixed (no changed file), every entry exempt with no_red, the failing run's commit rewritten in progress.json to one the repository does not hold, the failing run's patch file removed from red/, patch_not_stored true}: close task 1; assert exit 0 and task 1 done; assert the script left no file behind; assert no mutation stored; assert one evidence_mutation_not_run warning, low, naming the reason"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "An implementer closes a task and learns how many mutants of the change its tests kill",
+      "steps": [
+        {
+          "actor": "implementer",
+          "action": "records the task's test failing with speca 05 --task 1 --evidence while the code is wrong"
+        },
+        {
+          "actor": "implementer",
+          "action": "writes the code and runs speca 05 --task 1 --state done"
+        },
+        {
+          "actor": "speca",
+          "action": "runs the task's tests through go test and sees them pass on a tree other than the failing run's"
+        },
+        {
+          "actor": "speca",
+          "action": "rebuilds the tree of the failing run from its commit and patch and finds the lines of calc/calc.go the task changed"
+        },
+        {
+          "actor": "mutation command",
+          "action": "mutates calc/calc.go, runs ./calc:TestAdd against each mutant and prints one line per mutant"
+        },
+        {
+          "actor": "speca",
+          "action": "stores mutation {killed, total} with the task in progress.json and warns evidence_mutation_low when fewer than 60 % of at least 5 were killed"
+        },
+        {
+          "actor": "implementer",
+          "action": "runs speca 05 and reads the counts on task 1"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "speca's Main",
+          "git",
+          "the Go runner built into speca",
+          "the evidence store in progress.json",
+          "a mutation command started as a process"
+        ],
+        "setup": [
+          "the calc repository of the end-to-end tests, a committed Go module with an active package 05 that requires evidence, whose mutation_tests names a shell script in the repository that prints five mutant lines on the line of Add in calc/calc.go, the one line the task changes, two of them survived"
+        ],
+        "end_state": [
+          "task 1 is done in progress.json with mutation {killed: 3, total: 5}",
+          "speca 05 shows mutation {killed: 3, total: 5} on task 1"
+        ],
+        "pseudocode": "in cmd/speca/e2e_test.go beside TestAnImplementerClosesATaskOnItsEvidenceAndChecksItAgain, using newCalcRepoWith to name the script: r.recordEvidence(t); r.setAdd(t, 'a + b'); succeeds(t, r.root, '05', '--task', '1', '--state', 'done'); assert progress task 1 mutation == {3, 5}; _, report = succeeds(t, r.root, '05'); assert report.Tasks[0].Mutation == {3, 5}"
+      }
+    }
+  ]
+}
