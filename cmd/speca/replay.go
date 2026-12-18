@@ -174,7 +174,7 @@ func (c *call) replayRun(top string, spec *afspec.Spec, run *failingRun) (envelo
 	if err != nil {
 		return out, err
 	}
-	defer removeAll(tmp)
+	defer gate.RemoveAll(tmp)
 	if err := exportCommit(top, run.commit, tmp); err != nil {
 		return out, err
 	}
@@ -191,8 +191,7 @@ func (c *call) replayRun(top string, spec *afspec.Spec, run *failingRun) (envelo
 		}
 	}
 	if prefix, err := gitPrefix(spec.Dir); err == nil && run.tree != nil {
-		pkg := filepath.Join(tmp, filepath.FromSlash(prefix))
-		tree, err := gate.ReadTreeWithout(tmp, filepath.Join(pkg, afspec.ProgressFileName), filepath.Join(pkg, redDir))
+		tree, err := gate.ReadTreeWithout(tmp, ownFiles(filepath.Join(tmp, filepath.FromSlash(prefix)))...)
 		out.TreeMatches = err == nil && tree.ID == *run.tree
 	}
 	runner := evidence.Runner{Dir: tmp, Timeout: c.opts.timeout.value, Command: evidenceCommand(spec)}
@@ -222,7 +221,7 @@ func exportCommit(top, commit, dir string) error {
 	if err != nil {
 		return err
 	}
-	defer removeAll(scratch)
+	defer gate.RemoveAll(scratch)
 	env := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(scratch, "index"), "GIT_OPTIONAL_LOCKS=0")
 	for _, args := range [][]string{
 		{"read-tree", commit},
@@ -256,16 +255,4 @@ func gitPrefix(dir string) (string, error) {
 		return "", errors.New("not in a git work tree")
 	}
 	return strings.TrimSpace(string(out)), nil
-}
-
-// removeAll removes dir, making its directories writable first, since a
-// test run in it may have left one read-only.
-func removeAll(dir string) {
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err == nil && d.IsDir() {
-			_ = os.Chmod(path, 0o700)
-		}
-		return nil
-	})
-	_ = os.RemoveAll(dir)
 }

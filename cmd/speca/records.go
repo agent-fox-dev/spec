@@ -63,7 +63,7 @@ func (r *records) state(spec *afspec.Spec, taskID int, run *afspec.EnvironmentRu
 		if task, ok := spec.GetTask(taskID); ok {
 			touches = task.Touches
 		}
-		if patch, err := snap.Diff(run.Commit, touches, ownFiles(spec)); err == nil && len(patch) == 0 {
+		if patch, err := snap.Diff(run.Commit, touches, ownFiles(spec.Dir)); err == nil && len(patch) == 0 {
 			state = recordCurrent
 		}
 	}

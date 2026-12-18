@@ -91,10 +91,10 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 	for _, task := range closing {
 		entries := spec.TaskEvidence(task.Id)
 		for i := range entries {
+			if spec.EntryEnvironment(task.Id, entries[i].Covers) != "" {
+				continue
+			}
 			for j := range entries[i].Tests {
-				if spec.EntryEnvironment(task.Id, entries[i].Covers) != "" {
-					continue
-				}
 				run := *passed
 				entries[i].Tests[j].Passed = &run
 			}

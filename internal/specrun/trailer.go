@@ -33,8 +33,7 @@ func (r *run) readTrailer() (runTrailer, bool) {
 	}
 	if err != nil || !strings.HasPrefix(value, "{") || json.Unmarshal([]byte(value), &t) != nil {
 		msg := fmt.Sprintf("the merge commit %s has no AF-Run trailer holding one JSON object; its ledger line has no gate or open-item counts", commit)
-		r.warnings = append(r.warnings, envelope.Warning{Code: warnTrailerMissing, Severity: envelope.SeverityLow, Stage: "land", Message: msg})
-		fmt.Fprintf(r.stderr, "%s: warning: %s\n", tool, msg)
+		r.warn(warnTrailerMissing, envelope.SeverityLow, "land", msg)
 		return runTrailer{}, false
 	}
 	return t, true

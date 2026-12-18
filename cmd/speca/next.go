@@ -36,7 +36,7 @@ func nextSpec(c *call) (*Result, *cli.ErrorInfo) {
 
 	r := &Result{nextForm: true}
 	if n := choice.Next; n != nil {
-		info := packageInfo(n.Dir, n.Spec, false)
+		info := packageInfo(n.Dir, n.Spec, false, nil)
 		r.NextSpec = &info
 	}
 	r.Waiting = []envelope.WaitingInfo{}

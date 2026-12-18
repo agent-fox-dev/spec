@@ -148,8 +148,7 @@ func (r *run) reconcile() *Stopped {
 	if reason == "" {
 		if _, err := os.Stat(reportPath); err != nil {
 			msg := fmt.Sprintf("the reconcile session wrote no report at %s", reportPath)
-			r.warnings = append(r.warnings, envelope.Warning{Code: warnReportMissing, Severity: envelope.SeverityLow, Stage: "reconcile", Message: msg})
-			fmt.Fprintf(r.stderr, "%s: warning: %s\n", tool, msg)
+			r.warn(warnReportMissing, envelope.SeverityLow, "reconcile", msg)
 		}
 		counts, err := r.reconcileRules(adopt, openBefore, before)
 		if err != nil {
@@ -343,8 +342,7 @@ func (r *run) reconcileRules(adopt []adoptEntry, openBefore map[int]bool, base s
 	devs, conflicts := deviationRules(open, base)
 	for _, is := range conflicts {
 		msg := fmt.Sprintf("issue #%d %q carries both af:accepted and af:rejected, which is nobody's decision; it is left as it is", is.Number, is.Title)
-		r.warnings = append(r.warnings, envelope.Warning{Code: warnDeviationConflict, Severity: envelope.SeverityLow, Stage: "reconcile", Message: msg})
-		fmt.Fprintf(r.stderr, "%s: warning: %s\n", tool, msg)
+		r.warn(warnDeviationConflict, envelope.SeverityLow, "reconcile", msg)
 	}
 	if err := r.apply(devs); err != nil {
 		return n, err

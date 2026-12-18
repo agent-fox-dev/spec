@@ -171,6 +171,13 @@ type run struct {
 	asked atomic.Bool
 }
 
+// warn records a warning of the run in its result and says it on stderr as
+// it happens.
+func (r *run) warn(code envelope.WarnCode, severity, stage, msg string) {
+	r.warnings = append(r.warnings, envelope.Warning{Code: code, Severity: severity, Stage: stage, Message: msg})
+	fmt.Fprintf(r.stderr, "%s: warning: %s\n", tool, msg)
+}
+
 // failure is a call that did not do its job: the stage, the category and the
 // words of envelope.ErrorInfo.
 func failure(stage, category, format string, args ...any) *envelope.ErrorInfo {

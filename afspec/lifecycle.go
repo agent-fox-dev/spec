@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // deepCopyJSON returns a deep copy of v by round-tripping through JSON. It
@@ -65,16 +66,7 @@ var validTransitions = map[string][]string{
 //   - sealed     -> archived
 //   - superseded -> archived
 func ValidTransition(current, target string) bool {
-	allowed, ok := validTransitions[current]
-	if !ok {
-		return false
-	}
-	for _, a := range allowed {
-		if a == target {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(validTransitions[current], target)
 }
 
 // Transition updates the spec's status field to the target state,
@@ -91,10 +83,7 @@ func ValidTransition(current, target string) bool {
 // Returns a SaveError if disk persistence fails.
 func (s *Spec) Transition(target, dir string) (*Spec, error) {
 	if !ValidTransition(s.Status, target) {
-		return nil, &LifecycleError{
-			Msg: fmt.Sprintf("invalid transition from %q to %q", s.Status, target),
-			Err: &SpecError{Msg: fmt.Sprintf("invalid transition from %q to %q", s.Status, target)},
-		}
+		return nil, lifecycleErrorf("invalid transition from %q to %q", s.Status, target)
 	}
 
 	// A package that no longer says what it was activated with moves
@@ -167,10 +156,7 @@ func (s *Spec) Transition(target, dir string) (*Spec, error) {
 // Returns a LifecycleError if the spec is not in the sealed state.
 func (s *Spec) Supersede(supersedingSpecID, dir string) (*Spec, error) {
 	if s.Status != "sealed" {
-		return nil, &LifecycleError{
-			Msg: fmt.Sprintf("cannot supersede spec in %q state; must be sealed", s.Status),
-			Err: &SpecError{Msg: fmt.Sprintf("cannot supersede spec in %q state; must be sealed", s.Status)},
-		}
+		return nil, lifecycleErrorf("cannot supersede spec in %q state; must be sealed", s.Status)
 	}
 
 	// Create a shallow copy with superseded status and deprecation banner.
@@ -231,8 +217,7 @@ func MoveUnderArchive(specDir, root string) (string, error) {
 		return "", err
 	}
 	if spec.Status != "archived" && spec.Status != "superseded" {
-		msg := fmt.Sprintf("cannot move a %s spec under archive/; only archived and superseded specs live there", spec.Status)
-		return "", &LifecycleError{Msg: msg, Err: &SpecError{Msg: msg}}
+		return "", lifecycleErrorf("cannot move a %s spec under archive/; only archived and superseded specs live there", spec.Status)
 	}
 	dest, err := ArchiveDestination(specDir, root)
 	if err != nil {

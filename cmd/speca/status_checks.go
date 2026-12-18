@@ -20,11 +20,12 @@ func lifecycleRefusal(message string, hint *cli.FixHint) *cli.ErrorInfo {
 // forceHint points at --force, for a refusal that it overrides.
 var forceHint = &cli.FixHint{Flag: "--force"}
 
-// warn plans a warning for the call. It is raised when the call goes ahead, not
-// before: a call that is refused later, or whose first write fails, does not
-// say what it did not do.
-func (sc *statusCall) warn(code cli.WarnCode, severity, format string, args ...any) {
-	sc.warnings = append(sc.warnings, plannedWarning{code, severity, fmt.Sprintf(format, args...)})
+// warn plans a warning of high severity for the call: each is a lifecycle
+// move taken in spite of something. It is raised when the call goes ahead,
+// not before: a call that is refused later, or whose first write fails, does
+// not say what it did not do.
+func (sc *statusCall) warn(code cli.WarnCode, format string, args ...any) {
+	sc.warnings = append(sc.warnings, plannedWarning{code, "high", fmt.Sprintf(format, args...)})
 }
 
 // raise raises the planned warnings.
@@ -96,7 +97,7 @@ func (sc *statusCall) checkActivation() *cli.ErrorInfo {
 			Message: fmt.Sprintf("%s does not validate (%s), and an active package is one that does: fix it (`speca %s --validate` lists the findings), "+
 				"or give --force to activate it anyway%s", sc.name, strings.Join(rules, ", "), sc.name, dropped)}
 	}
-	sc.warn(cli.WarnSpecInvalid, "high", "%s is activated although it does not validate (%s)%s", sc.name, strings.Join(rules, ", "), dropped)
+	sc.warn(cli.WarnSpecInvalid, "%s is activated although it does not validate (%s)%s", sc.name, strings.Join(rules, ", "), dropped)
 	return nil
 }
 
@@ -124,10 +125,10 @@ func (sc *statusCall) checkSealing() *cli.ErrorInfo {
 			sc.name, strings.Join(forced, ", ")), forceHint)
 	}
 	if len(open) > 0 {
-		sc.warn(cli.WarnTasksOpen, "high", "%s is sealed with open tasks: %s", sc.name, strings.Join(open, ", "))
+		sc.warn(cli.WarnTasksOpen, "%s is sealed with open tasks: %s", sc.name, strings.Join(open, ", "))
 	}
 	if len(forced) > 0 {
-		sc.warn(cli.WarnTaskEvidenceForced, "high", "%s is sealed with tasks that were closed with --force, without the checks of their evidence: %s",
+		sc.warn(cli.WarnTaskEvidenceForced, "%s is sealed with tasks that were closed with --force, without the checks of their evidence: %s",
 			sc.name, strings.Join(forced, ", "))
 	}
 	return nil
@@ -172,6 +173,6 @@ func checkUnknownKeys(sc *statusCall) *cli.ErrorInfo {
 		return lifecycleRefusal(fmt.Sprintf("%s holds keys the schema does not allow, and a write would drop them: %s; "+
 			"remove them yourself, or give --force to write over them", sc.name, strings.Join(keys, ", ")), forceHint)
 	}
-	sc.warn(cli.WarnSpecInvalid, "high", "%s holds keys the schema does not allow, and this write drops them: %s", sc.name, strings.Join(keys, ", "))
+	sc.warn(cli.WarnSpecInvalid, "%s holds keys the schema does not allow, and this write drops them: %s", sc.name, strings.Join(keys, ", "))
 	return nil
 }

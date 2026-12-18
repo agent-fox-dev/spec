@@ -176,17 +176,18 @@ func workTreeState(root string, spec *afspec.Spec) (string, bool, error) {
 	if head == "" {
 		return "", false, errors.New("the repository has no commit yet")
 	}
-	patch, err := gate.Diff(root, head, ownFiles(spec)...)
+	patch, err := gate.Diff(root, head, ownFiles(spec.Dir)...)
 	if err != nil {
 		return "", false, err
 	}
 	return head, len(patch) > 0, nil
 }
 
-// ownFiles are the files speca writes in the package itself while a task is
-// worked on: progress.json and the patches under red/.
-func ownFiles(spec *afspec.Spec) []string {
-	return []string{filepath.Join(spec.Dir, afspec.ProgressFileName), filepath.Join(spec.Dir, redDir)}
+// ownFiles are the files speca writes in the package directory dir while a
+// task is worked on: progress.json and the patches under red/. Every tree of
+// a failing run, recorded or rebuilt, leaves them out, so that the two agree.
+func ownFiles(dir string) []string {
+	return []string{filepath.Join(dir, afspec.ProgressFileName), filepath.Join(dir, redDir)}
 }
 
 // executeVerifyAll is the --all form: speca --verify-evidence --all. It checks

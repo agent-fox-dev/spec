@@ -304,8 +304,9 @@ func (r *run) namedSince(issue int, before string) bool {
 	if err != nil {
 		return false
 	}
+	names := issueNamer(issue)
 	for _, message := range strings.Split(out, "\x00") {
-		if namesIssue(message, issue) {
+		if names(message) {
 			return true
 		}
 	}
@@ -314,11 +315,18 @@ func (r *run) namedSince(issue int, before string) bool {
 
 // namesIssue reports whether a commit message names the issue: as #<number>,
 // not part of a longer number or word, or as the repair of an AF-Run trailer.
-func namesIssue(message string, issue int) bool {
+func namesIssue(message string, issue int) bool { return issueNamer(issue)(message) }
+
+// issueNamer is namesIssue for one issue, its pattern compiled once for
+// every message it is asked about.
+func issueNamer(issue int) func(message string) bool {
 	ref := regexp.MustCompile(`(^|[^0-9A-Za-z_])#` + strconv.Itoa(issue) + `($|[^0-9])`)
-	if ref.MatchString(message) {
-		return true
-	}
+	return func(message string) bool { return ref.MatchString(message) || repairsIssue(message, issue) }
+}
+
+// repairsIssue reports whether an AF-Run trailer of the message names the
+// issue as the one it repaired.
+func repairsIssue(message string, issue int) bool {
 	for _, line := range strings.Split(message, "\n") {
 		value, ok := strings.CutPrefix(strings.TrimSpace(line), "AF-Run:")
 		if !ok {

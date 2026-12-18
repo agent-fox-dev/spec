@@ -55,12 +55,7 @@ var taskTransitions = map[TaskState][]TaskState{
 
 // ValidTaskTransition reports whether current → target is allowed.
 func ValidTaskTransition(current, target TaskState) bool {
-	for _, allowed := range taskTransitions[current] {
-		if allowed == target {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(taskTransitions[current], target)
 }
 
 // IntegrationTaskID is the id of the package's integration task: one past
@@ -270,14 +265,12 @@ func (s *Spec) TransitionTask(taskID int, target string) (*ProgressV3Json, error
 	targetState := TaskState(target)
 
 	if _, ok := taskTransitions[targetState]; !ok {
-		msg := fmt.Sprintf("unknown task state %q", target)
-		return nil, &LifecycleError{Msg: msg, Err: &SpecError{Msg: msg}}
+		return nil, lifecycleErrorf("unknown task state %q", target)
 	}
 
 	task, found := s.GetTask(taskID)
 	if !found {
-		msg := fmt.Sprintf("task %d not found", taskID)
-		return nil, &LifecycleError{Msg: msg, Err: &SpecError{Msg: msg}}
+		return nil, lifecycleErrorf("task %d not found", taskID)
 	}
 
 	if !ValidTaskTransition(task.State, targetState) {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -64,6 +65,9 @@ func Diff(dir, commit string, without ...string) ([]byte, error) {
 type Snapshot struct {
 	Tree
 	tmp, objects string
+	// without are the paths the snapshot leaves out, which every Diff of it
+	// leaves out too.
+	without []string
 }
 
 // Snap takes the snapshot of the work tree that holds dir, without changing
@@ -71,7 +75,7 @@ type Snapshot struct {
 func Snap(dir string, without ...string) (*Snapshot, error) { return writeTree(dir, without) }
 
 // Close removes the snapshot's temporary directory.
-func (s *Snapshot) Close() { removeAll(s.tmp) }
+func (s *Snapshot) Close() { RemoveAll(s.tmp) }
 
 // HasCommit reports whether the repository holds commit as a commit.
 func (s *Snapshot) HasCommit(commit string) bool {
@@ -81,9 +85,10 @@ func (s *Snapshot) HasCommit(commit string) bool {
 
 // Diff is the patch, as the package's Diff gives it, from commit to the
 // snapshot, over the paths given (each from the top of the work tree, a file
-// or a directory; the whole tree when there are none), the paths of without
-// left out of both sides.
+// or a directory; the whole tree when there are none), the paths the
+// snapshot left out and those of without left out of both sides.
 func (s *Snapshot) Diff(commit string, paths, without []string) ([]byte, error) {
+	without = append(slices.Clip(s.without), without...)
 	args := []string{"diff-tree", "-r", "-p", "--binary", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", commit, s.ID, "--"}
 	if len(paths) == 0 {
 		args = append(args, ".")
@@ -141,9 +146,9 @@ func writeTree(dir string, without []string) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Snapshot{tmp: tmp, objects: filepath.Join(tmp, "objects")}
+	s := &Snapshot{tmp: tmp, objects: filepath.Join(tmp, "objects"), without: without}
 	fail := func(err error) (*Snapshot, error) {
-		removeAll(tmp)
+		RemoveAll(tmp)
 		return nil, err
 	}
 	tmpIndex := filepath.Join(tmp, "index")
