@@ -1,0 +1,148 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "41",
+  "spec_name": "evidence_adequacy",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./afspec/... ./cmd/speca/... ./internal/evidence/... ./envelope/... ./specification/schemas/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "28",
+      "reason": "the evidence form, the close on evidence and the evidence runner, whose way of running a project's command the mutation run follows"
+    },
+    {
+      "spec": "37",
+      "reason": "the entries' files, the touched files and the close's checks, after which the mutation runs and whose test files it leaves out"
+    },
+    {
+      "spec": "40",
+      "reason": "the commit and the patch of a failing run and the rebuild of its tree by the replay form, from which the changed lines are read"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Add mutation_tests and the mutation record to the format",
+      "criteria": [
+        "REQ-1"
+      ],
+      "steps": [
+        "Add the validation, round-trip, progress and render behaviours to afspec/validate_test.go and afspec/render_test.go and confirm they fail",
+        "Add mutation_tests to test_commands in tasks.v3.json, a string described as the command holding {files} and {tests} each exactly once as an argument of its own, that mutates the files and runs the tests against each mutant and prints one JSON line per mutant, {file, line, status} with status killed, survived, timeout or invalid; keep afspec/schemas and specification/schemas identical",
+        "Add mutation to a task entry of progress.v3.json: an object of exactly killed and total, integers of 0 or more, described as the count of the close's mutation run",
+        "Regenerate the Go types with make json-gen, and give the new field its place in the canonical key order of afspec/marshal.go and in the copy of test_commands in afspec/task.go",
+        "Add the rule mutation_tests_placeholder to afspec/validate.go beside evidence_tests_placeholder, generalising the argument lookup so that one function finds the single argument that is a given placeholder, and export the placeholders {files} and {tests} for the runner",
+        "Give the spec library an accessor of a task's mutation from progress.json, as TaskForced gives its forced, and keep the field in every save",
+        "List mutation_tests in the render after evidence_tests",
+        "Document mutation_tests in the test_commands row and mutation in the progress table of specification/spec-format-v3.md"
+      ],
+      "touches": [
+        "afspec/schemas/tasks.v3.json",
+        "specification/schemas/tasks.v3.json",
+        "afspec/schemas/progress.v3.json",
+        "specification/schemas/progress.v3.json",
+        "afspec/tasks.v3.go",
+        "afspec/progress.v3.go",
+        "afspec/marshal.go",
+        "afspec/task.go",
+        "afspec/validate.go",
+        "afspec/validate_test.go",
+        "afspec/evidence.go",
+        "afspec/render.go",
+        "afspec/render_test.go",
+        "specification/spec-format-v3.md"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Run the mutation command on the lines a task changed and count its mutants",
+      "criteria": [
+        "REQ-2.1",
+        "REQ-2.2",
+        "REQ-2.3",
+        "REQ-2.4"
+      ],
+      "steps": [
+        "Add the argument, changed-file, changed-line and counting behaviours to cmd/speca/task_test.go, cmd/speca/mutation_test.go and internal/evidence/mutation_test.go and confirm they fail",
+        "Add to internal/evidence a mutation runner beside Runner: it splits the command as the gate splits one, puts one argument per file in place of {files} and one per test in place of {tests}, starts it with no shell in the given directory in a process group of its own under the timeout, ends the group at the timeout, and returns the run's stdout, or a Failure saying it timed out or could not start",
+        "Read the stdout into mutant lines: a JSON object whose file is a path given, whose line is an integer of 1 or more and whose status is one of the four; ignore every other line; a non-zero exit after a mutant line is read as an exit 0",
+        "Count, given each file's changed lines, killed and timeout as killed, survived as counted and not killed, invalid not at all, and collect the counted survivors as file and line",
+        "In cmd/speca, find the task's earliest failing run by its time, ties in the order the entries name the tests, and rebuild its tree in a temporary directory from its commit and its patch with the replay form's exportCommit and git apply, removing the directory however the call ends",
+        "List the task's files as touchedFiles lists them, drop every file an entry names in files and every file gone at the close, and keep those whose bytes differ from the same path in the rebuilt tree or that the tree does not hold, as paths from the repository's top level in path order",
+        "Compute the changed lines of each kept file from a line diff of the rebuilt file against the file at the close: the added or replaced lines on the side of the close, every line of a file the tree does not hold",
+        "Give the tests of the task's entries that the close ran, each once, in the order the entries name them",
+        "In closeOnEvidence, after every check of every task has passed and before the progress is written, run the measure for each implement task when the package names mutation_tests, in --dir under --timeout"
+      ],
+      "touches": [
+        "internal/evidence/mutation.go",
+        "internal/evidence/mutation_test.go",
+        "cmd/speca/mutation.go",
+        "cmd/speca/mutation_test.go",
+        "cmd/speca/replay.go",
+        "cmd/speca/close.go",
+        "cmd/speca/task_test.go"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Store the count with the task, report it, and leave it out where nothing was measured",
+      "criteria": [
+        "REQ-2.5",
+        "REQ-3"
+      ],
+      "steps": [
+        "Add the record, result, report, pending, dry-run and nothing-run behaviours to cmd/speca/task_test.go and cmd/speca/report_test.go and confirm they fail",
+        "Add mutation to the task form's result in envelope/admin_result.go: one entry per task measured, in task order, {task, killed, total, survivors}, survivors the {file, line} of the counted survivors in file then line order, at most the first 20",
+        "Store {killed, total} as the task's mutation in the progress the close writes, in the same write as its state and evidence, and add the task's entry to the result",
+        "Under --dry-run run the measure, report it and its warnings, and write nothing, as the close does with its tests",
+        "Remove a task's mutation on a move to pending, beside its evidence, touched and forced",
+        "Run no mutation command for the integration task, a close with --force, a refused close, or a package without mutation_tests",
+        "Show the stored mutation on each task of the report in envelope/render_result.go's TaskInfo, absent for a task with none, through cmd/speca/report.go",
+        "Document the result field and the report field in docs/speca.md and docs/api.md"
+      ],
+      "touches": [
+        "envelope/admin_result.go",
+        "envelope/render_result.go",
+        "cmd/speca/close.go",
+        "cmd/speca/report.go",
+        "cmd/speca/report_test.go",
+        "cmd/speca/task_test.go",
+        "docs/speca.md",
+        "docs/api.md"
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Warn of a low score and of a measure that was not taken",
+      "criteria": [
+        "REQ-4"
+      ],
+      "steps": [
+        "Add the low-score, failed-run and no-reference behaviours to cmd/speca/task_test.go and confirm they fail",
+        "Add the warning codes evidence_mutation_low and evidence_mutation_not_run to envelope/warn.go and internal/cli/warn.go",
+        "After a counted run, warn medium evidence_mutation_low when total is 5 or more and killed is less than 60 % of total, naming the task, killed/total and each listed survivor as file:line; the close is not refused",
+        "When the command times out, cannot start, or prints no mutant line, end every process it started, store no mutation, leave the task out of the result's mutation, and warn low evidence_mutation_not_run naming the task, the command and the reason; the close goes on",
+        "When the task changed no file outside its tests, or its earliest failing run has no commit, names a commit the repository does not hold, or has a patch file that is missing or was not stored, start no command and warn low evidence_mutation_not_run with that reason; the close goes on",
+        "Write docs/adr/43-measure-whether-a-tasks-tests-kill-mutants-of-its-change.md: the project command and its line protocol, the tree and the lines it is measured from, the 60 % and 5 thresholds as a warning, and why the close is not refused",
+        "Document the measure, its warnings and the line protocol in docs/speca.md, and tell an implementer in skills/_shared/references/speca-specr.md and skills/af-impl/references/test-first.md what the two warnings ask of it",
+        "Run make doc and commit what it changes under docs/generated"
+      ],
+      "touches": [
+        "envelope/warn.go",
+        "internal/cli/warn.go",
+        "cmd/speca/mutation.go",
+        "cmd/speca/close.go",
+        "cmd/speca/task_test.go",
+        "cmd/speca/e2e_test.go",
+        "docs/adr/43-measure-whether-a-tasks-tests-kill-mutants-of-its-change.md",
+        "docs/speca.md",
+        "skills/_shared/references/speca-specr.md",
+        "skills/af-impl/references/test-first.md",
+        "docs/generated"
+      ]
+    }
+  ]
+}
