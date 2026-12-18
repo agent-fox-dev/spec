@@ -3,7 +3,7 @@
   "spec_id": "39",
   "spec_name": "evidence_across_packages",
   "schema_version": 3,
-  "updated_at": "2026-12-18T11:33:13Z",
+  "updated_at": "2026-12-18T11:39:12Z",
   "tasks": [
     {
       "id": 1,
@@ -236,7 +236,52 @@
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended",
+              "failed": {
+                "at": "2026-12-18T11:34:30Z",
+                "tree": "148a59d223b40e71c36a1c28f2179a0d6e1ff847"
+              },
+              "passed": {
+                "at": "2026-12-18T11:39:06Z",
+                "tree": "9ef7ece70d338d30fd7126783fc318797523899f"
+              }
+            },
+            {
+              "test": "./afspec:TestSave_KeepsTheAmendmentsOfACriterion",
+              "failed": {
+                "at": "2026-12-18T11:36:26Z",
+                "tree": "e1fd7f35b18cbbd7f37974753c609679138e21b3"
+              },
+              "passed": {
+                "at": "2026-12-18T11:39:06Z",
+                "tree": "9ef7ece70d338d30fd7126783fc318797523899f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestReport_ShowsTheCriteriaLaterPackagesAmend",
+              "failed": {
+                "at": "2026-12-18T11:34:30Z",
+                "tree": "148a59d223b40e71c36a1c28f2179a0d6e1ff847"
+              },
+              "passed": {
+                "at": "2026-12-18T11:39:06Z",
+                "tree": "9ef7ece70d338d30fd7126783fc318797523899f"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 5,

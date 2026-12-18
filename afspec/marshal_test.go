@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,23 @@ func TestSave_KeepsTheEvidenceCommandLastAmongTheTestCommands(t *testing.T) {
 	}
 	if got := loadFixture(t, dir).Tasks.TestCommands.EvidenceTests; got == nil || *got != evidence {
 		t.Errorf("evidence_tests read back as %v; want %q", got, evidence)
+	}
+}
+
+// A criterion's amendments are saved after its check, and read back.
+func TestSave_KeepsTheAmendmentsOfACriterion(t *testing.T) {
+	dir := copyFixture(t, fixtureValidSpec)
+	s := loadFixture(t, dir)
+	amend(s, "05:REQ-1.1", "03:REQ-2.1")
+	if err := s.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	c := loadFixture(t, dir).Requirements.Requirements[0].Criteria[0]
+	if !slices.Equal(c.Amends, []string{"05:REQ-1.1", "03:REQ-2.1"}) || c.AmendsReason == nil || *c.AmendsReason != "the limit moved" {
+		t.Errorf("read back amends %v, amends_reason %v", c.Amends, c.AmendsReason)
+	}
+	if c := loadFixture(t, dir).Requirements.Requirements[0].Criteria[1]; c.Amends != nil || c.AmendsReason != nil {
+		t.Errorf("a criterion without amendments read back %v, %v", c.Amends, c.AmendsReason)
 	}
 }
 

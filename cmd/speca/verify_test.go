@@ -373,16 +373,7 @@ func (a *allRoot) verifyAll(t *testing.T, extra ...string) (*envelope.EvidenceCh
 
 // statusOf is the status the package's entry gives test, "" when none does.
 func statusOf(p envelope.EvidenceCheckPackage, test string) string {
-	for _, task := range p.Tasks {
-		for _, e := range task.Evidence {
-			for _, x := range e.Tests {
-				if x.Test == test {
-					return x.Status
-				}
-			}
-		}
-	}
-	return ""
+	return checkedTest(p, test).Status
 }
 
 // The --all form checks the evidence of every package that requires it, the
@@ -693,6 +684,83 @@ func TestVerifyEvidence_FailsWhenMoreThanThreeTestsAreFlaky(t *testing.T) {
 					t.Errorf("verdict %q; want fail", got.verdict)
 				}
 				saysAll(t, []string{fmt.Sprint(n)}, got.reason, append([]string{"4 tests are flaky, more than 3"}, tests...)...)
+			})
+		}
+	}
+}
+
+// amendCriterion has the package's criterion amend the entries.
+func amendCriterion(t *testing.T, dir, criterion string, entries ...string) {
+	t.Helper()
+	editJSON(t, filepath.Join(dir, afspec.RequirementsFileName), func(m map[string]any) {
+		for _, r := range m["requirements"].([]any) {
+			for _, c := range r.(map[string]any)["criteria"].([]any) {
+				if c := c.(map[string]any); c["id"] == criterion {
+					list := make([]any, len(entries))
+					for i, e := range entries {
+						list[i] = e
+					}
+					c["amends"], c["amends_reason"] = list, "the behaviour changed"
+				}
+			}
+		}
+	})
+}
+
+// checkedTest is the package's entry for test, the first that records it.
+func checkedTest(p envelope.EvidenceCheckPackage, test string) envelope.EvidenceCheckTest {
+	for _, task := range p.Tasks {
+		for _, e := range task.Evidence {
+			for _, x := range e.Tests {
+				if x.Test == test {
+					return x
+				}
+			}
+		}
+	}
+	return envelope.EvidenceCheckTest{}
+}
+
+// A test that the package's evidence maps only to criteria that an active or
+// sealed package amends is not run and is listed amended, naming the
+// amending criteria; a test also mapped to a criterion that is not amended
+// runs. The amendments of a draft or a superseded package amend nothing.
+func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
+	for _, status := range []string{"active", "sealed", "draft", "superseded"} {
+		for _, all := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, all %v", status, all), func(t *testing.T) {
+				a := newAllRoot(t)
+				a.pkg(t, "05_a", a.command(t, "run"), entry{Covers: "REQ-1.1", Tests: []string{"./a:TestOld", "./a:TestBoth"}},
+					entry{Covers: "REQ-1.2", Tests: []string{"./a:TestBoth"}})
+				a.answer(t, "run", map[string][]string{"./a:TestOld": {"fail"}, "./a:TestBoth": {"fail"}})
+				later := addPackage(t, a.root, "06_b", "06", "b")
+				amendCriterion(t, later, "REQ-2.1", "05:REQ-1.1")
+				if status != "draft" {
+					activate(t, later)
+					if status != "active" {
+						setFrontmatterStatus(t, later, status)
+					}
+				}
+
+				got := a.verifyBoth(t, all)
+				old, both := checkedTest(got.pkg, "./a:TestOld"), checkedTest(got.pkg, "./a:TestBoth")
+				if both.Status != "fail" {
+					t.Errorf("./a:TestBoth %+v; want it run, fail", both)
+				}
+				if status == "draft" || status == "superseded" {
+					if old.Status != "fail" || old.AmendedBy != nil {
+						t.Errorf("./a:TestOld %+v; want it run, fail", old)
+					}
+					return
+				}
+				if old.Status != "amended" || !slices.Equal(old.AmendedBy, []string{"06:REQ-2.1"}) || got.counts.Amended != 1 {
+					t.Errorf("./a:TestOld %+v, counts %+v; want amended by 06:REQ-2.1, counted", old, got.counts)
+				}
+				for _, call := range a.calls(t, "run") {
+					if slices.Contains(call, "./a:TestOld") {
+						t.Errorf("the stub was given ./a:TestOld: %v", call)
+					}
+				}
 			})
 		}
 	}

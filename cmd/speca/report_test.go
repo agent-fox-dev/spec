@@ -633,3 +633,32 @@ func TestReport_SummarisesThePackagesEvidence(t *testing.T) {
 		t.Errorf("a package that requires no evidence has the summary %s; want none", raw["evidence_summary"])
 	}
 }
+
+// The report names each criterion of the package that later packages amend,
+// in criterion order, with the amending criteria in spec order, and leaves
+// the package's render as it was; a package amended by nothing has no
+// amended_by.
+func TestReport_ShowsTheCriteriaLaterPackagesAmend(t *testing.T) {
+	root := t.TempDir()
+	five := activePackage(t, root, "05_a", "05", "a")
+	seven := addPackage(t, root, "07_c", "07", "c")
+	amendCriterion(t, seven, "REQ-1.3", "05:REQ-1.1")
+	activate(t, seven)
+	six := addPackage(t, root, "06_b", "06", "b")
+	amendCriterion(t, six, "REQ-2.1", "05:REQ-1.1")
+	activate(t, six)
+	render := filepath.Join(five, "spec.md")
+	before := readFile(t, render)
+
+	env, _ := rawRun(t, "--dir", root, "05")
+	want := []envelope.AmendedCriterion{{Criterion: "REQ-1.1", By: []string{"06:REQ-2.1", "07:REQ-1.3"}}}
+	if got := result(t, env).AmendedBy; !reflect.DeepEqual(got, want) {
+		t.Errorf("amended_by %+v; want %+v", got, want)
+	}
+	if readFile(t, render) != before {
+		t.Error("the report changed the package's spec.md")
+	}
+	if _, raw := rawRun(t, "--dir", root, "06"); raw["amended_by"] != nil {
+		t.Errorf("06 has amended_by %s; want none", raw["amended_by"])
+	}
+}

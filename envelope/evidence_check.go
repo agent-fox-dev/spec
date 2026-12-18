@@ -74,6 +74,7 @@ type EvidenceCheckEntry struct {
 
 // EvidenceCheckTest is one test of an evidence check and its status.
 type EvidenceCheckTest struct {
-	Test   string `json:"test" description:"the test identifier"`
-	Status string `json:"status" description:"pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone"`
+	Test      string   `json:"test" description:"the test identifier"`
+	Status    string   `json:"status" description:"pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"`
+	AmendedBy []string `json:"amended_by,omitempty" description:"amended: the criteria of later packages that amend what the test covers, each as <spec id>:REQ-N.M; absent otherwise"`
 }

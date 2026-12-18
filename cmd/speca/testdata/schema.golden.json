@@ -1755,7 +1755,14 @@
                                 },
                                 "status": {
                                   "type": "string",
-                                  "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone"
+                                  "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"
+                                },
+                                "amended_by": {
+                                  "type": "array",
+                                  "description": "amended: the criteria of later packages that amend what the test covers, each as <spec id>:REQ-N.M; absent otherwise",
+                                  "items": {
+                                    "type": "string"
+                                  }
                                 }
                               },
                               "required": [
@@ -1967,7 +1974,14 @@
                                       },
                                       "status": {
                                         "type": "string",
-                                        "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone"
+                                        "description": "pass, fail, error, missing or skipped; flaky for one that did not pass and then passed when run again alone; amended for one not run, every criterion it covers being amended"
+                                      },
+                                      "amended_by": {
+                                        "type": "array",
+                                        "description": "amended: the criteria of later packages that amend what the test covers, each as <spec id>:REQ-N.M; absent otherwise",
+                                        "items": {
+                                          "type": "string"
+                                        }
                                       }
                                     },
                                     "required": [
@@ -2027,6 +2041,30 @@
               "packages",
               "flaky"
             ]
+          },
+          "amended_by": {
+            "type": "array",
+            "description": "each criterion of the package that a criterion of a later active, sealed or archived package amends, in criterion order; absent when none is; the report only",
+            "items": {
+              "type": "object",
+              "properties": {
+                "criterion": {
+                  "type": "string",
+                  "description": "the criterion of this package"
+                },
+                "by": {
+                  "type": "array",
+                  "description": "the criteria that amend it, each as <spec id>:REQ-N.M, in spec order",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "criterion",
+                "by"
+              ]
+            }
           },
           "gate_report": {
             "type": "object",

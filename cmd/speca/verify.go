@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/agent-fox-dev/spec/afspec"
@@ -21,6 +22,10 @@ const noPackageRequiresEvidence = "no package requires evidence"
 // again alone.
 const flaky evidence.Status = "flaky"
 
+// statusAmended is the status of a test that was not run, every criterion it
+// covers being amended by a later package.
+const statusAmended = "amended"
+
 // maxFlaky is how many flaky tests one call takes before its verdict is
 // fail: a few should not stop a landing, many mean the evidence no longer
 // says anything.
@@ -37,7 +42,7 @@ func executeVerify(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	if failure != nil {
 		return nil, failure
 	}
-	p := collectEvidence(specpkg.Display(dir, c.root), spec, spec.RequiresEvidence())
+	p := collectEvidence(specpkg.Display(dir, c.root), spec, spec.RequiresEvidence(), c.amendments())
 	if len(p.done) == 0 {
 		p.check.Verdict = envelope.GateVerdictNotRun
 		p.check.Reason = fmt.Sprintf("no done task of %s has evidence: there is nothing to check", p.name)
@@ -64,6 +69,7 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 		return nil, failure
 	}
 	all := envelope.EvidenceCheckAll{Packages: []envelope.EvidenceCheckPackage{}, Flaky: []envelope.EvidenceFlakyTest{}}
+	amended := c.amendments()
 	var listed, checked []*verified
 	for _, d := range dirs {
 		name := specpkg.Display(d.path, c.root)
@@ -81,7 +87,7 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 		if spec.ContractHash == nil {
 			continue
 		}
-		p := collectEvidence(name, spec, true)
+		p := collectEvidence(name, spec, true, amended)
 		switch {
 		case spec.Status == string(afspec.PrdFrontmatterV3JsonStatusSuperseded):
 			p.check.Verdict = envelope.EvidenceVerdictSuperseded
@@ -159,12 +165,14 @@ func notRunReason(listed []*verified) string {
 }
 
 // verified is one package of a verify call: its done tasks, the tests they
-// recorded, and the answer the call gives it.
+// recorded that are to run, those that are amended with the criteria that
+// amend them, and the answer the call gives it.
 type verified struct {
 	name, id string
 	spec     *afspec.Spec
 	done     []heldTask
 	tests    []string
+	amended  map[string][]string
 	check    envelope.EvidenceCheck
 }
 
@@ -183,9 +191,12 @@ func newCheck() envelope.EvidenceCheck {
 // collectEvidence reads the package's done tasks and the tests they recorded,
 // each test once. Where bound, a done task closed without the checks, or
 // with no evidence, cannot be verified: it is listed with the reason and
-// none of its tests is run (ADR 35).
-func collectEvidence(name string, spec *afspec.Spec, bound bool) *verified {
-	p := &verified{name: name, id: spec.SpecID, spec: spec, check: newCheck()}
+// none of its tests is run (ADR 35). A test every entry of which covers a
+// criterion that amendments holds is amended: it is not run, since a later
+// package changed the behaviour it checks on purpose.
+func collectEvidence(name string, spec *afspec.Spec, bound bool, amendments map[string][]string) *verified {
+	p := &verified{name: name, id: spec.SpecID, spec: spec, amended: map[string][]string{}, check: newCheck()}
+	covers := map[string][]string{}
 	for _, t := range spec.Plan() {
 		if t.State != afspec.TaskStateDone {
 			continue
@@ -205,13 +216,92 @@ func collectEvidence(name string, spec *afspec.Spec, bound bool) *verified {
 		p.done = append(p.done, heldTask{id: t.Id, entries: entries})
 		for _, e := range entries {
 			for _, test := range e.Tests {
-				if !slices.Contains(p.tests, test.Test) {
+				if _, seen := covers[test.Test]; !seen {
 					p.tests = append(p.tests, test.Test)
+				}
+				covers[test.Test] = append(covers[test.Test], e.Covers)
+			}
+		}
+	}
+	p.tests = slices.DeleteFunc(p.tests, func(test string) bool {
+		by := amendedBy(spec.SpecID, covers[test], amendments)
+		if by != nil {
+			p.amended[test] = by
+		}
+		return by != nil
+	})
+	return p
+}
+
+// amendedBy are the criteria that amend a test of the package id that covers
+// the criteria given, in spec order; nil when one of them is not amended.
+func amendedBy(id string, covers []string, amendments map[string][]string) []string {
+	var by []string
+	for _, criterion := range covers {
+		amending := amendments[id+":"+criterion]
+		if len(amending) == 0 {
+			return nil
+		}
+		for _, a := range amending {
+			if !slices.Contains(by, a) {
+				by = append(by, a)
+			}
+		}
+	}
+	slices.SortStableFunc(by, func(a, b string) int { return cmpSpecID(a, b) })
+	return by
+}
+
+// cmpSpecID orders two "<spec id>:…" by their spec ids as numbers.
+func cmpSpecID(a, b string) int {
+	x, _, _ := strings.Cut(a, ":")
+	y, _, _ := strings.Cut(b, ":")
+	m, _ := strconv.Atoi(x)
+	n, _ := strconv.Atoi(y)
+	return m - n
+}
+
+// amendments maps each criterion that a package of the spec root or of
+// archive/ amends, as "<spec id>:REQ-N.M", to the criteria that amend it, in
+// spec order. Only the amends of a package that is active or sealed, or
+// archived or under archive/, count: a test stops counting once the package that replaces its
+// criterion is committed to, and a draft or superseded one is not. A
+// package that does not load amends nothing.
+func (c *call) amendments() map[string][]string {
+	var specs []*afspec.Spec
+	for _, root := range []string{c.specsDir, filepath.Join(c.specsDir, "archive")} {
+		archived := root != c.specsDir
+		names, _ := specpkg.List(root)
+		for _, name := range names {
+			spec, err := afspec.LoadSpec(filepath.Join(root, name))
+			if err != nil {
+				continue
+			}
+			switch afspec.PrdFrontmatterV3JsonStatus(spec.Status) {
+			case afspec.PrdFrontmatterV3JsonStatusActive, afspec.PrdFrontmatterV3JsonStatusSealed, afspec.PrdFrontmatterV3JsonStatusArchived:
+				specs = append(specs, spec)
+			default:
+				if archived {
+					specs = append(specs, spec)
 				}
 			}
 		}
 	}
-	return p
+	slices.SortStableFunc(specs, func(a, b *afspec.Spec) int { return cmpSpecID(a.SpecID, b.SpecID) })
+	out := map[string][]string{}
+	for _, spec := range specs {
+		if spec.Requirements == nil {
+			continue
+		}
+		for _, r := range spec.Requirements.Requirements {
+			for _, crit := range r.Criteria {
+				for _, entry := range crit.Amends {
+					out[entry] = append(out[entry], spec.SpecID+":"+crit.Id)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // checkEvidence runs the tests of the packages and answers each. The tests
@@ -295,6 +385,11 @@ func (p *verified) answer(ran testRun) {
 		for _, e := range h.entries {
 			entry := envelope.EvidenceCheckEntry{Covers: e.Covers}
 			for _, test := range e.Tests {
+				if by, ok := p.amended[test.Test]; ok {
+					check.Counts.Amended++
+					entry.Tests = append(entry.Tests, envelope.EvidenceCheckTest{Test: test.Test, Status: statusAmended, AmendedBy: by})
+					continue
+				}
 				status := ran.status[test.Test]
 				switch {
 				case status == flaky && !listed[test.Test]:
