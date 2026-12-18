@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -92,6 +93,27 @@ func TestValidate_TakesTheEvidenceAndTheContractHashAsOptional(t *testing.T) {
 			if v := s.Validate(); s.SchemaVersion == SchemaVersion && !v.Valid {
 				t.Errorf("%s no longer validates: %v", name, v.Errors)
 			}
+		}
+	}
+
+	// The environment of a check or a smoke check, the record of a test run
+	// there, and the commit and the patch of a failing run are optional too.
+	commit, sha := strings.Repeat("c", 40), strings.Repeat("d", 64)
+	for name, edit := range map[string]func(dir string){
+		"an environment on a check":                withEnvironment(t, "cluster"),
+		"an environment of 40 characters":          withEnvironment(t, strings.Repeat("a", 39)+"b"),
+		"the record of a test run there":           withRunRecord(t, func(map[string]any) {}),
+		"a failing run with its commit":            withFailedRun(t, map[string]any{"commit": commit}),
+		"a failing run with commit and patch":      withFailedRun(t, map[string]any{"commit": commit, "patch": sha}),
+		"a failing run whose patch was not stored": withFailedRun(t, map[string]any{"commit": sha, "patch_not_stored": true}),
+		"an environment on a smoke check": func(dir string) {
+			editRaw(t, filepath.Join(dir, RequirementsFileName), func(m map[string]any) { firstSmoke(m)["environment"] = "k8s-cluster" })
+		},
+	} {
+		dir := copyFixture(t, fixtureValidSpec)
+		edit(dir)
+		if v := loadFixture(t, dir).Validate(); !v.Valid {
+			t.Errorf("%s: errors %v; want it valid", name, v.Errors)
 		}
 	}
 
@@ -1190,86 +1212,78 @@ func TestValidate_RefusesAMalformedEvidenceRecord(t *testing.T) {
 	}
 }
 
-// The environment of a check or a smoke check, the record of a test run
-// there, and the commit and the patch of a failing run are optional; one of
-// another shape is one schema error that names the field.
-func TestValidate_HoldsAnEnvironmentAndARunRecordToTheirShape(t *testing.T) {
+// withCheck, withEnvironment, withRecordedTest, withRunRecord and
+// withFailedRun edit a package directory: the first criterion's check, its
+// environment, the first recorded test of task 1, that test's record of a
+// run in its environment (from a valid one), and its failing run (from one
+// with only its time).
+func withCheck(t *testing.T, edit func(c map[string]any)) func(dir string) {
+	return func(dir string) {
+		editRaw(t, filepath.Join(dir, RequirementsFileName), func(m map[string]any) { edit(firstCheck(m)) })
+	}
+}
+
+func withEnvironment(t *testing.T, name string) func(dir string) {
+	return withCheck(t, func(c map[string]any) { c["environment"] = name })
+}
+
+func withRecordedTest(t *testing.T, edit func(test map[string]any)) func(dir string) {
+	return func(dir string) {
+		rawProgress(t, dir, func(tasks []map[string]any) {
+			recordedTask(tasks[0])
+			edit(tasks[0]["evidence"].([]any)[0].(map[string]any)["tests"].([]any)[0].(map[string]any))
+		})
+	}
+}
+
+func withRunRecord(t *testing.T, edit func(r map[string]any)) func(dir string) {
+	return withRecordedTest(t, func(test map[string]any) {
+		r := map[string]any{"environment": "cluster", "status": "pass", "at": "2026-12-18T10:00:00Z", "commit": strings.Repeat("c", 40), "dirty": false}
+		edit(r)
+		test["environment_run"] = r
+	})
+}
+
+func withFailedRun(t *testing.T, fields map[string]any) func(dir string) {
+	return withRecordedTest(t, func(test map[string]any) {
+		f := map[string]any{"at": "2026-12-18T10:00:00Z"}
+		maps.Copy(f, fields)
+		test["failed"] = f
+	})
+}
+
+// An environment or a run record of another shape is one schema error that
+// names the field.
+func TestValidate_RefusesAMalformedEnvironmentOrRunRecord(t *testing.T) {
 	commit, sha := strings.Repeat("c", 40), strings.Repeat("d", 64)
-	check := func(edit func(c map[string]any)) func(dir string) {
-		return func(dir string) {
-			editRaw(t, filepath.Join(dir, RequirementsFileName), func(m map[string]any) { edit(firstCheck(m)) })
-		}
-	}
-	environment := func(name string) func(dir string) {
-		return check(func(c map[string]any) { c["environment"] = name })
-	}
-	test := func(edit func(test map[string]any)) func(dir string) {
-		return func(dir string) {
-			rawProgress(t, dir, func(tasks []map[string]any) {
-				recordedTask(tasks[0])
-				edit(tasks[0]["evidence"].([]any)[0].(map[string]any)["tests"].([]any)[0].(map[string]any))
-			})
-		}
-	}
-	record := func(edit func(r map[string]any)) func(dir string) {
-		return test(func(test map[string]any) {
-			r := map[string]any{"environment": "cluster", "status": "pass", "at": "2026-12-18T10:00:00Z", "commit": commit, "dirty": false}
-			edit(r)
-			test["environment_run"] = r
-		})
-	}
-	failed := func(fields map[string]any) func(dir string) {
-		return test(func(test map[string]any) {
-			f := map[string]any{"at": "2026-12-18T10:00:00Z"}
-			for k, v := range fields {
-				f[k] = v
-			}
-			test["failed"] = f
-		})
-	}
 	for name, tc := range map[string]struct {
 		edit     func(dir string)
 		artifact string
 		pointer  string
 	}{
-		"an environment on a check":                {environment("cluster"), "", ""},
-		"an environment of 40 characters":          {environment(strings.Repeat("a", 39) + "b"), "", ""},
-		"the record of a test run there":           {record(func(map[string]any) {}), "", ""},
-		"a failing run with its commit":            {failed(map[string]any{"commit": commit}), "", ""},
-		"a failing run with commit and patch":      {failed(map[string]any{"commit": commit, "patch": sha}), "", ""},
-		"a failing run whose patch was not stored": {failed(map[string]any{"commit": sha, "patch_not_stored": true}), "", ""},
-		"an environment on a smoke check": {func(dir string) {
-			editRaw(t, filepath.Join(dir, RequirementsFileName), func(m map[string]any) { firstSmoke(m)["environment"] = "k8s-cluster" })
-		}, "", ""},
-		"an environment beside same_as": {check(func(c map[string]any) {
+		"an environment beside same_as": {withCheck(t, func(c map[string]any) {
 			for k := range c {
 				delete(c, k)
 			}
 			c["same_as"], c["environment"] = "REQ-1.2", "cluster"
 		}), RequirementsFileName, "check/environment"},
-		"an empty environment":                  {environment(""), RequirementsFileName, "environment"},
-		"an environment of 41 characters":       {environment(strings.Repeat("a", 41)), RequirementsFileName, "environment"},
-		"an environment in upper case":          {environment("Cluster"), RequirementsFileName, "environment"},
-		"an environment with a doubled hyphen":  {environment("a--b"), RequirementsFileName, "environment"},
-		"an environment with a trailing hyphen": {environment("a-"), RequirementsFileName, "environment"},
-		"a record without its commit":           {record(func(r map[string]any) { delete(r, "commit") }), ProgressFileName, "environment_run"},
-		"a record with the status flaky":        {record(func(r map[string]any) { r["status"] = "flaky" }), ProgressFileName, "environment_run/status"},
-		"a commit of 39 digits":                 {failed(map[string]any{"commit": commit[1:]}), ProgressFileName, "failed/commit"},
-		"a commit in upper case":                {failed(map[string]any{"commit": strings.ToUpper(commit)}), ProgressFileName, "failed/commit"},
-		"a patch of 63 digits":                  {failed(map[string]any{"commit": commit, "patch": sha[1:]}), ProgressFileName, "failed/patch"},
-		"a patch beside patch_not_stored": {failed(map[string]any{"commit": commit, "patch": sha, "patch_not_stored": true}),
+		"an empty environment":                  {withEnvironment(t, ""), RequirementsFileName, "environment"},
+		"an environment of 41 characters":       {withEnvironment(t, strings.Repeat("a", 41)), RequirementsFileName, "environment"},
+		"an environment in upper case":          {withEnvironment(t, "Cluster"), RequirementsFileName, "environment"},
+		"an environment with a doubled hyphen":  {withEnvironment(t, "a--b"), RequirementsFileName, "environment"},
+		"an environment with a trailing hyphen": {withEnvironment(t, "a-"), RequirementsFileName, "environment"},
+		"a record without its commit":           {withRunRecord(t, func(r map[string]any) { delete(r, "commit") }), ProgressFileName, "environment_run"},
+		"a record with the status flaky":        {withRunRecord(t, func(r map[string]any) { r["status"] = "flaky" }), ProgressFileName, "environment_run/status"},
+		"a commit of 39 digits":                 {withFailedRun(t, map[string]any{"commit": commit[1:]}), ProgressFileName, "failed/commit"},
+		"a commit in upper case":                {withFailedRun(t, map[string]any{"commit": strings.ToUpper(commit)}), ProgressFileName, "failed/commit"},
+		"a patch of 63 digits":                  {withFailedRun(t, map[string]any{"commit": commit, "patch": sha[1:]}), ProgressFileName, "failed/patch"},
+		"a patch beside patch_not_stored": {withFailedRun(t, map[string]any{"commit": commit, "patch": sha, "patch_not_stored": true}),
 			ProgressFileName, "failed/patch"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := copyFixture(t, fixtureValidSpec)
 			tc.edit(dir)
 			v := loadFixture(t, dir).Validate()
-			if tc.pointer == "" {
-				if !v.Valid {
-					t.Errorf("errors %v; want it valid", v.Errors)
-				}
-				return
-			}
 			if v.Valid || len(v.Errors) != 1 {
 				t.Fatalf("valid %v, errors %v; want one error", v.Valid, v.Errors)
 			}
