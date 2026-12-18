@@ -63,6 +63,7 @@ func (r *evidenceRepo) verify(t *testing.T, extra ...string) (envelope.AdminEnve
 // tree as it is, and answers with one verdict and each test's status, writing
 // nothing to the package.
 func TestVerifyEvidence_RunsEveryRecordedTestOfEveryDoneTask(t *testing.T) {
+	t.Parallel()
 	r := doneWithEvidence(t)
 	all := map[string]string{"T1": "pass", "T2": "pass", "T3": "pass", "T4": "pass", "T5": "pass", "S1": "pass"}
 	r.answer(t, all)
@@ -109,6 +110,7 @@ func TestVerifyEvidence_RunsEveryRecordedTestOfEveryDoneTask(t *testing.T) {
 // When nothing can be checked, the verdict is not_run, with the reason, and
 // the call is still a success.
 func TestVerifyEvidence_AnswersNotRunWhenNothingCanBeChecked(t *testing.T) {
+	t.Parallel()
 	missing, open := "no-such-program-xyz {tests}", `run-tests "open {tests}`
 	for name, tc := range map[string]struct {
 		setup func(t *testing.T) (*evidenceRepo, []string)
@@ -168,6 +170,7 @@ func TestVerifyEvidence_AnswersNotRunWhenNothingCanBeChecked(t *testing.T) {
 // reason, the tests of the other tasks run all the same, and the verdict is
 // fail. A package that requires none is answered as it always was.
 func TestVerifyEvidence_ListsTheTasksItCannotVerify(t *testing.T) {
+	t.Parallel()
 	byHand := func(t *testing.T, r *evidenceRepo) {
 		editJSON(t, filepath.Join(r.dir, afspec.ProgressFileName), func(m map[string]any) {
 			m["tasks"].([]any)[1].(map[string]any)["state"] = "done"
@@ -259,7 +262,6 @@ type allRoot struct{ root, bin string }
 
 func newAllRoot(t *testing.T) *allRoot {
 	t.Helper()
-	t.Setenv(gate.StateEnv, t.TempDir())
 	return &allRoot{root: t.TempDir(), bin: t.TempDir()}
 }
 
@@ -382,6 +384,7 @@ func statusOf(p envelope.EvidenceCheckPackage, test string) string {
 // it writes nothing, and a root with no package that requires evidence has
 // nothing to answer for.
 func TestVerifyEvidence_AllChecksEveryPackageThatRequiresEvidence(t *testing.T) {
+	t.Parallel()
 	a := newAllRoot(t)
 	cmd := a.command(t, "run")
 	a.pkg(t, "05_a", cmd, entry{Covers: "REQ-1.1", Tests: []string{"./a:TestA"}})
@@ -427,6 +430,7 @@ func TestVerifyEvidence_AllChecksEveryPackageThatRequiresEvidence(t *testing.T) 
 // was not run, else pass; a package with nothing to check, or superseded,
 // does not count, and nothing that counts is not_run.
 func TestOverallVerdict_FailsBeforeNotRunAndLeavesOutWhatDoesNotCount(t *testing.T) {
+	t.Parallel()
 	all := []string{"pass", "fail", "not_run", "nothing_to_check", "superseded"}
 	rng := rand.New(rand.NewPCG(1, 2))
 	for range 2000 {
@@ -462,6 +466,7 @@ func TestOverallVerdict_FailsBeforeNotRunAndLeavesOutWhatDoesNotCount(t *testing
 // one call of that command, and its status counts for each of them; another
 // command is another call.
 func TestVerifyEvidence_AllRunsATestOnceForEveryRunnerThatRunsIt(t *testing.T) {
+	t.Parallel()
 	a := newAllRoot(t)
 	one, two := a.command(t, "one"), a.command(t, "two")
 	shared := entry{Covers: "REQ-1.1", Tests: []string{"./a:TestShared"}}
@@ -499,6 +504,7 @@ func TestVerifyEvidence_AllRunsATestOnceForEveryRunnerThatRunsIt(t *testing.T) {
 // A superseded package, or one with nothing done on evidence, is listed and
 // run nothing, and does not count in the overall verdict.
 func TestVerifyEvidence_AllListsWhatItDoesNotRun(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		set     func(t *testing.T, dir string)
 		verdict string
@@ -543,6 +549,7 @@ func TestVerifyEvidence_AllListsWhatItDoesNotRun(t *testing.T) {
 // or runs past --timeout is not_run, with the reason; the other packages are
 // checked all the same, and the call answers not_run unless one fails.
 func TestVerifyEvidence_AllGoesOnPastAPackageItCannotCheck(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		fault func(t *testing.T, a *allRoot) string
 		extra []string
@@ -626,6 +633,7 @@ func (a *allRoot) verifyBoth(t *testing.T, all bool) checked {
 // then, it is flaky, listed with its package and counted, and does not fail
 // the package; when it does not, it keeps the status of its first run.
 func TestVerifyEvidence_RunsATestThatDidNotPassAgainAlone(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		statuses []string
 		status   string
@@ -668,6 +676,7 @@ func TestVerifyEvidence_RunsATestThatDidNotPassAgainAlone(t *testing.T) {
 // More than 3 flaky tests in one call make its verdict fail, with a reason
 // that names each of them; 3 do not.
 func TestVerifyEvidence_FailsWhenMoreThanThreeTestsAreFlaky(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{3, 4} {
 		for _, all := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d flaky, all %v", n, all), func(t *testing.T) {
@@ -746,6 +755,7 @@ func checkedTest(p envelope.EvidenceCheckPackage, test string) envelope.Evidence
 // amending criteria; a test also mapped to a criterion that is not amended
 // runs. The amendments of a draft or a superseded package amend nothing.
 func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"active", "sealed", "archived", "draft", "superseded"} {
 		for _, all := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, all %v", status, all), func(t *testing.T) {
@@ -797,6 +807,7 @@ func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
 // listed amended, like any other, and not held to its record: it fails no
 // verdict under --strict-environments.
 func TestVerifyEvidence_ListsAnAmendedTestOfAnEnvironmentAmended(t *testing.T) {
+	t.Parallel()
 	a, _ := envRepo(t, map[string]string{"REQ-1.1": "cluster"},
 		entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC"}}, entry{Covers: "REQ-1.2", Tests: []string{"./a:TestG"}})
 	a.answer(t, "run", map[string][]string{"./a:TestG": {"pass"}})
@@ -913,6 +924,7 @@ func environmentRuns(t *testing.T, dir string) map[string]map[string]any {
 // the tree differed from it, writing progress.json and nothing else; a later
 // call replaces the record.
 func TestVerifyEvidence_RecordsTheTestsOfAnEnvironmentWhereTheyRun(t *testing.T) {
+	t.Parallel()
 	a, dir := envRepo(t, map[string]string{"REQ-1.1": "cluster"},
 		entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1", "./a:TestC2"}}, entry{Covers: "REQ-1.2", Tests: []string{"./a:TestG"}})
 	head := git(t, a.root, "rev-parse", "HEAD")
@@ -964,6 +976,7 @@ func TestVerifyEvidence_RecordsTheTestsOfAnEnvironmentWhereTheyRun(t *testing.T)
 // A test the runner skips in its environment did not pass there: it is
 // recorded skipped, and the verdict is fail.
 func TestVerifyEvidence_RecordsATestSkippedInItsEnvironment(t *testing.T) {
+	t.Parallel()
 	a, dir := envRepo(t, map[string]string{"REQ-1.1": "cluster"}, entry{Covers: "REQ-1.1", Tests: []string{"./a:TestC1", "./a:TestC2"}})
 	a.answer(t, "run", map[string][]string{"./a:TestC1": {"skipped"}, "./a:TestC2": {"pass"}})
 	env, code, _ := run(t, "--dir", a.root, "05", "--verify-evidence", "--environment", "cluster")
@@ -983,6 +996,7 @@ func TestVerifyEvidence_RecordsATestSkippedInItsEnvironment(t *testing.T) {
 // An environment no entry of a done task runs in has nothing to record: the
 // call answers not_run, runs nothing and writes nothing.
 func TestVerifyEvidence_RecordsNothingForAnEnvironmentNoDoneTaskRunsIn(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		environment string
 		edit        func(t *testing.T, dir string)
@@ -1082,6 +1096,7 @@ func setRecord(t *testing.T, dir, test, status, commit string) {
 // environment, and the verdict is what the other tests make it; with
 // --strict-environments a record not current fails it, naming the counts.
 func TestVerifyEvidence_HoldsAnEnvironmentTestToItsRecord(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		records     [2]string
 		want        [2]string
@@ -1160,6 +1175,7 @@ func TestVerifyEvidence_HoldsAnEnvironmentTestToItsRecord(t *testing.T) {
 // task touches differs from the record's commit, or the repository does not
 // hold that commit; anything else leaves it current.
 func TestVerifyEvidence_CallsARecordStaleWhenTheTouchedFilesChanged(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"internal/x/a.go": "package x\n", "cmd/y.go": "package main\n", "docs/z.md": "z\n", ".gitignore": "*.log\n"}
 	for name, tc := range map[string]struct {
 		change func(t *testing.T, root, dir string) string

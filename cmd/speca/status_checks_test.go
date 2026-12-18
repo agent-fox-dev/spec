@@ -20,6 +20,7 @@ import (
 // artifact, naming each.
 // Every refusal comes before anything is written.
 func TestStatus_RefusesWhatTheChecksOfTheTargetRefuse(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup           func(t *testing.T, root string)
 		argv            []string
@@ -87,6 +88,7 @@ func TestStatus_RefusesWhatTheChecksOfTheTargetRefuse(t *testing.T) {
 // --force goes past the checks it overrides, with a high warning that says
 // what it skipped, and the package it writes holds none of the keys it dropped.
 func TestStatus_ForceGoesPastTheChecksItOverrides(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup  func(t *testing.T, root string) string
 		ref    string
@@ -153,6 +155,7 @@ func forceTask(t *testing.T, dir string, id int) {
 // contract file is refused by name, at a task change and at a lifecycle move,
 // --force or not, and the report names the field. Nothing is written.
 func TestActivationDrift_RefusesTaskChangesAndLifecycleMoves(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		old, new string
 		field    string
@@ -195,6 +198,7 @@ func TestActivationDrift_RefusesTaskChangesAndLifecycleMoves(t *testing.T) {
 
 // A package activated before the record was kept is judged as it was.
 func TestActivationDrift_IsAbsentWithoutARecord(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	activePackage(t, root, "11_old", "11", "old", planTask(1, "pending", nil))
 	_, raw := rawRun(t, "--dir", root, "11")

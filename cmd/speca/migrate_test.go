@@ -18,6 +18,7 @@ import (
 // removed, progress.json takes the task states, and the result is the worked
 // example of format v3, which validates.
 func TestMigrate_ConvertsAVersion2Package(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"draft", "sealed"} {
 		t.Run(status, func(t *testing.T) {
 			root := t.TempDir()
@@ -63,6 +64,7 @@ func TestMigrate_ConvertsAVersion2Package(t *testing.T) {
 
 // A version 3 package is reported unchanged and nothing is written.
 func TestMigrate_LeavesAVersion3PackageAlone(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	before := snapshot(t, root)
 	env, r := succeeds(t, root, "09", "--migrate")
@@ -79,6 +81,7 @@ func TestMigrate_LeavesAVersion3PackageAlone(t *testing.T) {
 // conversion: it fails the call at stage migrate, with the library's reason,
 // and is left as it is, under --dry-run too.
 func TestMigrate_RefusesAVersion2PackageWithAGap(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dir := addV2Package(t, root, "09_agent_mode", "09", "agent_mode")
 	breakV2Package(t, dir, "09")
@@ -99,6 +102,7 @@ func TestMigrate_RefusesAVersion2PackageWithAGap(t *testing.T) {
 
 // The one-package form fails on a package that cannot be read.
 func TestMigrate_FailsOnAPackageItCannotRead(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	writeFile(t, filepath.Join(dir, "requirements.json"), "{ not json")
@@ -110,6 +114,7 @@ func TestMigrate_FailsOnAPackageItCannotRead(t *testing.T) {
 // A dry run reports what the call would do and writes nothing; the real call
 // then does what the dry run said.
 func TestMigrate_ADryRunWritesNothing(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	addV2Package(t, root, "09_agent_mode", "09", "agent_mode")
 	addPackage(t, root, "01_a", "01", "a")
@@ -147,6 +152,7 @@ func TestMigrate_ADryRunWritesNothing(t *testing.T) {
 // be converted is an entry with its reason, not a failure of the call, and
 // every other package is converted all the same.
 func TestMigrate_SweepsTheSpecRootAndWithAllTheArchive(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	addPackage(t, root, "01_a", "01", "a")
 	setStatus(t, addV2Package(t, root, "02_b", "02", "b"), "sealed")
@@ -206,6 +212,7 @@ func TestMigrate_SweepsTheSpecRootAndWithAllTheArchive(t *testing.T) {
 // The sweep fails on a spec root it cannot read, and reports an empty list for
 // one that holds no package.
 func TestMigrate_SweepOfAnUnreadableOrEmptySpecRoot(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
 	writeFile(t, file, "")
 	for name, specsDir := range map[string]string{"missing": filepath.Join(t.TempDir(), "missing"), "a file": file} {
@@ -233,6 +240,7 @@ func TestMigrate_SweepOfAnUnreadableOrEmptySpecRoot(t *testing.T) {
 // Once converted, a package takes every other form: the report reads its
 // tasks and their states, and the task form moves them.
 func TestMigrate_AConvertedPackageTakesTheOtherForms(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	dir := addV2Package(t, root, "09_agent_mode", "09", "agent_mode")
 	editJSON(t, filepath.Join(dir, afspec.TasksFileName), func(m map[string]any) {

@@ -12,6 +12,7 @@ import (
 )
 
 func TestSummary(t *testing.T) {
+	t.Parallel()
 	next := &envelope.TaskInfo{ID: 4, Title: "t", State: "pending", Ready: true}
 	invalid := report16("active", 3, 7, next, false)
 	invalid.FailingRules = []string{"C3", "C7"}
@@ -93,6 +94,7 @@ func TestSummary(t *testing.T) {
 
 // The envelope keeps a summary within its limit, the package's name first.
 func TestSummary_IsShortenedInTheEnvelope(t *testing.T) {
+	t.Parallel()
 	long := report16("active", 3, 7, &envelope.TaskInfo{ID: 4}, false)
 	long.SpecDir = ".specs/16_" + strings.Repeat("long_", 60)
 	if got := envelopeSummary(long); utf8.RuneCountInString(got) > 200 || !strings.HasPrefix(got, "speca: 16_long_") {
@@ -104,6 +106,7 @@ func TestSummary_IsShortenedInTheEnvelope(t *testing.T) {
 // the package, ends with the dry-run suffix exactly under a dry run, and says no
 // task changed exactly when the list is empty.
 func TestSummary_OfTheTaskFormForAnyChanges(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(11, 40))
 	const suffix = " (dry run, nothing written)"
 	for range 400 {
@@ -126,6 +129,7 @@ func TestSummary_OfTheTaskFormForAnyChanges(t *testing.T) {
 // under way or the next ready one. Where the task is ready and the package can
 // take a write, the claim of the task comes before the render.
 func TestNext_OfTheReport(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		next  *envelope.TaskInfo
 		why   string
@@ -157,6 +161,7 @@ func TestNext_OfTheReport(t *testing.T) {
 // under archive/, that can take a write and has a ready task and none in
 // progress.
 func TestNext_OfTheList(t *testing.T) {
+	t.Parallel()
 	task := func(id int, state string) *envelope.TaskInfo {
 		return &envelope.TaskInfo{ID: id, Title: "t", State: state, Ready: state == "pending"}
 	}
@@ -190,6 +195,7 @@ func TestNext_OfTheList(t *testing.T) {
 
 // No call is suggested when none would help.
 func TestNext_NoneWhenNothingWouldHelp(t *testing.T) {
+	t.Parallel()
 	verdict := verdictOf(".specs/16_x")
 	// Even a verdict carrying a next_task would not suggest one: it has no tasks.
 	verdict.NextTask = &envelope.TaskInfo{ID: 1}
@@ -221,6 +227,7 @@ func gateOf(g envelope.GateResult) *Result {
 // Neither the gate nor the gate report suggests a call: what follows them is
 // the caller's decision.
 func TestNext_SuggestsNothingAfterTheGateOrTheReport(t *testing.T) {
+	t.Parallel()
 	gate := gateOf(envelope.GateResult{Level: "full", Verdict: "pass"})
 	gate.NextTask = &envelope.TaskInfo{ID: 2, State: "pending", Ready: true}
 	gate.writable = true

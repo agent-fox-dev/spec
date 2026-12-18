@@ -64,6 +64,7 @@ func statuses(run envelope.ReplayRun) map[string]string {
 // again: each test fails as it did, on the tree it was recorded on, one run
 // for each failing run, in the order the task's tests first name them.
 func TestReplay_MakesEveryFailingRunOfATaskAgain(t *testing.T) {
+	t.Parallel()
 	r := newReplayRepo(t)
 	r.recordAll(t)
 	failed := *testOf(r.evidenceOnDisk(t, 1), "REQ-1.1", "T1").Failed
@@ -114,6 +115,7 @@ func rewritePatch(t *testing.T, r *evidenceRepo, covers, test, old, new string) 
 // reproduced, and the replay names it, whatever else kept a test of the task
 // from running.
 func TestReplay_NamesATestThatPassesOnItsRebuiltTree(t *testing.T) {
+	t.Parallel()
 	r := newReplayRepo(t)
 	r.answer(t, map[string]string{"T1": "fail", "T2": "fail"})
 	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}}, entry{Covers: "REQ-1.2", Tests: []string{"T2"}})); code != cli.ExitOK {
@@ -132,6 +134,7 @@ func TestReplay_NamesATestThatPassesOnItsRebuiltTree(t *testing.T) {
 // of the repository say about an export: a file marked export-ignore is
 // there, and one marked export-subst keeps its placeholders.
 func TestReplay_RebuildsTheCommitsOwnFiles(t *testing.T) {
+	t.Parallel()
 	r := newReplayRepo(t)
 	writeFile(t, filepath.Join(r.root, ".gitattributes"), "notes.txt export-ignore\nversion.txt export-subst\n")
 	writeFile(t, filepath.Join(r.root, "notes.txt"), "kept out of an archive\n")
@@ -150,6 +153,7 @@ func TestReplay_RebuildsTheCommitsOwnFiles(t *testing.T) {
 // A failing run that cannot be rebuilt or run, or a task without one, is
 // not_run, and the reason names why.
 func TestReplay_SaysWhyAFailingRunCannotBeMadeAgain(t *testing.T) {
+	t.Parallel()
 	failedRun := func(edit func(run map[string]any)) func(t *testing.T, r *evidenceRepo) {
 		return func(t *testing.T, r *evidenceRepo) {
 			editJSON(t, filepath.Join(r.dir, afspec.ProgressFileName), func(m map[string]any) {

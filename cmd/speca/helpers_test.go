@@ -20,6 +20,7 @@ import (
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/gate"
 )
 
 // The four statuses the status form moves a package to, in the order of the
@@ -1254,15 +1255,25 @@ func commandNames(cmds []envelope.GateCommand) []string {
 // tests start: one left running from a test's commit writes under .git
 // while a later check of that repository reads it.
 func TestMain(m *testing.M) {
+	// The state directory is the package's own, shared by the tests that run
+	// in parallel: each writes under its repository's key, so none sees
+	// another's. A test that reads the directory sets one of its own and
+	// runs alone.
+	state, err := os.MkdirTemp("", "speca-test-state-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	for k, v := range map[string]string{"GIT_CONFIG_COUNT": "2",
 		"GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
-		"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"} {
+		"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0", gate.StateEnv: state} {
 		_ = os.Setenv(k, v)
 	}
 	code := m.Run()
 	if specrBinary.dir != "" {
 		_ = os.RemoveAll(specrBinary.dir)
 	}
+	_ = os.RemoveAll(state)
 	os.Exit(code)
 }
 

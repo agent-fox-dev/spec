@@ -17,6 +17,7 @@ import (
 // coverage, and none of what only the report holds. A package that does not
 // validate is a successful call: the answer is in valid.
 func TestVerdict_HoldsTheVerdictAndNothingElse(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	pkg := pkgDir(root, "09_agent_mode")
 	setDependencies(t, pkg) // the example depends on spec 08, which this root lacks
@@ -90,6 +91,7 @@ func TestVerdict_HoldsTheVerdictAndNothingElse(t *testing.T) {
 // Of what the cross-spec rules find over the whole spec root, the verdict keeps
 // what concerns the package, after the package's own findings.
 func TestVerdict_KeepsTheCrossSpecFindingsOfThePackage(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	a := addPackage(t, root, "01_a", "01", "a")
 	b := addPackage(t, root, "02_b", "02", "b")
@@ -164,6 +166,7 @@ func TestVerdict_KeepsTheCrossSpecFindingsOfThePackage(t *testing.T) {
 // When the spec root cannot be read the cross-spec rules are skipped, with a
 // warning, and the verdict is the package's own.
 func TestVerdict_WithAnUnreadableSpecRoot(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t) // 09 depends on 08, which the root lacks: a cross-spec error, were the root read
 	setEvidenceCommand(t, pkgDir(root, "09_agent_mode"), "run-tests {tests}")
 	missing := filepath.Join(t.TempDir(), "missing")
@@ -182,6 +185,7 @@ func TestVerdict_WithAnUnreadableSpecRoot(t *testing.T) {
 // A sibling that cannot be loaded is left out of the cross-spec run, without a
 // word: it is its own verdict's to report.
 func TestVerdict_LeavesOutASiblingThatDoesNotLoad(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	setDependencies(t, pkgDir(root, "09_agent_mode"))
 	setEvidenceCommand(t, pkgDir(root, "09_agent_mode"), "run-tests {tests}")
@@ -199,6 +203,7 @@ func TestVerdict_LeavesOutASiblingThatDoesNotLoad(t *testing.T) {
 // intent_drift is written by --validate too, and only for a package that
 // drifted.
 func TestVerdict_IntentDrift(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	setDependencies(t, pkgDir(root, "09_agent_mode"))
 	driftIntent(t, activePackage(t, root, "12_edited", "12", "edited"))
@@ -218,6 +223,7 @@ func TestVerdict_IntentDrift(t *testing.T) {
 // is activated, when nothing can run its tests: no evidence command and no
 // go.mod in --dir. The warning leaves valid as it is.
 func TestVerdict_WarnsOfAPackageWithNoEvidenceRunner(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup func(t *testing.T, root string) string
 		gomod bool
@@ -271,6 +277,7 @@ func TestVerdict_WarnsOfAPackageWithNoEvidenceRunner(t *testing.T) {
 // verdict, which is the verdict it would have been without the frontmatter;
 // the report does not raise it.
 func TestVerdict_WarnsOnceAboutAMalformedSteeringRecord(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	const body = "# Steering\n\nUse make check.\n"
 	steering := filepath.Join(root, ".specs", "steering.md")
@@ -309,6 +316,7 @@ func TestVerdict_WarnsOnceAboutAMalformedSteeringRecord(t *testing.T) {
 // foreign test command for a package that has them, none of which changes
 // valid.
 func TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	pkg := pkgDir(root, "09_agent_mode")
 	setDependencies(t, pkg)
@@ -379,6 +387,7 @@ func TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid(t *testing.T) {
 // transitively; one to no package of the spec root, to the package itself or
 // the wrong way is an error of the sending package only.
 func TestVerdict_RefusesAHandoffThatPointsTheWrongWay(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		from, to string
 		says     string // empty when valid
@@ -417,6 +426,7 @@ func TestVerdict_RefusesAHandoffThatPointsTheWrongWay(t *testing.T) {
 
 // A takes_handoffs entry names a handoff its package declares to this one.
 func TestVerdict_RefusesATakeOfNoHandoffForThisPackage(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		taker, take string
 		says        string
@@ -449,6 +459,7 @@ func TestVerdict_RefusesATakeOfNoHandoffForThisPackage(t *testing.T) {
 // The receiver is warned of each inbound handoff no task takes, and with
 // --strict-handoffs it is an error; the flag writes nothing.
 func TestVerdict_TellsTheReceiverWhatItHasNotTaken(t *testing.T) {
+	t.Parallel()
 	root, dirs := handoffRoot(t)
 	setHandoffs(t, dirs["01"], [4]string{"H-1", "the landing hook", "02", "REQ-1.1"}, [4]string{"H-2", "the fork hook", "02", "REQ-1.2"})
 	setTakes(t, dirs["02"], "01:H-1")

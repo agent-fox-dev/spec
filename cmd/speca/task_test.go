@@ -24,6 +24,7 @@ import (
 // version is refused before anything, --force or not, and pointed at the
 // migrate form.
 func TestTask_RefusesAPackageInAnotherFormatVersion(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	addLegacyPackage(t, root)
 	for _, extra := range [][]string{nil, {"--force"}, {"--dry-run"}} {
@@ -41,6 +42,7 @@ func TestTask_RefusesAPackageInAnotherFormatVersion(t *testing.T) {
 // when there is no task. The plan is the package's, the integration task
 // included: the example's two tasks and their integration task are 1, 2 and 3.
 func TestTask_RefusesTasksThePlanDoesNotHave(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		tasks  []map[string]any // nil keeps the example's three
 		argv   []string
@@ -86,6 +88,7 @@ func TestTask_RefusesTasksThePlanDoesNotHave(t *testing.T) {
 // is looked at, an unknown id included, and --dry-run and --force change
 // nothing of the refusal: the library has no way to write such a package.
 func TestTask_RefusesAPackageThatCannotTakeAWrite(t *testing.T) {
+	t.Parallel()
 	drifted := []string{"09_agent_mode", "every write", "intent matches its hash again"}
 	for name, tc := range map[string]struct {
 		setup  func(t *testing.T, dir string)
@@ -140,6 +143,7 @@ func TestTask_RefusesAPackageThatCannotTakeAWrite(t *testing.T) {
 // --force or --dry-run: the refusal names each file that differs and the two
 // ways out, and nothing is written.
 func TestTask_RefusesAPackageWhoseContractChanged(t *testing.T) {
+	t.Parallel()
 	calls := [][]string{
 		{"--task", "1", "--state", "in_progress"},
 		{"--task", "1", "--state", "done"},
@@ -203,6 +207,7 @@ func TestTask_RefusesAPackageWhoseContractChanged(t *testing.T) {
 // evidence asked for and no evidence warning, in a directory where nothing
 // could run a test.
 func TestTask_TakesAChangeOnADraftOrAnActivePackage(t *testing.T) {
+	t.Parallel()
 	for name, active := range map[string]bool{"a draft": false, "an active package": true} {
 		root := newRepo(t)
 		dir := pkgDir(root, "09_agent_mode")
@@ -232,6 +237,7 @@ func TestTask_TakesAChangeOnADraftOrAnActivePackage(t *testing.T) {
 // second agent learns the task is taken: with the states it may move to, the
 // package as it is on disk, and nothing touched.
 func TestTask_RefusesAClaimOfATakenTask(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	setTasks(t, pkgDir(root, "09_agent_mode"), planTask(1, "in_progress", nil), planTask(2, "pending", []int{1}))
 	env := refusedWithReport(t, root, "task", "lifecycle", "09", "--task", "1", "--state", "in_progress")
@@ -245,6 +251,7 @@ func TestTask_RefusesAClaimOfATakenTask(t *testing.T) {
 
 // --task next is the task the report calls next_task.
 func TestTask_NextIsTheReportsNextTask(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	if env, _, _ := run(t, "--dir", root, "09"); result(t, env).NextTask == nil || result(t, env).NextTask.ID != 1 {
 		t.Fatalf("the report's next_task = %+v; want task 1", result(t, env).NextTask)
@@ -264,6 +271,7 @@ func TestTask_NextIsTheReportsNextTask(t *testing.T) {
 // The integration task, which the plan derives, is moved like any other: by
 // its id, as next once every other task is done or dropped, and by all.
 func TestTask_MovesTheIntegrationTask(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setTasks(t, dir, planTask(1, "done", nil), planTask(2, "dropped", []int{}))
@@ -294,6 +302,7 @@ func TestTask_MovesTheIntegrationTask(t *testing.T) {
 // A success is the report of the package as it was written, and the changes, in
 // plan order, each task once however often --task named it.
 func TestTask_ReportsThePackageAfterTheChange(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setTasks(t, dir, planTask(1, "pending", nil), planTask(2, "done", nil), planTask(3, "pending", []int{}))
@@ -330,6 +339,7 @@ func TestTask_ReportsThePackageAfterTheChange(t *testing.T) {
 // not a byte, not updated_at. Since it writes nothing it deletes no key either,
 // so the keys the schema does not allow neither refuse it nor warn.
 func TestTask_NothingToMoveWritesNothing(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setTasks(t, dir, planTask(1, "done", nil), planTask(2, "dropped", nil), integrationTask("done"))
@@ -358,6 +368,7 @@ func TestTask_NothingToMoveWritesNothing(t *testing.T) {
 // they were, and one that goes ahead has put every named task in the target
 // state and left the rest alone, the integration task among them.
 func TestTask_AppliesEveryMoveOrNone(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(11, 21))
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
@@ -416,6 +427,7 @@ func TestTask_AppliesEveryMoveOrNone(t *testing.T) {
 // addresses a task by id, and the progress keeps one state for the id, so the
 // id is moved once.
 func TestTask_ADuplicateTaskIDIsMovedOnce(t *testing.T) {
+	t.Parallel()
 	duplicated := []map[string]any{planTask(1, "pending", nil), planTask(2, "pending", []int{}), planTask(1, "pending", []int{})}
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
@@ -441,6 +453,7 @@ func TestTask_ADuplicateTaskIDIsMovedOnce(t *testing.T) {
 // render of a claimed task, the claim of the next one, the integration task
 // last, and nothing when there is no task left.
 func TestTask_NextAfterAMove(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	setTasks(t, pkgDir(root, "09_agent_mode"), planTask(1, "pending", nil), planTask(2, "pending", []int{1}))
 	dir := filepath.Join(".specs", "09_agent_mode")
@@ -478,6 +491,7 @@ func TestTask_NextAfterAMove(t *testing.T) {
 // frontmatter of prd.md, is not touched by the write, so it neither refuses
 // the move nor is deleted by it.
 func TestTask_UnknownKeys(t *testing.T) {
+	t.Parallel()
 	t.Run("in progress.json", func(t *testing.T) {
 		root := newRepo(t)
 		dir := pkgDir(root, "09_agent_mode")
@@ -553,6 +567,7 @@ func TestTask_UnknownKeys(t *testing.T) {
 // on the file or on an entry, is neither refused nor warned about, and the
 // key is still there after it.
 func TestTask_KeepsExtensionKeys(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) {
@@ -580,6 +595,7 @@ func TestTask_KeepsExtensionKeys(t *testing.T) {
 // unknown keys had hidden (the library checks the cross-file rules only after
 // the schema) are reported. A dry run says the same.
 func TestTask_TheResultOfAForcedWriteValidatesAsTheWrittenPackageDoes(t *testing.T) {
+	t.Parallel()
 	for name, damage := range map[string]func(t *testing.T, dir string){
 		"only the unknown key":         func(*testing.T, string) {},
 		"and a broken cross-file rule": breakValidity,
@@ -620,6 +636,7 @@ func TestTask_TheResultOfAForcedWriteValidatesAsTheWrittenPackageDoes(t *testing
 // A package that does not validate still takes the change, with one low
 // warning that names the rules it breaks.
 func TestTask_AnInvalidPackageStillTakesTheChange(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setTasks(t, dir, planTask(1, "pending", nil), planTask(2, "pending", []int{99}))
@@ -641,6 +658,7 @@ func TestTask_AnInvalidPackageStillTakesTheChange(t *testing.T) {
 // Whatever is wrong with a package, a call raises at most one spec_invalid
 // warning.
 func TestTask_RaisesAtMostOneSpecInvalidWarning(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewPCG(11, 36))
 	for range 40 {
 		root := newRepo(t)
@@ -770,6 +788,7 @@ func TestTask_OneOfTwoClaimsMadeAtTheSameMomentIsRefused(t *testing.T) {
 // A change sets updated_at, which is progress.json's, to now, in UTC, in RFC
 // 3339, every time, and the progress is written with it.
 func TestTask_SetsUpdatedAtOnEveryWrite(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	for _, state := range []string{"in_progress", "done"} {
@@ -792,6 +811,7 @@ func TestTask_SetsUpdatedAtOnEveryWrite(t *testing.T) {
 // had, and every other file of the package is the file it was, with the
 // content and the mode it had.
 func TestTask_AMoveRewritesProgressAlone(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	files := []string{"prd.md", afspec.RequirementsFileName, afspec.TasksFileName, afspec.ProgressFileName}
@@ -837,6 +857,7 @@ func TestTask_AMoveRewritesProgressAlone(t *testing.T) {
 // returns the result the call would have produced, which the real call then
 // produces.
 func TestTask_ADryRunWritesNothingAndReportsTheChange(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	before := snapshot(t, root)
 	env, code, _ := run(t, "--dir", root, "09", "--task", "1", "--state", "in_progress", "--dry-run")
@@ -864,6 +885,7 @@ func TestTask_ADryRunWritesNothingAndReportsTheChange(t *testing.T) {
 
 // A dry run is refused exactly as the real call is.
 func TestTask_ADryRunIsRefusedAsTheRealCallIs(t *testing.T) {
+	t.Parallel()
 	taken := newRepo(t)
 	setTasks(t, pkgDir(taken, "09_agent_mode"), planTask(1, "in_progress", nil), planTask(2, "pending", []int{1}))
 	unknown := newRepo(t)
@@ -887,6 +909,7 @@ func TestTask_ADryRunIsRefusedAsTheRealCallIs(t *testing.T) {
 // resolved and keeping --force, and the call it suggests does what it said;
 // with nothing to change it suggests nothing.
 func TestTask_ADryRunSuggestsTheRealCall(t *testing.T) {
+	t.Parallel()
 	const dir = ".specs/09_agent_mode"
 	for name, tc := range map[string]struct {
 		tasks []map[string]any
@@ -933,6 +956,7 @@ func TestTask_ADryRunSuggestsTheRealCall(t *testing.T) {
 // whole message when it cannot; progressUnknownKeys keeps those of
 // progress.json, the one file a task move writes.
 func TestUnknownKeys_NamesTheKeysThatWouldBeLost(t *testing.T) {
+	t.Parallel()
 	entries := []afspec.ValidationEntry{
 		{Check: "unknown_field", Artifact: "tasks.json", Message: "tasks.json: the key /traceability is not allowed by the schema (additionalProperties: false); remove it"},
 		{Check: "unknown_field", Artifact: "tasks.json", Message: "tasks.json: the key /tasks/0/a b is not allowed by the schema (additionalProperties: false); remove it"},
@@ -980,6 +1004,7 @@ func (r *evidenceRepo) move(t *testing.T, ids, state string, extra ...string) (e
 // passing run recorded beside its failing one, with the state, in the one
 // write of progress.json.
 func TestTask_ClosesATaskOnItsEvidence(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	r.recordAll(t)
 	r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
@@ -1015,6 +1040,7 @@ func TestTask_ClosesATaskOnItsEvidence(t *testing.T) {
 // the close, as any test is, and is neither run nor recorded passing there:
 // the gate does not have its environment.
 func TestTask_ClosesATaskWithoutRunningItsEnvironmentTests(t *testing.T) {
+	t.Parallel()
 	cluster := func(dir string) { setEnvironments(t, dir, map[string]string{"REQ-1.1": "cluster"}) }
 	r := newEvidenceRepoWith(t, true, nil, cluster)
 	r.recordAll(t)
@@ -1054,6 +1080,7 @@ func TestTask_ClosesATaskWithoutRunningItsEnvironmentTests(t *testing.T) {
 // each test without a failing run and each test that does not pass, and
 // offers --force.
 func TestTask_RefusesToCloseATaskWithoutItsEvidence(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup func(t *testing.T, r *evidenceRepo)
 		ids   string
@@ -1123,6 +1150,7 @@ func TestTask_RefusesToCloseATaskWithoutItsEvidence(t *testing.T) {
 // The integration task closes on a smoke test for every execution path, which
 // must pass and need not have failed first.
 func TestTask_ClosesTheIntegrationTaskOnItsSmokeTests(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true, "done", "done", "in_progress")
 	r.answer(t, map[string]string{"S1": "pass"})
 	if env, code := r.record(t, 3, r.file(t, entry{Covers: "PATH-1", Tests: []string{"S1"}})); code != cli.ExitOK {
@@ -1145,6 +1173,7 @@ func TestTask_ClosesTheIntegrationTaskOnItsSmokeTests(t *testing.T) {
 // Each exempt entry of a task that closes is a low warning naming the task,
 // the criterion and the reason.
 func TestTask_WarnsOfEachExemptEntryAtTheClose(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	r.recordAll(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}}, entry{Covers: "REQ-1.2", Tests: []string{"T2"}, NoRed: "already reported"},
 		entry{Covers: "REQ-1.3", Tests: []string{"T3"}})
@@ -1168,6 +1197,7 @@ func TestTask_WarnsOfEachExemptEntryAtTheClose(t *testing.T) {
 // --force closes a task without the checks and without running a test,
 // keeps its evidence as it is, and says so, high.
 func TestTask_ForceClosesWithoutTheChecks(t *testing.T) {
+	t.Parallel()
 	for name, partial := range map[string]bool{"no evidence": false, "partial evidence": true} {
 		t.Run(name, func(t *testing.T) {
 			r := newEvidenceRepo(t, true)
@@ -1220,6 +1250,7 @@ func TestTask_ForceClosesWithoutTheChecks(t *testing.T) {
 // A task that moves back to pending loses its evidence, its work being done
 // again; a task dropped needs none.
 func TestTask_ReopeningATaskRemovesItsEvidence(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		close  bool
 		argv   []string
@@ -1268,6 +1299,7 @@ func TestTask_ReopeningATaskRemovesItsEvidence(t *testing.T) {
 // A dry-run close runs the tests and the checks and writes nothing: its
 // result is the real close's, and so is its refusal.
 func TestTask_ADryRunCloseWritesNothing(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	r.recordAll(t)
 	r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
@@ -1320,6 +1352,7 @@ func (r *evidenceRepo) recordFiles(t *testing.T, entries ...entry) {
 // task closes, and with one changed or gone it does not, the refusal naming
 // that file and the two ways on.
 func TestTask_HoldsTheCloseToTheFilesOfTheFailingRun(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		change  func(t *testing.T, r *evidenceRepo)
 		refused []string
@@ -1375,6 +1408,7 @@ func TestTask_HoldsTheCloseToTheFilesOfTheFailingRun(t *testing.T) {
 // at the close is stored beside the one of the failing run, and a medium
 // warning names the entry, the file and the reason.
 func TestTask_ClosesADeclaredChangeWithItsTwoHashes(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	r.recordFiles(t, withFiles()...)
 	r.write(t, "a/x_test.go", "one, corrected")
@@ -1402,6 +1436,7 @@ func TestTask_ClosesADeclaredChangeWithItsTwoHashes(t *testing.T) {
 // An entry of an implement task that names no files is a low warning at the
 // close, naming the entry; an entry of the integration task is none.
 func TestTask_WarnsOfEachEntryThatNamesNoFiles(t *testing.T) {
+	t.Parallel()
 	t.Run("one entry of three names none", func(t *testing.T) {
 		r := newEvidenceRepo(t, true)
 		entries := withFiles()
@@ -1445,6 +1480,7 @@ func TestTask_WarnsOfEachEntryThatNamesNoFiles(t *testing.T) {
 // A test that passes on the very tree it failed on proves nothing about a
 // change: the close is refused, naming the test.
 func TestTask_RefusesACloseOnTheTreeOfTheFailingRun(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepo(t, true)
 	all := map[string]string{"T1": "fail", "T2": "fail", "T3": "fail"}
 	r.answerAlone(t, all)
@@ -1469,6 +1505,7 @@ func TestTask_RefusesACloseOnTheTreeOfTheFailingRun(t *testing.T) {
 // appeared or disappeared since the evidence was recorded. The rule needs
 // both, so without either the task closes.
 func TestTask_RefusesACloseThatChangedOnlyTests(t *testing.T) {
+	t.Parallel()
 	touches := []string{"a/impl.go", "a/new.go", "a/x_test.go"}
 	changeTest := func(t *testing.T, r *evidenceRepo) {
 		r.write(t, "a/x_test.go", "one, corrected")
@@ -1541,6 +1578,7 @@ func TestTask_RefusesACloseThatChangedOnlyTests(t *testing.T) {
 // Outside a git work tree there is no tree to compare and no touched file
 // recorded: the task closes on its tests, with one low warning that says so.
 func TestTask_ClosesOutsideAGitWorkTreeWithAWarning(t *testing.T) {
+	t.Parallel()
 	r := newEvidenceRepoTouching(t, false, []string{"a/impl.go"})
 	r.write(t, "a/impl.go", "before")
 	r.recordAll(t)

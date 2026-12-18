@@ -23,6 +23,7 @@ import (
 // does either, are refused at stage load, also under --force, naming --by only
 // when the replacing package is at fault.
 func TestStatus_FailsAtLoad(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	bad := pkgDir(root, "05_bad")
 	copyDir(t, fixture("valid_spec"), bad)
@@ -56,6 +57,7 @@ func TestStatus_FailsAtLoad(t *testing.T) {
 // --force, with the package, its status, the target, the way to get there if
 // there is one, and the moves that are allowed.
 func TestStatus_RefusesAMoveTheLifecycleDoesNotAllow(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	packageWith(t, root, "03_a", "03", "a", "active")
 	packageWith(t, root, "04_s", "04", "s", "sealed")
@@ -99,6 +101,7 @@ var chainInMessage = regexp.MustCompile(`\b(?:draft|active|sealed|superseded|arc
 // chain. The length of a shortest chain is found here by a breadth-first search
 // of its own over the library's table.
 func TestRefusalMessage_NamesAShortestChainOrNone(t *testing.T) {
+	t.Parallel()
 	statuses := []string{"draft", "active", "sealed", "superseded", "archived"}
 	shortest := func(from, to string) int {
 		dist := map[string]int{from: 0}
@@ -151,6 +154,7 @@ func TestRefusalMessage_NamesAShortestChainOrNone(t *testing.T) {
 // call only moves it, which resumes a call interrupted after it wrote the
 // status. Everywhere else the lifecycle decides.
 func TestCheckMove_AMoveOnlyCallIsAPackageAtItsTargetOutsideArchive(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                     string
 		status, target, dir      string
@@ -179,6 +183,7 @@ func TestCheckMove_AMoveOnlyCallIsAPackageAtItsTargetOutsideArchive(t *testing.T
 // The checks run in a fixed order, and the first to refuse ends the call: no
 // result, nothing written, also under --dry-run.
 func TestStatus_ChecksRunInOrderAndTheFirstRefusalEndsTheCall(t *testing.T) {
+	t.Parallel()
 	for _, dry := range [][]string{nil, {"--dry-run"}} {
 		root := newRepo(t)
 		// A draft with no intent and a key of its own: refused for the intent,
@@ -234,6 +239,7 @@ func TestStatus_ChecksRunInOrderAndTheFirstRefusalEndsTheCall(t *testing.T) {
 // not resumable, with --force too, and a warning that was planned is not
 // raised: a refused call says nothing of what it did not do.
 func TestStatus_RefusesATakenArchiveDestination(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	addUnknownKey(t, packageWith(t, root, "03_x", "03", "x", "sealed")) // --force plans a warning for this key
 	mustMkdir(t, pkgDir(root, "archive/03_x"))
@@ -261,6 +267,7 @@ func TestStatus_RefusesATakenArchiveDestination(t *testing.T) {
 // is refused and the message names the call that renders it; --force activates
 // it with a warning that names the rule.
 func TestStatus_RefusesToActivateADraftWhoseRenderIsStale(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	writeFile(t, filepath.Join(dir, afspec.RenderedFileName), "a render of something else\n")
@@ -291,6 +298,7 @@ func TestStatus_RefusesToActivateADraftWhoseRenderIsStale(t *testing.T) {
 // A draft that validates and has an intent is activated: the status and the
 // hash of the intent are written, and the package stays where it is.
 func TestStatus_ActivatesADraft(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 
@@ -330,6 +338,7 @@ func TestStatus_ActivatesADraft(t *testing.T) {
 // An active package with no drift and no open task, the integration task
 // included, is sealed where it is, and its tasks stay as they were.
 func TestStatus_SealsAnActivePackage(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := activePackage(t, root, "03_a", "03", "a", planTask(1, "done", nil), planTask(2, "dropped", []int{}), integrationTask("done"))
 
@@ -349,6 +358,7 @@ func TestStatus_SealsAnActivePackage(t *testing.T) {
 // archive/ already, moving it there, whatever status it leaves; the changes say
 // so in display paths.
 func TestStatus_Archives(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		dir, status string
 		moved       bool
@@ -385,6 +395,7 @@ func TestStatus_Archives(t *testing.T) {
 // --specs-dir, so a package reached by a path outside the spec root is archived
 // in its own tree.
 func TestStatus_ArchivesAPackageOutsideTheSpecRootInItsOwnTree(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	external := filepath.Join(root, "elsewhere", "03_x")
 	copyDir(t, fixture("v3_example"), external)
@@ -402,6 +413,7 @@ func TestStatus_ArchivesAPackageOutsideTheSpecRootInItsOwnTree(t *testing.T) {
 // A move-only call rewrites no file, so the bytes and updated_at are as they
 // were, and it needs neither --force nor clean keys: it drops none.
 func TestStatus_AMoveOnlyCallRewritesNoFile(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := packageWith(t, root, "03_x", "03", "x", "archived")
 	addUnknownKey(t, dir)
@@ -422,6 +434,7 @@ func TestStatus_AMoveOnlyCallRewritesNoFile(t *testing.T) {
 // The result is the report of the package read back from where it is now, and
 // the changes come in the order they were written.
 func TestStatus_TheResultIsReadBackFromWhereThePackageIsNow(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	packageWith(t, root, "03_x", "03", "x", "sealed")
 
@@ -449,6 +462,7 @@ func TestStatus_TheResultIsReadBackFromWhereThePackageIsNow(t *testing.T) {
 // included, has its updated_at touched, though the library rewrites the
 // progress file with the rest.
 func TestStatus_LeavesUpdatedAtAsItWas(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	activePackage(t, root, "03_a", "03", "a", planTask(1, "done", nil), integrationTask("done"))
 	packageWith(t, root, "04_old", "04", "old", "sealed")
@@ -475,6 +489,7 @@ func TestStatus_LeavesUpdatedAtAsItWas(t *testing.T) {
 // library's message, no result and nothing to resume; the warnings of a call
 // that wrote nothing are not raised.
 func TestStatus_AWriteTheDiskRefusesIsAWriteFailure(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	readOnly(t, activePackage(t, root, "03_a", "03", "a", planWithOpenTasks()...))
 
@@ -522,6 +537,7 @@ func TestStatus_ALifecycleOrIntentErrorAtTheWriteIsARefusal(t *testing.T) {
 // repeating it, but the work goes on from where it stopped), with the package as
 // it is now, what was written, and the call that finishes it.
 func TestStatus_AMoveThatFailsAfterTheStatusIsResumable(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		argv    []string
 		status  string
@@ -560,6 +576,7 @@ func TestStatus_AMoveThatFailsAfterTheStatusIsResumable(t *testing.T) {
 // The same call, run again once the cause is gone, moves the package and
 // changes nothing else.
 func TestStatus_RunningTheCallAgainOnlyMovesThePackage(t *testing.T) {
+	t.Parallel()
 	for name, argv := range map[string][]string{
 		"archiving":   {"03_x", "--status", "archived"},
 		"superseding": {"03_x", "--status", "superseded", "--by", "12_new"},
@@ -590,6 +607,7 @@ func TestStatus_RunningTheCallAgainOnlyMovesThePackage(t *testing.T) {
 // A move-only call is the resume of an interrupted one, and its move can fail
 // again: it is reported the same way, with nothing written to say.
 func TestStatus_AMoveOnlyCallWhoseMoveFailsIsResumableToo(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := packageWith(t, root, "03_x", "03", "x", "archived")
 	before := treeBytes(t, dir)
@@ -643,6 +661,7 @@ func TestStatus_AReadBackFailureKeepsTheChanges(t *testing.T) {
 // A dry run gives the exit code, the refusal, the warnings, the changes and the
 // result of the real call, and writes nothing.
 func TestStatus_ADryRunIsTheRealCallWithoutTheWrites(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup func(t *testing.T, root string)
 		argv  []string
@@ -718,6 +737,7 @@ func TestStatus_ADryRunIsTheRealCallWithoutTheWrites(t *testing.T) {
 // A dry-run activation reports the hash the library would compute and leaves
 // prd.md as it was.
 func TestStatus_ADryRunActivationReportsTheHash(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	want, err := afspec.ComputeIntentHash(loadSpec(t, dir).PRDBody)
@@ -742,6 +762,7 @@ func TestStatus_ADryRunActivationReportsTheHash(t *testing.T) {
 // The summary is one sentence of the form of the move made, and under --dry-run
 // ends by saying nothing was written.
 func TestStatus_Summary(t *testing.T) {
+	t.Parallel()
 	const dryRun = " (dry run; nothing written)"
 	for name, tc := range map[string]struct {
 		setup func(t *testing.T, root string)
@@ -781,6 +802,7 @@ func TestStatus_Summary(t *testing.T) {
 // After an activation next is the claim of the next task when it is ready;
 // after any other call, and after a refusal, there is nothing to suggest.
 func TestStatus_Next(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	env, _ := succeeds(t, root, "09", "--status", "active")
 	if len(env.Next) != 1 || !sameCall(env.Next[0], claim(".specs/09_agent_mode", 1)) {
@@ -821,6 +843,7 @@ func TestStatus_Next(t *testing.T) {
 // A dry run that passes its checks suggests the same call without --dry-run,
 // keeping --force and --by.
 func TestStatus_ADryRunSuggestsTheSameCallWithoutDryRun(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	activePackage(t, root, "03_a", "03", "a", planTask(1, "done", nil), integrationTask("done"))
 	packageWith(t, root, "05_old", "05", "old", "sealed")

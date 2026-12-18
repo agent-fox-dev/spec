@@ -17,6 +17,7 @@ import (
 )
 
 func TestReport_CarriesThePackagesIdentity(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	rich := pkgDir(root, "09_agent_mode")
 	activate(t, rich)
@@ -53,6 +54,7 @@ func TestReport_CarriesThePackagesIdentity(t *testing.T) {
 // valid is always written, failing_rules only when it is false, and a package
 // that does not validate raises no warning: the answer is in valid.
 func TestReport_SaysWhetherThePackageValidates(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	_, raw := rawRun(t, "--dir", root, "09")
 	if string(raw["valid"]) != "true" {
@@ -86,6 +88,7 @@ func TestReport_SaysWhetherThePackageValidates(t *testing.T) {
 // section no longer hashes to its intent_hash, or is gone; an empty hash is a
 // hash that is set and wrong.
 func TestReport_IntentDrift(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	activePackage(t, root, "11_matching", "11", "matching")
 	driftIntent(t, activePackage(t, root, "12_edited", "12", "edited"))
@@ -112,6 +115,7 @@ func TestReport_IntentDrift(t *testing.T) {
 // written, as true, for an active package that has one. An extension key is
 // not part of the contract.
 func TestReport_ContractDrift(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	addPackage(t, root, "11_draft", "11", "draft")
 	activePackage(t, root, "12_nohash", "12", "nohash")
@@ -159,6 +163,7 @@ func TestReport_EveryReadingFormAnswersOnAChangedContract(t *testing.T) {
 // by test, a run absent until it was recorded; a task that holds none has no
 // evidence key.
 func TestReport_ShowsEachTasksEvidence(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	setTasks(t, dir, planTask(1, "in_progress", nil), planTask(2, "pending", nil))
@@ -208,6 +213,7 @@ func TestReport_ShowsEachTasksEvidence(t *testing.T) {
 // task last, counts them by state, and names the task to work on: one in
 // progress before a ready one.
 func TestReport_ListsAndCountsTheTasks(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	setTasks(t, pkgDir(root, "09_agent_mode"),
 		planTask(1, "done", nil),
@@ -269,6 +275,7 @@ func TestReport_ListsAndCountsTheTasks(t *testing.T) {
 // before it: the first is written with an empty depends_on, the second with
 // none.
 func TestReport_TellsNoDependenciesFromThePreviousTask(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	setTasks(t, pkgDir(root, "09_agent_mode"),
 		planTask(1, "pending", nil),
@@ -294,6 +301,7 @@ func TestReport_TellsNoDependenciesFromThePreviousTask(t *testing.T) {
 // For any plan, the counts add up to the tasks listed: the tasks of
 // tasks.json and, when there is one, their integration task.
 func TestReport_TaskCountsAddUp(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	dir := pkgDir(root, "09_agent_mode")
 	rng := rand.New(rand.NewPCG(10, 30))
@@ -334,6 +342,7 @@ func TestReport_TaskCountsAddUp(t *testing.T) {
 // allowed_status lists the moves the lifecycle allows from the package's status,
 // in the order of the lifecycle, and is written as [] for a terminal one.
 func TestReport_AllowedStatus(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	for i, tc := range []struct {
 		status string
@@ -363,6 +372,7 @@ func TestReport_AllowedStatus(t *testing.T) {
 // other packages of the spec root that name it, sorted and each once. A
 // dependency on a package that is not there stops neither.
 func TestReport_DependsOnAndDependents(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, p := range []struct{ id, name string }{{"01", "a"}, {"02", "b"}, {"03", "c"}, {"04", "d"}, {"05", "e"}, {"06", "f"}} {
 		addPackage(t, root, p.id+"_"+p.name, p.id, p.name)
@@ -402,6 +412,7 @@ func TestReport_DependsOnAndDependents(t *testing.T) {
 // A spec root that cannot be read costs the report its dependents and nothing
 // else, with a low warning that names it.
 func TestReport_WithAnUnreadableSpecRoot(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	pkg := pkgDir(root, "09_agent_mode")
 	file := filepath.Join(t.TempDir(), "not-a-directory")
@@ -434,6 +445,7 @@ func TestReport_WithAnUnreadableSpecRoot(t *testing.T) {
 // claim of a ready next task on a package that can take a write and has nothing
 // in progress, then the render of the next task.
 func TestReport_SuggestsTheStatusCallTheClaimAndTheRender(t *testing.T) {
+	t.Parallel()
 	const dir = ".specs/09_agent_mode"
 	activateIt := envelope.Next{Tool: "speca", Input: dir, Flags: []string{"--status", "active"}}
 	render := func(id int) envelope.Next {
@@ -492,6 +504,7 @@ func TestReport_SuggestsTheStatusCallTheClaimAndTheRender(t *testing.T) {
 
 // The list suggests no status call, whatever the packages it lists.
 func TestReport_TheListSuggestsNoStatusCall(t *testing.T) {
+	t.Parallel()
 	root := newRepo(t)
 	activePackage(t, root, "03_done", "03", "done", planTask(1, "done", nil))
 	env, _, _ := run(t, "--dir", root, "--list")
@@ -506,6 +519,7 @@ func TestReport_TheListSuggestsNoStatusCall(t *testing.T) {
 // keys the schema does not allow. Each is the one package of its own
 // repository, under the name the example validates under.
 func TestReport_ASuggestedStatusCallIsNeverRefused(t *testing.T) {
+	t.Parallel()
 	keys := map[string]func(t *testing.T, dir string){
 		"no keys":                  func(*testing.T, string) {},
 		"a key in tasks.json":      addUnknownKey,
@@ -618,6 +632,7 @@ func summarised(t *testing.T) *evidenceRepo {
 // no files and the tests never seen failing. A package that requires none
 // has no such count.
 func TestReport_SummarisesThePackagesEvidence(t *testing.T) {
+	t.Parallel()
 	r := summarised(t)
 	_, raw := rawRun(t, "--dir", r.root, "05")
 	var got map[string]int
@@ -638,6 +653,7 @@ func TestReport_SummarisesThePackagesEvidence(t *testing.T) {
 // names it and those of them whose every recorded test has a current pass
 // there; a package whose checks name none has no environments.
 func TestReport_CountsTheCriteriaOfEachEnvironment(t *testing.T) {
+	t.Parallel()
 	a, dir := environmentsCounted(t)
 	env, raw := rawRun(t, "--dir", a.root, "05")
 	want := []envelope.EnvironmentCriteria{{Name: "cluster", Criteria: 2, Current: 1}, {Name: "device", Criteria: 1, Current: 0}}
@@ -680,6 +696,7 @@ func run1(t *testing.T, argv ...string) envelope.AdminEnvelope {
 // the package's render as it was; a package amended by nothing has no
 // amended_by.
 func TestReport_ShowsTheCriteriaLaterPackagesAmend(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	five := activePackage(t, root, "05_a", "05", "a")
 	seven := addPackage(t, root, "07_c", "07", "c")

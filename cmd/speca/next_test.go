@@ -29,6 +29,7 @@ func open(t *testing.T, dir string) string {
 // or has no task open. all_done is true only when nothing is open and every
 // package can be read, and waiting says what cannot start and why.
 func TestNext_ChoosesTheFirstOpenPackageWhoseDependenciesAreFinished(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup   func(t *testing.T, root string)
 		next    string
@@ -147,6 +148,7 @@ func TestNext_ChoosesTheFirstOpenPackageWhoseDependenciesAreFinished(t *testing.
 // A package that waits names the dependencies that are not finished, and says
 // of each whether its package is open or missing altogether.
 func TestNext_SaysWhatAPackageWaitsOn(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	setDependencies(t, open(t, addPackage(t, root, "01_a", "01", "a")), "42", "02", "03")
 	open(t, addPackage(t, root, "02_b", "02", "b"))
@@ -170,6 +172,7 @@ func TestNext_SaysWhatAPackageWaitsOn(t *testing.T) {
 // Packages that depend on one another in a cycle fail the call, whatever their
 // state, and the message names the cycle in order.
 func TestNext_RefusesADependencyCycle(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		setup func(t *testing.T, root string)
 		cycle string

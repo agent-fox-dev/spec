@@ -16,6 +16,7 @@ import (
 // The packages come in the order of their numbers, a number compared as a
 // number, and a directory that is not a package is not listed.
 func TestList_IsInNumberOrder(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, p := range []struct{ id, name string }{{"100", "x"}, {"99", "y"}, {"02", "b"}, {"02", "a"}} {
 		addPackage(t, root, p.id+"_"+p.name, p.id, p.name)
@@ -37,6 +38,7 @@ func TestList_IsInNumberOrder(t *testing.T) {
 // that does not has its directory and the library's reason alone, and the
 // list goes on.
 func TestList_Entries(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	setTasks(t, addPackage(t, root, "01_good", "01", "good"), planTask(1, "done", nil), planTask(2, "pending", []int{1}), planTask(3, "pending", []int{2}))
 	breakValidity(t, addPackage(t, root, "02_invalid", "02", "invalid"))
@@ -80,6 +82,7 @@ func TestList_Entries(t *testing.T) {
 // names the first active package that is waiting for someone. Nothing is
 // written.
 func TestList_AllAddsTheArchive(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	setTasks(t, addPackage(t, root, "01_a", "01", "a"), planTask(1, "pending", nil))
 	two := packageWith(t, root, "02_b", "02", "b", "active")
@@ -135,6 +138,7 @@ func TestList_AllAddsTheArchive(t *testing.T) {
 // A root with no archive/ adds nothing under --all, and says nothing of it;
 // an archive/ that exists and cannot be read is not a missing one.
 func TestList_AllWithoutAReadableArchive(t *testing.T) {
+	t.Parallel()
 	bare := t.TempDir()
 	addPackage(t, bare, "01_a", "01", "a")
 	env, code, _ := run(t, "--dir", bare, "--list", "--all")
@@ -156,6 +160,7 @@ func TestList_AllWithoutAReadableArchive(t *testing.T) {
 // The list suggests the claim for the first active package that can take one:
 // nothing in progress, a ready task, and no drift in its intent.
 func TestList_SuggestsTheClaimOfTheFirstPackageThatCanTakeIt(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	activePackage(t, root, "05_busy", "05", "busy", planTask(1, "in_progress", nil))
 	driftIntent(t, activePackage(t, root, "07_drifted", "07", "drifted", planTask(1, "pending", nil)))
@@ -175,6 +180,7 @@ func TestList_SuggestsTheClaimOfTheFirstPackageThatCanTakeIt(t *testing.T) {
 // A spec root that cannot be read fails the call, saying which and what to
 // change: an empty list would hide a mistyped --specs-dir.
 func TestList_FailsOnAnUnreadableSpecRoot(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "file")
 	writeFile(t, file, "")
 	missing := filepath.Join(t.TempDir(), "missing")
@@ -198,6 +204,7 @@ func TestList_FailsOnAnUnreadableSpecRoot(t *testing.T) {
 
 // A spec root with nothing in it is an empty list, not an error.
 func TestList_OfAnEmptySpecRoot(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	mustMkdir(t, filepath.Join(root, ".specs"))
 	env, raw := rawRun(t, "--dir", root, "--list")
@@ -212,6 +219,7 @@ func TestList_OfAnEmptySpecRoot(t *testing.T) {
 // The list gives a package that requires evidence the summary its report
 // gives, and a package that requires none no summary.
 func TestList_GivesTheEvidenceSummaryOfTheReport(t *testing.T) {
+	t.Parallel()
 	r := summarised(t)
 	addPackage(t, r.root, "01_plain", "01", "plain")
 	_, report := rawRun(t, "--dir", r.root, "05")
