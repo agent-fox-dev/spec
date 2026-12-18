@@ -36,14 +36,15 @@
         "kind": { "type": "string", "enum": ["unit", "integration", "property"], "description": "unit exercises one component with its collaborators stubbed; integration two or more real components; property an invariant over an input domain." },
         "setup": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The preconditions the criterion's condition does not state." },
         "pseudocode": { "type": "string", "minLength": 1, "description": "Language-agnostic assertions. May name the function, file and existing test the check extends." },
-        "same_as": { "type": "string", "pattern": "^(REQ-[0-9]+\\.[0-9]+|PATH-[0-9]+)$", "description": "The criterion whose own check verifies this one too, or the path whose smoke check does." }
+        "same_as": { "type": "string", "pattern": "^(REQ-[0-9]+\\.[0-9]+|PATH-[0-9]+)$", "description": "The criterion whose own check verifies this one too, or the path whose smoke check does." },
+        "environment": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "What the check needs that the gate does not have (a cluster, a device, a tool), by name: its tests run where it is, and their evidence is recorded there. Absent for a check the gate runs. Not beside same_as: a shared check runs where the check it shares runs." }
       },
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
       "additionalProperties": false,
       "allOf": [
         {
           "if": { "required": ["same_as"] },
-          "then": { "not": { "anyOf": [ { "required": ["kind"] }, { "required": ["setup"] }, { "required": ["pseudocode"] } ] } },
+          "then": { "not": { "anyOf": [ { "required": ["kind"] }, { "required": ["setup"] }, { "required": ["pseudocode"] }, { "required": ["environment"] } ] } },
           "else": { "required": ["kind"] }
         }
       ]
@@ -122,7 +123,8 @@
         "real_components": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "description": "The components that must not be mocked." },
         "setup": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The preconditions." },
         "end_state": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "description": "The side effects at the end of the path." },
-        "pseudocode": { "type": "string", "minLength": 1, "description": "Language-agnostic assertions. May name the existing end-to-end test the check extends." }
+        "pseudocode": { "type": "string", "minLength": 1, "description": "Language-agnostic assertions. May name the existing end-to-end test the check extends." },
+        "environment": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "What the smoke check needs that the gate does not have, by name, as a check's environment. Absent for a smoke check the gate runs." }
       },
       "required": ["real_components", "end_state"],
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },

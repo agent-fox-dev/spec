@@ -3,11 +3,114 @@
   "spec_id": "40",
   "spec_name": "evidence_beyond_gate",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-18T12:23:24Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./afspec:TestEntryEnvironment_IsTheEnvironmentOfTheCheckThatCoversTheEntry",
+              "failed": {
+                "at": "2026-12-18T12:20:06Z",
+                "tree": "34ba78d8bdfb6173ea43d69a956fefbfe5e76372"
+              },
+              "passed": {
+                "at": "2026-12-18T12:23:23Z",
+                "tree": "fc4e5f61c710536f3833ba08c0a1e17b976853e5"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-6.1",
+          "tests": [
+            {
+              "test": "./afspec:TestValidate_TakesTheEvidenceAndTheContractHashAsOptional",
+              "failed": {
+                "at": "2026-12-18T12:20:06Z",
+                "tree": "34ba78d8bdfb6173ea43d69a956fefbfe5e76372"
+              },
+              "passed": {
+                "at": "2026-12-18T12:23:23Z",
+                "tree": "fc4e5f61c710536f3833ba08c0a1e17b976853e5"
+              }
+            },
+            {
+              "test": "./afspec:TestSave_KeepsTheEnvironmentsAndTheRunRecords",
+              "failed": {
+                "at": "2026-12-18T12:20:06Z",
+                "tree": "34ba78d8bdfb6173ea43d69a956fefbfe5e76372"
+              },
+              "passed": {
+                "at": "2026-12-18T12:23:23Z",
+                "tree": "fc4e5f61c710536f3833ba08c0a1e17b976853e5"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-6.2",
+          "tests": [
+            {
+              "test": "./afspec:TestValidate_RefusesAMalformedEnvironmentOrRunRecord",
+              "failed": {
+                "at": "2026-12-18T12:20:06Z",
+                "tree": "34ba78d8bdfb6173ea43d69a956fefbfe5e76372"
+              },
+              "passed": {
+                "at": "2026-12-18T12:23:23Z",
+                "tree": "fc4e5f61c710536f3833ba08c0a1e17b976853e5"
+              }
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "afspec/evidence.go",
+          "sha256": "db743291ebdec5db5abe66799a3ca2532f3fc5ef7644cd9c9faf76dc6c68d54a"
+        },
+        {
+          "path": "afspec/evidence_test.go",
+          "sha256": "63b8eab8f3ad685f6ac224c10bed15e41224ba1fa89fccf0dd50b3b2a088e531"
+        },
+        {
+          "path": "afspec/progress.v3.go",
+          "sha256": "f17d42e85e8e5bd759b064b8eabba2cdebc4bdec3f151c3fc473167387492821"
+        },
+        {
+          "path": "afspec/requirements.v3.go",
+          "sha256": "4a0ea59478fab2904f92a5cc31aa9ccf1d4412c776a394ffe3626855f53ea203"
+        },
+        {
+          "path": "afspec/schemas/progress.v3.json",
+          "sha256": "eee95c0be7d912d8f77dfd42f7fcd69581f8626db9e0f5d3846b73f943b93caf"
+        },
+        {
+          "path": "afspec/schemas/requirements.v3.json",
+          "sha256": "f9b0f1b69d32130344dba35846bcafa4f3c2ca1b80d668791a864a32f28d4dd2"
+        },
+        {
+          "path": "afspec/validate_test.go",
+          "sha256": "2db15fc47d1194c3ad052c01e6439ff3303f9418bf68875b10604a0a4250c987"
+        },
+        {
+          "path": "specification/schemas/progress.v3.json",
+          "sha256": "eee95c0be7d912d8f77dfd42f7fcd69581f8626db9e0f5d3846b73f943b93caf"
+        },
+        {
+          "path": "specification/schemas/requirements.v3.json",
+          "sha256": "f9b0f1b69d32130344dba35846bcafa4f3c2ca1b80d668791a864a32f28d4dd2"
+        },
+        {
+          "path": "specification/spec-format-v3.md",
+          "sha256": "bd05386c938d0f5f202b4be3a2c243f43de012425a29d4d51c2fe4387e940edb"
+        }
+      ]
     },
     {
       "id": 2,

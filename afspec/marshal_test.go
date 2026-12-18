@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -75,6 +76,38 @@ func TestSave_KeepsTheAmendmentsOfACriterion(t *testing.T) {
 	}
 	if c := loadFixture(t, dir).Requirements.Requirements[0].Criteria[1]; c.Amends != nil || c.AmendsReason != nil {
 		t.Errorf("a criterion without amendments read back %v, %v", c.Amends, c.AmendsReason)
+	}
+}
+
+// The environment of a check and of a smoke check, the record of a test run
+// in its environment and the commit and the patch of a failing run survive a
+// save, and the evidence the library copies for a write.
+func TestSave_KeepsTheEnvironmentsAndTheRunRecords(t *testing.T) {
+	dir := copyFixture(t, fixtureValidSpec)
+	commit, sha := strings.Repeat("c", 40), strings.Repeat("d", 64)
+	editRaw(t, filepath.Join(dir, RequirementsFileName), func(m map[string]any) {
+		firstCheck(m)["environment"] = "cluster"
+		firstSmoke(m)["environment"] = "device"
+	})
+	record := map[string]any{"environment": "cluster", "status": "pass", "at": "2026-12-18T10:00:00Z", "commit": commit, "dirty": true}
+	failed := map[string]any{"at": "2026-12-18T09:00:00Z", "tree": "t", "commit": commit, "patch": sha}
+	rawProgress(t, dir, func(tasks []map[string]any) {
+		recordedTask(tasks[0])
+		test := tasks[0]["evidence"].([]any)[0].(map[string]any)["tests"].([]any)[0].(map[string]any)
+		test["environment_run"], test["failed"] = record, failed
+	})
+	s := loadFixture(t, dir)
+	s.Progress = s.WithTaskEvidence(1, s.TaskEvidence(1))
+	if err := s.Save(dir); err != nil {
+		t.Fatal(err)
+	}
+	req, progress := readJSON(t, filepath.Join(dir, RequirementsFileName)), readJSON(t, filepath.Join(dir, ProgressFileName))
+	if firstCheck(req)["environment"] != "cluster" || firstSmoke(req)["environment"] != "device" {
+		t.Errorf("read back the check %v and the smoke check %v; want their environments", firstCheck(req), firstSmoke(req))
+	}
+	test := progress["tasks"].([]any)[0].(map[string]any)["evidence"].([]any)[0].(map[string]any)["tests"].([]any)[0].(map[string]any)
+	if !reflect.DeepEqual(test["environment_run"], record) || !reflect.DeepEqual(test["failed"], failed) {
+		t.Errorf("read back environment_run %v and failed %v; want %v and %v", test["environment_run"], test["failed"], record, failed)
 	}
 }
 

@@ -30,10 +30,10 @@ func init() {
 		reflect.TypeOf(RequirementsV3Json{}): {"$schema", "spec_id", "spec_name", "schema_version", "requirements", "execution_paths", "external_apis", "handoffs"},
 		reflect.TypeOf(Requirement{}):        {"id", "title", "rationale", "system", "criteria"},
 		reflect.TypeOf(Criterion{}):          {"id", "pattern", "condition", "system", "action", "contract", "check", "amends", "amends_reason"},
-		reflect.TypeOf(Check{}):              {"kind", "setup", "pseudocode", "same_as"},
+		reflect.TypeOf(Check{}):              {"kind", "setup", "pseudocode", "same_as", "environment"},
 		reflect.TypeOf(PathStep{}):           {"actor", "action"},
 		reflect.TypeOf(ExecutionPath{}):      {"id", "title", "steps", "smoke"},
-		reflect.TypeOf(Smoke{}):              {"real_components", "setup", "end_state", "pseudocode"},
+		reflect.TypeOf(Smoke{}):              {"real_components", "setup", "end_state", "pseudocode", "environment"},
 		reflect.TypeOf(ExternalApiSymbol{}):  {"name", "import_path", "signature", "notes"},
 		reflect.TypeOf(ExternalApi{}):        {"package", "version", "verified", "symbols"},
 		reflect.TypeOf(Handoff{}):            {"id", "what", "to", "criteria"},
@@ -51,8 +51,9 @@ func init() {
 		reflect.TypeOf(EvidenceEntry{}):  {"covers", "no_red", "changed_after_red", "tests", "files"},
 		reflect.TypeOf(EvidenceFile{}):   {"path", "red", "green"},
 		reflect.TypeOf(TouchedFile{}):    {"path", "sha256", "absent"},
-		reflect.TypeOf(EvidenceTest{}):   {"test", "failed", "passed"},
-		reflect.TypeOf(EvidenceRun{}):    {"at", "tree"},
+		reflect.TypeOf(EvidenceTest{}):   {"test", "failed", "passed", "environment_run"},
+		reflect.TypeOf(EvidenceRun{}):    {"at", "tree", "commit", "patch", "patch_not_stored"},
+		reflect.TypeOf(EnvironmentRun{}): {"environment", "status", "at", "commit", "dirty"},
 	}
 
 	// Fields omitted when nil. Everything else is always written, so a nil
@@ -66,14 +67,16 @@ func init() {
 			"amends_reason": true,
 		},
 		reflect.TypeOf(Check{}): {
-			"kind":       true,
-			"setup":      true,
-			"pseudocode": true,
-			"same_as":    true,
+			"kind":        true,
+			"setup":       true,
+			"pseudocode":  true,
+			"same_as":     true,
+			"environment": true,
 		},
 		reflect.TypeOf(Smoke{}): {
-			"setup":      true,
-			"pseudocode": true,
+			"setup":       true,
+			"pseudocode":  true,
+			"environment": true,
 		},
 		reflect.TypeOf(Requirement{}): {
 			"rationale": true,
@@ -97,8 +100,8 @@ func init() {
 		reflect.TypeOf(EvidenceEntry{}):  {"no_red": true, "changed_after_red": true, "files": true},
 		reflect.TypeOf(EvidenceFile{}):   {"green": true},
 		reflect.TypeOf(TouchedFile{}):    {"sha256": true, "absent": true},
-		reflect.TypeOf(EvidenceTest{}):   {"failed": true, "passed": true},
-		reflect.TypeOf(EvidenceRun{}):    {"tree": true},
+		reflect.TypeOf(EvidenceTest{}):   {"failed": true, "passed": true, "environment_run": true},
+		reflect.TypeOf(EvidenceRun{}):    {"tree": true, "commit": true, "patch": true, "patch_not_stored": true},
 		reflect.TypeOf(Task{}): {
 			"touches":        true,
 			"depends_on":     true,
