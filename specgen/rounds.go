@@ -79,9 +79,9 @@ type stage[T any] struct {
 	reviewPhase, revisionPhase string
 	// review answers the round's findings and how many it dropped before
 	// triage.
-	review func(ctx context.Context, doc T, round, limit int, earlier []Finding) ([]Finding, int, agentrun.Result, error)
-	revise                     func(ctx context.Context, doc T, round, limit int, earlier, findings []Finding) (T, []Disposition, agentrun.Result, error)
-	incomplete                 func(round int, phase, reason string)
+	review     func(ctx context.Context, doc T, round, limit int, earlier []Finding) ([]Finding, int, agentrun.Result, error)
+	revise     func(ctx context.Context, doc T, round, limit int, earlier, findings []Finding) (T, []Disposition, agentrun.Result, error)
+	incomplete func(round int, phase, reason string)
 }
 
 // runStage drives the rounds of one review, and returns the last complete

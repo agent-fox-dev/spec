@@ -299,6 +299,17 @@ func TestReviewTool_TakesARubricOfPRDOrSteering(t *testing.T) {
 	if !r.OK || !ok || got[0].Rubric != "prd" || got[1].Rubric != "steering" {
 		t.Fatalf("result %+v, recorded %+v", r, got)
 	}
+	// A PRD finding has no counterexample, whatever the submission carries.
+	withExample := wellFormed(1)
+	withExample.Counterexample = "x"
+	var kept reviewSink
+	if r := submitReview(t, newReviewTool(&kept, 1, nil, steeringBody), []reviewInput{withExample}); !r.OK {
+		t.Fatalf("turned back: %+v", r)
+	}
+	if got, _ := kept.get(); len(got) != 1 || got[0].Counterexample != "" {
+		t.Errorf("the PRD review recorded %+v; want no counterexample", got)
+	}
+
 	// discrimination is a rubric of the plan review, not of the PRD's.
 	for _, rubric := range []string{"style", "", "discrimination"} {
 		f := wellFormed(3)

@@ -227,10 +227,10 @@ func TestPlanReviewTool_DropsADiscriminationFindingWithNoCounterexample(t *testi
 	kept := discriminationFinding("REQ-1.1", "major")
 	kept.Counterexample = "x"
 	for _, tc := range []struct {
-		name           string
-		submitted      []reviewInput
+		name            string
+		submitted       []reviewInput
 		rubric, example string
-		dropped        int
+		dropped         int
 	}{
 		{"a blank counterexample", []reviewInput{blank, planFinding()}, "zero_decision", "", 1},
 		{"a counterexample", []reviewInput{kept}, "discrimination", "x", 0},

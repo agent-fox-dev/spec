@@ -21,18 +21,7 @@ const maxDiscriminationSeed = 1<<53 - 1
 // discriminationLimit criteria and more than discriminationLimit others.
 // Then seed chooses discriminationLimit of them, the same ones every time.
 func discriminationSample(plan *afspec.PartialSpec, seed uint64) []string {
-	var all []afspec.Criterion
-	if plan != nil && plan.Requirements != nil {
-		for _, r := range plan.Requirements.Requirements {
-			all = append(all, r.Criteria...)
-		}
-	}
-	var others []int
-	for i, c := range all {
-		if !alwaysRead(c) {
-			others = append(others, i)
-		}
-	}
+	all, others := criteriaOf(plan)
 	chosen := map[int]bool{}
 	if needsSample(len(all), len(others)) {
 		gen := rand.New(rand.NewPCG(seed, seed))
@@ -53,22 +42,28 @@ func discriminationSample(plan *afspec.PartialSpec, seed uint64) []string {
 // reads, and the seed it drew them with, nil when the rubric reads every
 // criterion.
 func drawDiscriminationSample(plan *afspec.PartialSpec) ([]string, *uint64) {
-	total, others := 0, 0
-	if plan != nil && plan.Requirements != nil {
-		for _, r := range plan.Requirements.Requirements {
-			for _, c := range r.Criteria {
-				total++
-				if !alwaysRead(c) {
-					others++
-				}
-			}
-		}
-	}
-	if !needsSample(total, others) {
+	if all, others := criteriaOf(plan); !needsSample(len(all), len(others)) {
 		return discriminationSample(plan, 0), nil
 	}
 	seed := rand.Uint64N(maxDiscriminationSeed) + 1
 	return discriminationSample(plan, seed), &seed
+}
+
+// criteriaOf are the plan's criteria in plan order, and the positions of
+// those the rubric does not always read.
+func criteriaOf(plan *afspec.PartialSpec) (all []afspec.Criterion, others []int) {
+	if plan == nil || plan.Requirements == nil {
+		return nil, nil
+	}
+	for _, r := range plan.Requirements.Requirements {
+		all = append(all, r.Criteria...)
+	}
+	for i, c := range all {
+		if !alwaysRead(c) {
+			others = append(others, i)
+		}
+	}
+	return all, others
 }
 
 func alwaysRead(c afspec.Criterion) bool {

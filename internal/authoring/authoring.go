@@ -51,10 +51,7 @@ func Hints(spec *afspec.Spec, profile project.Profile) []afspec.ValidationEntry 
 		return out
 	}
 	out = append(out, VagueWords(spec.Requirements)...)
-	out = append(out, LimitOneSide(spec.Requirements)...)
-	out = append(out, ForAnyNotProperty(spec.Requirements)...)
-	out = append(out, UnwantedShared(spec.Requirements)...)
-	out = append(out, MostlyShared(spec.Requirements)...)
+	out = append(out, CheckShapes(spec.Requirements)...)
 	out = append(out, LineReferences(spec.Tasks)...)
 	out = append(out, ForeignTestCommands(spec.Tasks, profile)...)
 	return out
@@ -151,6 +148,18 @@ func ownCommand(p project.Profile, field string) string {
 	return ""
 }
 
+// CheckShapes are the hints on the shapes of the checks that let a wrong
+// implementation through, in their order: the limits checked on one side,
+// the for-any criteria without a property check, the unwanted criteria that
+// share a check, and a package whose checks are mostly shared.
+func CheckShapes(r *afspec.RequirementsV3Json) []afspec.ValidationEntry {
+	var out []afspec.ValidationEntry
+	out = append(out, LimitOneSide(r)...)
+	out = append(out, ForAnyNotProperty(r)...)
+	out = append(out, UnwantedShared(r)...)
+	return append(out, MostlyShared(r)...)
+}
+
 // limitRe matches a whole number right after a phrase that states a limit.
 // The digits are taken only when no decimal point or comma and another digit
 // follow, so 1.5 and 1,000 are not the limits 1.
@@ -180,13 +189,13 @@ func LimitOneSide(r *afspec.RequirementsV3Json) []afspec.ValidationEntry {
 				if namedNeighbours(pseudocode, n) >= 2 {
 					continue
 				}
-				low := "0"
-				if n > 0 {
-					low = strconv.FormatUint(n-1, 10)
+				values := fmt.Sprintf("%d, %d and %d", n-1, n, n+1)
+				if n == 0 {
+					values = "0 and 1"
 				}
 				out = append(out, hint(CheckLimitOneSide, "requirements.json", c.Id, fmt.Sprintf(
-					"criterion %s states the limit %d, and its check's pseudocode names fewer than two of %s, %d and %d "+
-						"(0 and 1 for N = 0): assert the limit and one past it", c.Id, n, low, n, n+1)))
+					"criterion %s states the limit %d, and its check's pseudocode names fewer than two of %s: "+
+						"assert the limit and one past it", c.Id, n, values)))
 			}
 		}
 	})

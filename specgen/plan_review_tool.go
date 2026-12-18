@@ -91,7 +91,8 @@ func newPlanReviewTool(sink *reviewSink, round int, earlier []Finding, plan *afs
 					problems = append(problems, fmt.Sprintf("finding %d has a counterexample of %d characters, and one is "+
 						"at most %d: name the implementation in fewer words", pos, n, maxCounterexample))
 				}
-				if !places.namesCheck(f.Section) {
+				// A section that names no place at all has its error above.
+				if places.holds(f.Section) && !places.namesCheck(f.Section) {
 					problems = append(problems, fmt.Sprintf("finding %d is a discrimination finding with section %q: a "+
 						"discrimination finding names a criterion id or an execution path id of this plan, whose check it "+
 						"is about", pos, f.Section))

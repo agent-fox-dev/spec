@@ -206,6 +206,8 @@ func TestLimitOneSide_NamesALimitWhoseCheckDoesNotAssertBothSides(t *testing.T) 
 		{name: "case is ignored", action: "accept AT MOST 20 items", pseudocode: "assert accepts(20)", want: []string{"20"}},
 		{name: "a decimal is no whole number", action: "answer within 1.5 seconds", pseudocode: "assert elapsed < 2"},
 		{name: "the limit 0 and one past it", action: "hold at least 0 items", pseudocode: "assert holds(0); assert holds(1)"},
+		{name: "the limit 0 alone", action: "hold at least 0 items", pseudocode: "assert holds(0)", want: []string{"0"}},
+		{name: "a number with a thousands comma", action: "answer within 1,000 ms", pseudocode: "assert elapsed < 999"},
 		{name: "one number stated twice", condition: "the list holds at most 6 items", action: "keep at most 6 of them", pseudocode: "assert len(kept) == 6", want: []string{"6"}},
 		{name: "two numbers, condition then action", condition: "the list holds at most 6 items", action: "keep up to 9 of them", pseudocode: "assert kept", want: []string{"6", "9"}},
 		{name: "no pseudocode", action: "accept at most 20 items", want: []string{"20"}},

@@ -114,6 +114,9 @@ func newReviewTool(sink *reviewSink, round int, earlier []Finding, steering stri
 		schema:   reviewSchema(rubrics, "The PRD section the flaw is in, e.g. 'Goals' or 'Requirements > Rounds'", false),
 		rubrics:  rubrics,
 		steering: steering,
+		// The schema offers no counterexample, and a provider that does not
+		// hold a call to it must not put one in the record.
+		settle: func(f *Finding) { f.Counterexample = "" },
 	}, sink, round, earlier)
 }
 

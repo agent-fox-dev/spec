@@ -100,6 +100,14 @@ func TestDiscriminationSample_ReadsTheFailuresTheSharedAndTwentyOthers(t *testin
 	}
 }
 
+// Another seed chooses other criteria: the seed is what chooses them.
+func TestDiscriminationSample_ChoosesWithItsSeed(t *testing.T) {
+	plan := samplePlan(repeat('o', 40))
+	if one, two := discriminationSample(plan, 1), discriminationSample(plan, 2); slices.Equal(one, two) {
+		t.Errorf("seeds 1 and 2 both chose %v", one)
+	}
+}
+
 func repeat(b byte, n int) string {
 	out := make([]byte, n)
 	for i := range out {

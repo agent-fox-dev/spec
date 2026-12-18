@@ -405,6 +405,19 @@ func TestBuildReview_RecordsTheAnswersAndDerivesTheTotals(t *testing.T) {
 	if sum := plan.FixedCount + plan.ContestedCount + plan.EscalatedCount + plan.DeclinedCount + plan.UnansweredCount; sum != plan.FindingsCount || sum != 6 {
 		t.Errorf("findings %d, the five counts sum to %d; want 6", plan.FindingsCount, sum)
 	}
+	seed := uint64(42)
+	plan.DiscriminationSeed = &seed
+	plan.Rounds[0].Findings[0].Counterexample = "returns a constant"
+	recorded, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"dropped_count":3`, `"discrimination_critical_unresolved_count":2`, `"discrimination_seed":42`,
+		`"dropped":2`, `"counterexample":"returns a constant"`} {
+		if !strings.Contains(string(recorded), key) {
+			t.Errorf("the plan review's record lacks %s: %s", key, recorded)
+		}
+	}
 	raw, err := json.Marshal(review)
 	if err != nil {
 		t.Fatal(err)
@@ -777,8 +790,12 @@ func TestRunPlanRounds_ReadTheSameDiscriminationSampleEveryRound(t *testing.T) {
 				}
 				return
 			}
-			if s := review.DiscriminationSeed; s == nil || *s < 1 || *s > 1<<53-1 {
-				t.Errorf("the seed is %v, want one in 1..2^53-1", s)
+			s := review.DiscriminationSeed
+			if s == nil || *s < 1 || *s > 1<<53-1 {
+				t.Fatalf("the seed is %v, want one in 1..2^53-1", s)
+			}
+			if again := discriminationSample(tc.plan, *s); !slices.Equal(again, first) {
+				t.Errorf("the recorded seed %d chooses %v, not the %v the rounds read", *s, again, first)
 			}
 		})
 	}

@@ -20,11 +20,7 @@ func generatorHints(step afspec.GenerationStep, artifact any) []afspec.Validatio
 	switch a := artifact.(type) {
 	case *afspec.RequirementsV3Json:
 		if step == afspec.StepRequirements {
-			out := authoring.VagueWords(a)
-			out = append(out, authoring.LimitOneSide(a)...)
-			out = append(out, authoring.ForAnyNotProperty(a)...)
-			out = append(out, authoring.UnwantedShared(a)...)
-			return append(out, authoring.MostlyShared(a)...)
+			return append(authoring.VagueWords(a), authoring.CheckShapes(a)...)
 		}
 	case *afspec.TasksV3Json:
 		if step == afspec.StepTasks {
