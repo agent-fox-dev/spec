@@ -264,10 +264,10 @@ func TestUsageErrors(t *testing.T) {
 		})
 	}
 
-	// --all with a form that needs a package, and none, is a call with no
-	// input: the help, and a usage error.
-	if env, code, _ := run(t, "--dir", root, "--all", "--validate"); code != cli.ExitUsage || env.Error == nil || env.Error.Category != "usage" {
-		t.Errorf("--all --validate: code %d, error %+v; want a usage error", code, env.Error)
+	// --all with a form of no package other than those it goes with.
+	if env, code, _ := run(t, "--dir", root, "--all", "--next"); code != cli.ExitUsage || env.Error == nil ||
+		!strings.Contains(env.Error.Message, "--all goes with --list, --render, --migrate or --verify-evidence") {
+		t.Errorf("--all --next: code %d, error %+v; want a usage error naming the forms --all goes with", code, env.Error)
 	}
 }
 

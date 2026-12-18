@@ -628,7 +628,8 @@ after a crash, a kill or a reboot.
   `evidence`, `pass`: the verdict of the check of every package's evidence
   the landing waited for, absent when no package requires evidence. When that
   check found flaky tests (they failed and then passed run again alone),
-  the line holds `flaky`, how many, and `flaky_tests`, each `{spec_dir,
+  the line holds `flaky`, how many tests (one that several packages
+  recorded counted once), and `flaky_tests`, each `{spec_dir,
   test}`; neither key when it found none. A landed package's line also holds
   `gate` and `open_items`, copied as they are from the `AF-Run:` trailer of
   its merge commit (the tip of the base branch after the landing):

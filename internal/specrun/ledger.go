@@ -68,9 +68,14 @@ type flakyTest struct {
 	Test    string `json:"test"`
 }
 
-// withEvidence puts on the line what the check at its landing found.
+// withEvidence puts on the line what the check at its landing found. Flaky
+// counts tests: one that several packages recorded ran once.
 func (l *ledgerLine) withEvidence(c evidenceCheck) {
-	l.Evidence, l.Flaky, l.FlakyTests = c.verdict, len(c.flaky), c.flaky
+	tests := map[string]bool{}
+	for _, f := range c.flaky {
+		tests[f.Test] = true
+	}
+	l.Evidence, l.Flaky, l.FlakyTests = c.verdict, len(tests), c.flaky
 }
 
 // readLedger reads the ledger in dir; a missing ledger is no line, and a line

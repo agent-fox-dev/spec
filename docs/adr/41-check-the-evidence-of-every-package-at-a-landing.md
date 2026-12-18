@@ -30,8 +30,13 @@ not break.
   each package's own. The contract hash, not the status, says a package
   closed its tasks on evidence: a sealed or archived package's record is
   still a claim about the code. A superseded package, and one with no done
-  task, is listed and not run. The tests of the packages that share a
-  runner run in one call of it, each test once.
+  task (`nothing_to_check`), is listed, not run and left out of the
+  overall verdict, so a spec root whose packages have not started passes:
+  nothing of it can have decayed. A done task closed with `--force` or
+  without evidence is something to check, and fails as it does in the
+  one-package form (ADR 35), so that a package checked alone and with the
+  others gets one answer. The tests of the packages that share a runner run
+  in one call of it, each test once.
 - **Every landing waits for it.** `specrun` runs it at every landing and at
   every landing a resumed run finds, whether or not the landing package
   requires evidence, and lands only on `pass`, or on `not_run` with the
@@ -43,13 +48,15 @@ not break.
   `amends_reason`; the cross-spec rule `cross_spec_amends_target` holds each
   to a criterion of a package it depends on, directly or transitively, or
   of a package under `archive/`. While the amending package is `active`,
-  `sealed` or `archived`, a test the earlier package maps only to amended
+  `sealed` or `archived`, wherever it is (a superseded one, moved under
+  `archive/` too, amends nothing), a test the earlier package maps only to amended
   criteria is `amended` and not run. The earlier package is never edited:
   its report lists `amended_by`, its render does not change. Renaming or
   removing a recorded test is an amendment of the criteria it covers.
 - **A test that fails is run again, alone.** When it then passes it is
   `flaky`: counted and listed, and its package does not fail. More than three
-  in one call fail the verdict, since many flaky tests mean the evidence no
+  in one call fail the verdict, a test several packages recorded counted
+  once, since many flaky tests mean the evidence no
   longer says anything. The landed line of `specrun`'s ledger keeps them, in
   `flaky` and `flaky_tests`. The close of a task runs nothing again: a test
   that fails there refuses the close.

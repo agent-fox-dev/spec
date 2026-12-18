@@ -625,11 +625,13 @@ func TestLoop_LandsWithoutEvidenceWhenNoPackageRequiresIt(t *testing.T) {
 	}
 }
 
-// The landed line holds how many tests were flaky in the landing's check, and
-// each of them with its package; neither key when none was.
+// The landed line holds how many tests were flaky in the landing's check, a
+// test two packages recorded counted once, and each of them with its
+// package; neither key when none was.
 func TestLoop_RecordsTheFlakyTestsOnTheLandedLine(t *testing.T) {
 	for name, flaky := range map[string][][2]string{
 		"two flaky tests of two packages": {{".specs/01_a", "./a:TestX"}, {".specs/02_b", "./b:TestZ"}},
+		"one flaky test of two packages":  {{".specs/01_a", "./a:TestX"}, {".specs/02_b", "./a:TestX"}},
 		"none":                            nil,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -652,9 +654,14 @@ func TestLoop_RecordsTheFlakyTestsOnTheLandedLine(t *testing.T) {
 				}
 				return
 			}
-			want := []any{map[string]any{"spec_dir": ".specs/01_a", "test": "./a:TestX"}, map[string]any{"spec_dir": ".specs/02_b", "test": "./b:TestZ"}}
-			if lines[0]["flaky"] != float64(2) || !reflect.DeepEqual(lines[0]["flaky_tests"], want) {
-				t.Errorf("the line's flaky %v, flaky_tests %v; want 2 and %v", lines[0]["flaky"], lines[0]["flaky_tests"], want)
+			var want []any
+			tests := map[string]bool{}
+			for _, f := range flaky {
+				want = append(want, map[string]any{"spec_dir": f[0], "test": f[1]})
+				tests[f[1]] = true
+			}
+			if lines[0]["flaky"] != float64(len(tests)) || !reflect.DeepEqual(lines[0]["flaky_tests"], want) {
+				t.Errorf("the line's flaky %v, flaky_tests %v; want %d, each test once, and %v", lines[0]["flaky"], lines[0]["flaky_tests"], len(tests), want)
 			}
 		})
 	}

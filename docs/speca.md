@@ -176,7 +176,7 @@ empty, except where the table says the empty list is written.
 | `contract_hash` | from the frontmatter: `{"requirements.json": …, "tasks.json": …}`, the SHA-256 of each contract file recorded at activation; absent for a draft and for a package activated before it was recorded |
 | `contract_drift` | for a package with a `contract_hash`: `true` when `requirements.json` or `tasks.json` no longer hashes to it, `false` when both match; absent for a package without one. See [the contract hash](#the-contract-hash) |
 | `evidence_required` | `true` when the package is active and has a `contract_hash`, so that its tasks close on evidence; absent otherwise |
-| `amended_by` | the criteria of the package that later packages amend (format v3 §6.2.1): one entry per amended criterion, in criterion order, `{criterion, by}`, `by` the amending criteria (`06:REQ-1.1`) in spec order. Amending packages are those `active`, `sealed` or `archived` under the spec root and every package under `archive/`. Absent when none is amended; `spec.md` does not show it |
+| `amended_by` | the criteria of the package that later packages amend (format v3 §6.2.1): one entry per amended criterion, in criterion order, `{criterion, by}`, `by` the amending criteria (`06:REQ-1.1`) in spec order. Amending packages are those `active`, `sealed` or `archived`, under the spec root or under `archive/`; a draft or a superseded package amends nothing. Absent when none is amended; `spec.md` does not show it |
 | `evidence_summary` | for a package that requires evidence, six counts of its record: `done_tasks`; `forced`, the tasks closed with `--force`; `no_red`, the exempt entries; `changed_after_red`, the entries that declare a changed test file; `files_unnamed`, the entries of implement tasks that name no `files`; `tests_without_failing_run`, the distinct tests of implement tasks never recorded failing. Absent otherwise |
 | `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, and `forced`, the time of a close with `--force`, when the task was closed so. `[]` when the plan has none |
 | `task_counts` | `pending`, `in_progress`, `done`, `dropped` and `total`, the number of tasks, the integration task among them. A task whose state is none of the four (the package then does not validate) is in the total and in no count |
@@ -773,12 +773,13 @@ The tests of the packages that share a runner (the `go test` of the
 repository, or one package's `evidence_tests`) are run in one call of that
 runner, each test once, its status counted for every task and package that
 recorded it. A test that does not pass is run again alone, as above, and the
-budget of three flaky tests holds over the whole call.
+budget of three flaky tests holds over the whole call, a test several
+packages recorded counted once.
 
 | Field | Meaning |
 |---|---|
-| `verdict` | `fail` when a package is `fail` or more than three tests are flaky; otherwise `not_run` when a package is `not_run` or no package counts; otherwise `pass`. A package that is `nothing_to_check` or `superseded` does not count |
-| `reason` | with `not_run`: `no package requires evidence` when no package was activated with a contract hash, else which packages could not be checked; with a `fail` the flaky tests caused, as above |
+| `verdict` | `fail` when a package is `fail` or more than three tests are flaky; otherwise `not_run` when a package is `not_run`, or when no package requires evidence; otherwise `pass`. A package that is `nothing_to_check` or `superseded` does not count, so a spec root whose packages have not started their work passes: nothing of it can have decayed |
+| `reason` | with `not_run`: `no package requires evidence` when no package was activated with a contract hash, else the packages that could not be checked; with a `fail` the flaky tests caused, as above |
 | `packages` | each package that requires evidence, in number order, the spec root's first: `spec_dir`, `spec_id`, `verdict`, `reason`, `counts` and `tasks`, as the one-package form gives them. A package's own `verdict` is also `nothing_to_check` when it has no done task to check, and `superseded` for a superseded package; neither runs a test. A package that cannot be read, or whose runner cannot start or outruns `--timeout`, is `not_run` with the reason, and the others are still checked |
 | `flaky` | every flaky test of every package, `{spec_dir, test}` |
 

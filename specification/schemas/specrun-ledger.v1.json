@@ -15,7 +15,7 @@
     "resumed_from": { "$ref": "#/$defs/run_id", "description": "On a line that records what a session of an earlier run did, a landing or a repair found on restart: the run that started the step, whose directory holds the step's files." },
     "claude_session_id": { "type": "string", "minLength": 1, "description": "The first session_id of the step's claude stream, which claude --resume takes. Absent when the stream gave none, and on a line with resumed_from." },
     "evidence": { "type": "string", "const": "pass", "description": "On the line of a landed package: the verdict of speca --verify-evidence --all on the base branch, the evidence of every package that requires it, which the landing waits for. Absent when no package requires evidence." },
-    "flaky": { "type": "integer", "minimum": 1, "description": "On the line of a landed package: how many tests the check of every package's evidence found flaky, failing and then passing when run again alone. Absent when it found none." },
+    "flaky": { "type": "integer", "minimum": 1, "description": "On the line of a landed package: how many tests the check of every package's evidence found flaky, failing and then passing when run again alone, a test several packages recorded counted once. Absent when it found none." },
     "flaky_tests": {
       "type": "array",
       "items": {

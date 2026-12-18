@@ -3,7 +3,7 @@ package envelope
 // EvidenceCheck is the answer of speca's verify form: every test recorded as
 // evidence for a done task, run again on the tree as it is.
 type EvidenceCheck struct {
-	Verdict string              `json:"verdict" description:"pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky, not_run when no done task has evidence or the tests could not be run"`
+	Verdict string              `json:"verdict" description:"pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky (a test several packages recorded counted once), not_run when no done task has evidence or the tests could not be run"`
 	Reason  string              `json:"reason,omitempty" description:"not_run: why no test was checked; fail: why when more than 3 flaky tests caused it; absent otherwise"`
 	Tasks   []EvidenceCheckTask `json:"tasks" description:"each done task that has evidence, in plan order, with its tests' statuses, and in a package that requires evidence each done task that cannot be verified; [] when none was checked"`
 	Counts  EvidenceCounts      `json:"counts" description:"how many of the tasks' tests have each status, a test counted once for every entry that records it"`
@@ -14,8 +14,8 @@ type EvidenceCheck struct {
 // The verdicts of a package in the --all form that do not count in its
 // overall verdict.
 const (
-	// EvidenceVerdictNothingToCheck is a package no done task of which holds
-	// evidence or cannot be verified: nothing of it can have decayed.
+	// EvidenceVerdictNothingToCheck is a package with no done task: nothing
+	// of it can have decayed.
 	EvidenceVerdictNothingToCheck = "nothing_to_check"
 	// EvidenceVerdictSuperseded is a package another one replaced.
 	EvidenceVerdictSuperseded = "superseded"
@@ -42,7 +42,7 @@ type EvidenceFlakyTest struct {
 // EvidenceCheckAll is the answer of speca --verify-evidence --all: the
 // evidence of every package that requires it, checked at once.
 type EvidenceCheckAll struct {
-	Verdict  string                 `json:"verdict" description:"fail when a package is fail or more than 3 tests are flaky, else not_run when one is not_run or none counts, else pass; a package that is nothing_to_check or superseded does not count"`
+	Verdict  string                 `json:"verdict" description:"fail when a package is fail or more than 3 tests are flaky, else not_run when one is not_run or no package requires evidence, else pass; a package that is nothing_to_check or superseded does not count"`
 	Reason   string                 `json:"reason,omitempty" description:"not_run: why; fail: why when the flaky tests caused it; absent otherwise"`
 	Packages []EvidenceCheckPackage `json:"packages" description:"each package that requires evidence, in the order of speca --list --all; [] when none does"`
 	Flaky    []EvidenceFlakyTest    `json:"flaky" description:"each test that did not pass and then passed when run again alone, with its package; [] when none"`
@@ -53,7 +53,7 @@ type EvidenceCheckAll struct {
 type EvidenceCheckPackage struct {
 	SpecDir string              `json:"spec_dir" description:"the package's directory, as a path from the repository"`
 	SpecID  string              `json:"spec_id" description:"the package's spec id"`
-	Verdict string              `json:"verdict" description:"pass, fail and not_run as the one-package form answers them; nothing_to_check for a package no done task of which holds evidence, superseded for a superseded one"`
+	Verdict string              `json:"verdict" description:"pass, fail and not_run as the one-package form answers them; nothing_to_check for a package with no done task, superseded for a superseded one"`
 	Reason  string              `json:"reason,omitempty" description:"not_run: why the package was not checked; absent otherwise"`
 	Counts  EvidenceCounts      `json:"counts" description:"how many of its tests have each status; all 0 when none ran"`
 	Tasks   []EvidenceCheckTask `json:"tasks" description:"its done tasks with their tests' statuses, as the one-package form lists them; [] when none was checked"`

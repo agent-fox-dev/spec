@@ -443,7 +443,7 @@ func TestOverallVerdict_FailsBeforeNotRunAndLeavesOutWhatDoesNotCount(t *testing
 		switch {
 		case slices.Contains(counted, "fail"):
 			want = "fail"
-		case slices.Contains(counted, "not_run") || len(counted) == 0:
+		case slices.Contains(counted, "not_run"):
 			want = "not_run"
 		}
 		if got := overallVerdict(list); got != want {
@@ -471,12 +471,17 @@ func TestVerifyEvidence_AllRunsATestOnceForEveryRunnerThatRunsIt(t *testing.T) {
 	a.answer(t, "two", map[string][]string{"./a:TestShared": {"pass"}})
 
 	check, _ := a.verifyAll(t)
+	// One call of the first command for the three packages' tests, each
+	// test once, then ./a:TestShared alone again, since it failed.
 	calls := a.calls(t, "one")
-	if len(calls) == 0 {
-		t.Fatal("the first command was not called")
+	if len(calls) != 2 {
+		t.Fatalf("the first command's calls %v; want two", calls)
 	}
-	if n := slices.Index(calls[0], "./a:TestShared"); n < 0 || slices.Index(calls[0][n+1:], "./a:TestShared") >= 0 {
-		t.Errorf("the first command's first call %v; want ./a:TestShared once", calls[0])
+	if n := slices.Index(calls[0], "./a:TestShared"); n < 0 || slices.Index(calls[0][n+1:], "./a:TestShared") >= 0 || !slices.Contains(calls[0], "./a:TestA") {
+		t.Errorf("the first command's first call %v; want ./a:TestShared once and ./a:TestA", calls[0])
+	}
+	if slices.Contains(calls[1], "./a:TestA") || !slices.Contains(calls[1], "./a:TestShared") {
+		t.Errorf("the first command's second call %v; want ./a:TestShared alone", calls[1])
 	}
 	if got := a.calls(t, "two"); len(got) != 1 {
 		t.Errorf("the second command's calls %v; want one", got)
@@ -519,6 +524,15 @@ func TestVerifyEvidence_AllListsWhatItDoesNotRun(t *testing.T) {
 			}
 			if check.Verdict != "pass" {
 				t.Errorf("verdict %q; want pass", check.Verdict)
+			}
+
+			// Alone, it leaves nothing that can have decayed: the call
+			// passes, not to stop a landing before any work is done.
+			if err := os.RemoveAll(filepath.Join(a.root, ".specs", "06_b")); err != nil {
+				t.Fatal(err)
+			}
+			if check, _ := a.verifyAll(t); check.Verdict != "pass" || len(check.Packages) != 1 || check.Packages[0].Verdict != tc.verdict {
+				t.Errorf("the call over 05 alone %+v; want pass, 05 %s", check, tc.verdict)
 			}
 		})
 	}
@@ -673,10 +687,15 @@ func TestVerifyEvidence_FailsWhenMoreThanThreeTestsAreFlaky(t *testing.T) {
 					a.pkg(t, "05_a", cmd, entry{Covers: "REQ-1.1", Tests: tests})
 				}
 
+				if all && n == 3 {
+					// A test two packages recorded is one test.
+					a.pkg(t, "07_c", cmd, entry{Covers: "REQ-1.1", Tests: tests})
+				}
+
 				got := a.verifyBoth(t, all)
 				if n == 3 {
-					if got.verdict != "pass" || len(got.flaky) != 3 {
-						t.Errorf("verdict %q, flaky %v; want pass with 3 flaky", got.verdict, got.flaky)
+					if got.verdict != "pass" || len(got.flaky) < 3 {
+						t.Errorf("verdict %q, flaky %v; want pass with 3 flaky tests", got.verdict, got.flaky)
 					}
 					return
 				}
@@ -721,12 +740,12 @@ func checkedTest(p envelope.EvidenceCheckPackage, test string) envelope.Evidence
 	return envelope.EvidenceCheckTest{}
 }
 
-// A test that the package's evidence maps only to criteria that an active or
-// sealed package amends is not run and is listed amended, naming the
+// A test that the package's evidence maps only to criteria that an active,
+// sealed or archived package amends is not run and is listed amended, naming the
 // amending criteria; a test also mapped to a criterion that is not amended
 // runs. The amendments of a draft or a superseded package amend nothing.
 func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
-	for _, status := range []string{"active", "sealed", "draft", "superseded"} {
+	for _, status := range []string{"active", "sealed", "archived", "draft", "superseded"} {
 		for _, all := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, all %v", status, all), func(t *testing.T) {
 				a := newAllRoot(t)
@@ -739,6 +758,13 @@ func TestVerifyEvidence_ListsTheTestsOfAnAmendedCriterionAmended(t *testing.T) {
 					activate(t, later)
 					if status != "active" {
 						setFrontmatterStatus(t, later, status)
+					}
+					if status == "archived" || status == "superseded" {
+						moved := filepath.Join(filepath.Dir(later), "archive", filepath.Base(later))
+						mustMkdir(t, filepath.Dir(moved))
+						if err := os.Rename(later, moved); err != nil {
+							t.Fatal(err)
+						}
 					}
 				}
 

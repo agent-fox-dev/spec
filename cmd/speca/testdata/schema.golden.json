@@ -1713,7 +1713,7 @@
             "properties": {
               "verdict": {
                 "type": "string",
-                "description": "pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky, not_run when no done task has evidence or the tests could not be run"
+                "description": "pass when every test is pass or flaky, fail when one is not, a task is unverified or more than 3 tests are flaky (a test several packages recorded counted once), not_run when no done task has evidence or the tests could not be run"
               },
               "reason": {
                 "type": "string",
@@ -1867,7 +1867,7 @@
             "properties": {
               "verdict": {
                 "type": "string",
-                "description": "fail when a package is fail or more than 3 tests are flaky, else not_run when one is not_run or none counts, else pass; a package that is nothing_to_check or superseded does not count"
+                "description": "fail when a package is fail or more than 3 tests are flaky, else not_run when one is not_run or no package requires evidence, else pass; a package that is nothing_to_check or superseded does not count"
               },
               "reason": {
                 "type": "string",
@@ -1889,7 +1889,7 @@
                     },
                     "verdict": {
                       "type": "string",
-                      "description": "pass, fail and not_run as the one-package form answers them; nothing_to_check for a package no done task of which holds evidence, superseded for a superseded one"
+                      "description": "pass, fail and not_run as the one-package form answers them; nothing_to_check for a package with no done task, superseded for a superseded one"
                     },
                     "reason": {
                       "type": "string",

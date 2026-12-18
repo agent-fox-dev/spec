@@ -108,7 +108,10 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 		verdicts = append(verdicts, p.check.Verdict)
 	}
 	all.Verdict = overallVerdict(verdicts)
-	if all.Verdict == envelope.GateVerdictNotRun {
+	switch {
+	case len(listed) == 0:
+		all.Verdict, all.Reason = envelope.GateVerdictNotRun, noPackageRequiresEvidence
+	case all.Verdict == envelope.GateVerdictNotRun:
 		all.Reason = notRunReason(listed)
 	}
 	if reason := flakyBudget(all.Flaky); reason != "" {
@@ -119,8 +122,9 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 
 // overallVerdict is the verdict of the --all form over the packages' own: fail
 // when one is fail, else not_run when one is not_run, else pass. A package
-// with nothing to check, or superseded, does not count, and with none that
-// counts nothing was checked.
+// with nothing to check, or superseded, does not count: one that has not
+// started its work has nothing that can have decayed, and counting it would
+// stop every landing before its first task.
 func overallVerdict(verdicts []string) string {
 	counted := slices.DeleteFunc(slices.Clone(verdicts), func(v string) bool {
 		return v == envelope.EvidenceVerdictNothingToCheck || v == envelope.EvidenceVerdictSuperseded
@@ -128,38 +132,36 @@ func overallVerdict(verdicts []string) string {
 	switch {
 	case slices.Contains(counted, envelope.GateVerdictFail):
 		return envelope.GateVerdictFail
-	case len(counted) == 0 || slices.Contains(counted, envelope.GateVerdictNotRun):
+	case slices.Contains(counted, envelope.GateVerdictNotRun):
 		return envelope.GateVerdictNotRun
 	}
 	return envelope.GateVerdictPass
 }
 
 // flakyBudget is the reason a call with more than maxFlaky flaky tests
-// fails, naming each of them; "" within the budget.
+// fails, naming each of them; "" within the budget. A test several packages
+// recorded ran once, and is one test.
 func flakyBudget(list []envelope.EvidenceFlakyTest) string {
-	if len(list) <= maxFlaky {
+	var names []string
+	for _, f := range list {
+		if !slices.Contains(names, f.Test) {
+			names = append(names, f.Test)
+		}
+	}
+	if len(names) <= maxFlaky {
 		return ""
 	}
-	names := make([]string, len(list))
-	for i, f := range list {
-		names[i] = f.Test
-	}
-	return fmt.Sprintf("%d tests are flaky, more than %d: %s", len(list), maxFlaky, strings.Join(names, ", "))
+	return fmt.Sprintf("%d tests are flaky, more than %d: %s", len(names), maxFlaky, strings.Join(names, ", "))
 }
 
-// notRunReason says why the --all form checked nothing it could answer for.
+// notRunReason names the packages whose evidence the --all form could not
+// check.
 func notRunReason(listed []*verified) string {
-	if len(listed) == 0 {
-		return noPackageRequiresEvidence
-	}
 	var names []string
 	for _, p := range listed {
 		if p.check.Verdict == envelope.GateVerdictNotRun {
 			names = append(names, p.name)
 		}
-	}
-	if len(names) == 0 {
-		return "no package that requires evidence has a done task to check"
 	}
 	return "the evidence of " + strings.Join(names, ", ") + " could not be checked"
 }
@@ -263,14 +265,14 @@ func cmpSpecID(a, b string) int {
 
 // amendments maps each criterion that a package of the spec root or of
 // archive/ amends, as "<spec id>:REQ-N.M", to the criteria that amend it, in
-// spec order. Only the amends of a package that is active or sealed, or
-// archived or under archive/, count: a test stops counting once the package that replaces its
-// criterion is committed to, and a draft or superseded one is not. A
-// package that does not load amends nothing.
+// spec order. Only the amends of a package that is active, sealed or
+// archived count, wherever it is: a test stops counting once the package
+// that replaces its criterion is committed to, and a draft is not; a
+// superseded one, moved under archive/ too, was replaced in turn. A package
+// that does not load amends nothing.
 func (c *call) amendments() map[string][]string {
 	var specs []*afspec.Spec
 	for _, root := range []string{c.specsDir, filepath.Join(c.specsDir, "archive")} {
-		archived := root != c.specsDir
 		names, _ := specpkg.List(root)
 		for _, name := range names {
 			spec, err := afspec.LoadSpec(filepath.Join(root, name))
@@ -280,10 +282,6 @@ func (c *call) amendments() map[string][]string {
 			switch afspec.PrdFrontmatterV3JsonStatus(spec.Status) {
 			case afspec.PrdFrontmatterV3JsonStatusActive, afspec.PrdFrontmatterV3JsonStatusSealed, afspec.PrdFrontmatterV3JsonStatusArchived:
 				specs = append(specs, spec)
-			default:
-				if archived {
-					specs = append(specs, spec)
-				}
 			}
 		}
 	}
