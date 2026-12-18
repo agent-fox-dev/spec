@@ -227,6 +227,10 @@ func copyFile(from, to string) error {
 		return err
 	}
 	defer in.Close()
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
 	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
@@ -235,5 +239,12 @@ func copyFile(from, to string) error {
 		_ = out.Close()
 		return err
 	}
-	return out.Close()
+	if err := out.Close(); err != nil {
+		return err
+	}
+	// The copy keeps the index's time: git reads again a file whose entry is
+	// no older than the index, since a change in that same moment leaves its
+	// stat as it was. A copy made later would have git trust that stat, and
+	// miss a file rewritten in place to the same size.
+	return os.Chtimes(to, info.ModTime(), info.ModTime())
 }
