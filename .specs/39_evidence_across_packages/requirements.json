@@ -1,0 +1,384 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "39",
+  "spec_name": "evidence_across_packages",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Check the evidence of every package at once",
+      "rationale": "Evidence that decays when a later package changes the code is only noticed by a check that reads every package.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "speca --verify-evidence --all is called",
+          "action": "run the recorded tests of every done task of every package under the spec root and under archive/ that requires evidence, and answer one entry per such package and one overall verdict, writing nothing",
+          "contract": "exit code 0; result.evidence_check_all holds verdict, packages in the order of speca --list --all, each {spec_dir, spec_id, verdict, reason, counts, tasks} as the one-package form gives them, and flaky; a package that requires no evidence has no entry; with no package that requires evidence, verdict not_run with the reason \"no package requires evidence\" and packages []; no file of the repository changes",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a spec root holding package A, active with a contract_hash and a done task whose evidence passes; package B under archive/, requiring evidence, with a done task whose one test fails; package C, which requires no evidence; a stub evidence command that prints the statuses it is told"
+            ],
+            "pseudocode": "new test TestVerifyEvidence_AllChecksEveryPackageThatRequiresEvidence in cmd/speca/verify_test.go: before = snapshot(root); env, code = run('--dir', root, '--verify-evidence', '--all'); assert code == 0; c = result.evidence_check_all; assert [p.spec_id for p in c.packages] == [A, B]; assert A.verdict == pass and B.verdict == fail with the failing test's status fail; assert c.verdict == fail; assert snapshot(root) == before; then with C alone in the root: assert verdict not_run, reason 'no package requires evidence', packages []"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "ubiquitous",
+          "action": "for any list of package verdicts, answer the overall verdict fail when any package is fail, else not_run when any is not_run, else pass, leaving out every package whose verdict is nothing_to_check or superseded",
+          "contract": "an empty list, or one of only nothing_to_check and superseded entries, gives not_run",
+          "check": {
+            "kind": "property",
+            "setup": [
+              "lists of 0 to 12 verdicts drawn from pass, fail, not_run, nothing_to_check and superseded, in random order"
+            ],
+            "pseudocode": "new test in cmd/speca/verify_test.go over the generated lists: v = overallVerdict(list); counted = [x for x in list if x not in {nothing_to_check, superseded}]; assert v == fail iff fail in counted; assert v == not_run iff fail not in counted and (not_run in counted or counted is empty); assert v == pass otherwise; assert the verdict does not change when the list is shuffled"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "event_driven",
+          "condition": "one test identifier is recorded by several tasks or several packages whose tests the same runner runs",
+          "action": "run that test once and count its status for every task and package that recorded it, with one runner call for each distinct runner",
+          "contract": "the stub evidence command is called once per distinct evidence_tests command, and every package of a Go module without one shares one call of the built-in Go runner; the test appears once in that call's arguments; each recording entry shows the same status",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "packages A and B with the same evidence_tests command, both recording ./a:TestShared, and package D with another command recording ./a:TestShared; each stub command appends its arguments to a file"
+            ],
+            "pseudocode": "in cmd/speca/verify_test.go: run --verify-evidence --all; assert the first command's argument file holds one call whose arguments name ./a:TestShared once, and the second command's file holds one call; assert the status of ./a:TestShared is the same in A's and B's entries and A's and B's counts each count it"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "state_driven",
+          "condition": "a package that requires evidence is superseded, or has no done task that holds evidence",
+          "action": "list it with the verdict superseded or nothing_to_check, run none of its tests, and leave it out of the overall verdict",
+          "contract": "the entry's verdict is superseded for a package whose status is superseded and nothing_to_check for one with nothing to check, its tasks are [] and its counts all 0; the stub command is never given its tests",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/verify_test.go, a table over {package A superseded, package A with every task pending}, beside package B whose evidence passes: run --verify-evidence --all; assert A's entry verdict is superseded or nothing_to_check, tasks [] and counts zero; assert the stub never received A's tests; assert the overall verdict is pass"
+          }
+        },
+        {
+          "id": "REQ-1.5",
+          "pattern": "unwanted",
+          "condition": "a package cannot be read, or has no runner (no go.mod and no evidence_tests), or its runner cannot start or is still running at --timeout",
+          "action": "list that package not_run with the reason, go on to run the tests of every other package, and answer the overall verdict not_run unless another package is fail",
+          "contract": "the entry's verdict is not_run and its reason names the load error, \"no go.mod and no evidence_tests\", the command that could not start, or the timeout; exit code 0; the other packages' entries carry their own verdicts",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/verify_test.go beside TestVerifyEvidence_AnswersNotRunWhenNothingCanBeChecked, a table over package A's fault {requirements.json that is not JSON; no evidence_tests in a root without go.mod; an evidence command naming a program that does not exist; a command that sleeps past --timeout 1s}, beside package B whose evidence passes: assert A.verdict not_run with a reason naming the fault; assert B.verdict pass; assert overall not_run and exit code 0; and with B failing: assert overall fail"
+          }
+        },
+        {
+          "id": "REQ-1.6",
+          "pattern": "unwanted",
+          "condition": "--all is given with a package, or with any form other than --verify-evidence and --list and --render and --migrate",
+          "action": "refuse the call as a usage error and run nothing",
+          "contract": "exit code 2, error.category usage; no runner is started",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestUsageErrors in cmd/speca/main_test.go: the rows '16 --verify-evidence --all', '--all --gate task', '--all --validate' each give exit code 2 and category usage; extends TestUsageErrors_AcceptEveryWellFormedTaskCall or its sibling for forms: '--verify-evidence --all' and '--verify-evidence --all --timeout 5m' are accepted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "A landing checks every package's evidence",
+      "rationale": "The audit's decayed evidence was broken by later packages; the landing is the last point where the loop can see it.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "event_driven",
+          "condition": "a session has ended and the landing checks hold",
+          "action": "run speca --verify-evidence --all, with speca from the PATH and the repository's root as its directory, before recording the package landed, whether or not the landing package requires evidence, and on the overall verdict pass record it landed with evidence pass on its ledger line",
+          "contract": "the fake speca is called with exactly the arguments [--verify-evidence --all] in the root; the landed line holds evidence \"pass\"",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a repository with one open package, the fake session that lands it, and a fake speca that records its arguments and directory and prints an evidence_check_all with the verdict it is told"
+            ],
+            "pseudocode": "extends TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands in internal/specrun/loop_test.go: a table over {a package with contract_hash, a package without}: the fake speca answers pass; assert its recorded arguments == ['--verify-evidence', '--all'] and directory == root; assert the landed line's evidence == 'pass'"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "unwanted",
+          "condition": "that call answers the overall verdict fail",
+          "action": "stop the loop with the reason evidence failed, naming every package with every test of it that is not pass and every unverified task, and record nothing as landed",
+          "contract": "the stop's text holds, for each fault, \"<spec_dir>: <test> is <status> (task N, <covers>)\" or \"<spec_dir>: task N is unverified (<why>)\", a fault of another package named with that package's spec_dir; for a fail the flaky budget caused, the reason of the check; no landed line",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "extends TestLoop_StopsWhenTheEvidenceDoesNotHold in internal/specrun/loop_test.go: the fake speca answers fail with package .specs/05_x holding ./a:TestX fail on task 2, REQ-1.1, and package .specs/06_y holding task 1 unverified forced; assert reason == 'evidence failed'; assert the stop holds '.specs/05_x: ./a:TestX is fail (task 2, REQ-1.1)' and '.specs/06_y: task 1 is unverified (forced)'; with a fail whose reason names five flaky tests and no failing test: assert the stop holds that reason; assert no landed line"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "speca is not on the PATH, exits with a code other than 0, prints no envelope with an evidence_check_all, answers not_run for another reason than that no package requires evidence, or is still running after 30 minutes",
+          "action": "stop the loop with the reason evidence not run and what speca gave as its reason or how the call failed, and record nothing as landed",
+          "contract": "reason \"evidence not run\" with the cause in the stop's text; the process group of a call still running is ended; no landed line",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "extends TestLoop_StopsWhenTheEvidenceCannotBeChecked in internal/specrun/loop_test.go, the same table with the fake speca answering for --all: {absent from PATH; exits 1 with an error envelope; prints 'not json'; prints an envelope with evidence_check and no evidence_check_all; answers not_run with reason 'no runner'; sleeps past the limit}: assert reason 'evidence not run' and the cause; assert no landed line"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "event_driven",
+          "condition": "that call answers not_run with the reason that no package requires evidence",
+          "action": "record the landing without an evidence verdict, as before this change for a package that requires none",
+          "contract": "the landed line has no evidence key and the loop goes on to the next package",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go beside the test above: the fake speca answers not_run with reason 'no package requires evidence' and packages []; assert the package is recorded landed with no evidence key and the loop goes on"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "event_driven",
+          "condition": "a run starts and finds a step of an earlier run whose landing checks hold and which is not yet recorded landed",
+          "action": "make the same call and apply the same outcomes before recording it",
+          "contract": "the fake speca is called with [--verify-evidence --all]; pass gives a landed line with resumed_from and evidence pass; fail stops with evidence failed",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "extends TestState_VerifiesTheEvidenceOfALandingItFinds in internal/specrun/state_test.go: assert the fake speca's recorded arguments are ['--verify-evidence', '--all'] for the pass and the fail rows, and the outcomes are as before"
+          }
+        },
+        {
+          "id": "REQ-2.6",
+          "pattern": "event_driven",
+          "condition": "specrun --dry-run is called",
+          "action": "name speca --verify-evidence --all in what the step would do, and start no process",
+          "contract": "the next step's text names \"speca --verify-evidence --all\" for every package; the fake speca records no call",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "extends TestLoop_DryRunNamesTheEvidenceCheck in internal/specrun/loop_test.go: assert the step names 'speca --verify-evidence --all' for a package with contract_hash and for one without; assert the fake speca recorded no call"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "A later package says which earlier criteria it changes",
+      "rationale": "A later package that changes a behaviour on purpose must not leave the earlier package's evidence failing as if it were a regression.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "unwanted",
+          "condition": "an entry of a criterion's amends names a criterion that does not exist, or a package that this one does not depend on directly or transitively and that is not under archive/, or this package itself",
+          "system": "afspec",
+          "action": "report the amending package invalid with the cross-spec error cross_spec_amends_target",
+          "contract": "an error {check: cross_spec_amends_target, artifact: requirements.json, entity: the amending package's spec id} whose message names the criterion and the entry; the earlier package's verdict is unchanged",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "packages 05 and 06 in the spec root, 07 depending on 06 which depends on 05, 03 under archive/, and 08 depending on nothing"
+            ],
+            "pseudocode": "in afspec/validate_test.go beside TestValidateCrossSpec_ReportsEachBrokenRule, a table over 07's REQ-1.1 amends: {'06:REQ-1.1' (direct), '05:REQ-1.1' (transitive), '03:REQ-1.1' (archived)} give no error; {'08:REQ-1.1' (no dependency), '06:REQ-9.9' (no such criterion), '07:REQ-1.2' (itself), '99:REQ-1.1' (no package)} each give one cross_spec_amends_target error for 07 naming the entry; and through internal/specpkg.Verdict, extending TestCrossSpec_KeepsTheFindingsThatConcernTheSpec, the archived target resolves from archive/"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "event_driven",
+          "condition": "either verify form reads a test that an earlier package's evidence maps only to criteria that an active or sealed or archived package amends",
+          "action": "not run that test and list it amended, naming the amending criteria, while a test also mapped to a criterion that is not amended runs",
+          "contract": "the test's status is amended with amended_by [\"<spec id>:REQ-N.M\", …]; counts.amended counts it; it does not make its package fail; amends of a draft or superseded package amend nothing",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "package 05 with a done task whose entries map ./a:TestOld to REQ-1.1 alone and ./a:TestBoth to REQ-1.1 and REQ-1.2, and a stub command that fails both; package 06 depending on 05 whose REQ-2.1 amends 05:REQ-1.1"
+            ],
+            "pseudocode": "in cmd/speca/verify_test.go, a table over 06's status {active, sealed, draft, superseded} and over the form {'05 --verify-evidence', '--verify-evidence --all'}: for active and sealed assert ./a:TestOld has status amended with amended_by ['06:REQ-2.1'] and the stub never received it, and ./a:TestBoth ran with status fail; for draft and superseded assert ./a:TestOld ran with status fail"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "event_driven",
+          "condition": "speca <package> reports on a package some of whose criteria are amended",
+          "action": "report amended_by, one entry per amended criterion in criterion order with its amending criteria in spec order, and leave the package's spec.md as it was",
+          "contract": "result.amended_by is [{criterion: \"REQ-1.1\", by: [\"06:REQ-2.1\", \"07:REQ-1.3\"]}]; absent when nothing is amended; spec.md is byte for byte unchanged",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in cmd/speca/report_test.go beside TestReport_ShowsEachTasksEvidence: 05 with REQ-1.1 amended by 07:REQ-1.3 and 06:REQ-2.1 and REQ-1.2 by none: assert amended_by == [{REQ-1.1, [06:REQ-2.1, 07:REQ-1.3]}]; assert spec.md's bytes before and after the report are equal; a package amended by nothing has no amended_by key"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "A test that fails and then passes is reported as flaky",
+      "rationale": "A test that fails once and passes alone is neither a regression nor a pass, and many of them mean the evidence says nothing.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "event_driven",
+          "condition": "either verify form runs a recorded test whose status is not pass",
+          "action": "run that test once more, alone, and when it passes give it the status flaky, list it in flaky with its package and count it, without making its package fail; when it does not pass, keep the status of its first run",
+          "contract": "the second runner call is given that test alone; result.evidence_check.flaky (one package) or result.evidence_check_all.flaky lists {spec_dir, test}; counts.flaky counts it; the package's verdict is pass when every other test passes",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a stub evidence command that reads, per test, a list of statuses to answer in turn, and appends each call's arguments to a file"
+            ],
+            "pseudocode": "new test in cmd/speca/verify_test.go, a table over a test's statuses: {[fail, pass] -> flaky, listed, counts.flaky 1, verdict pass; [fail, fail] -> fail, not listed; [error, missing] -> error; [pass] -> pass with one call}: assert the second call's arguments name that test alone; run the same table through '--verify-evidence --all' and assert the flaky entry names the package's spec_dir"
+          }
+        },
+        {
+          "id": "REQ-4.2",
+          "pattern": "unwanted",
+          "condition": "more than 3 tests are flaky in one call of either verify form",
+          "action": "answer the verdict fail with a reason that names every flaky test",
+          "contract": "verdict fail; reason \"<n> tests are flaky, more than 3: <test>, <test>, …\"; with 3 flaky tests and every other test passing the verdict is pass",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/verify_test.go, a table over the number of tests that answer [fail, pass]: 3 gives verdict pass with 3 flaky; 4 gives verdict fail whose reason holds '4 tests are flaky, more than 3' and each of the four tests; in the one-package form and in --all, with the 4 spread over two packages"
+          }
+        },
+        {
+          "id": "REQ-4.3",
+          "pattern": "event_driven",
+          "condition": "specrun records a landing whose evidence check listed flaky tests",
+          "system": "specrun",
+          "action": "write the number of flaky tests and each with its package into the landed line of the ledger",
+          "contract": "the landed line holds flaky (an integer) and flaky_tests [{spec_dir, test}], both absent when there are none; the line validates against specification/schemas/specrun-ledger.v1.json",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go beside TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands: the fake speca answers pass with two flaky tests of two packages; assert the landed line's flaky == 2 and flaky_tests names both with their spec_dir; with none, assert neither key is on the line; extends TestLedger_AndTheRunRecordMatchTheirSchemas in internal/specrun/ledger_test.go with a line carrying both"
+          }
+        },
+        {
+          "id": "REQ-4.4",
+          "pattern": "unwanted",
+          "condition": "a test of the task does not pass when speca <package> --task N --state done runs the task's tests",
+          "action": "refuse the close without running that test again",
+          "contract": "the close is refused as before this change; the stub command is called once for the close's tests",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "extends TestTask_RefusesToCloseATaskWithoutItsEvidence in cmd/speca/task_test.go: the stub answers [fail, pass] for a test of the task; assert the close is refused naming the test and the stub's argument file holds exactly one call"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-5",
+      "title": "The format stays version 3",
+      "rationale": "Every package written before this change must keep its verdict.",
+      "system": "afspec",
+      "criteria": [
+        {
+          "id": "REQ-5.1",
+          "pattern": "ubiquitous",
+          "action": "give every package that validated before this change the same verdict, and accept as valid a criterion that carries amends and amends_reason",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestValidate_TakesTheEvidenceAndTheContractHashAsOptional in afspec/validate_test.go: a table {the fixture as it is; its REQ-1.1 with amends ['05:REQ-1.1'] and amends_reason 'the limit moved'; with 20 entries}: assert Validate(spec).Valid and no error; and every package under .specs and .specs/archive of this repository validates as it did"
+          }
+        },
+        {
+          "id": "REQ-5.2",
+          "pattern": "unwanted",
+          "condition": "a criterion holds amends or amends_reason in another shape: an entry that does not match ^[0-9]{2,3}:REQ-[0-9]+\\.[0-9]+$, an empty list, more than 20 entries, a repeated entry, an amends_reason that is empty or longer than 500 characters, or one of the two without the other",
+          "action": "report the package invalid with a schema error that names the value",
+          "contract": "not valid; exactly one error, check json_schema, artifact requirements.json, whose message names the criterion's field",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in afspec/validate_test.go beside TestValidate_RefusesAMalformedEvidenceRecord, a table of one bad value each: {entry '5:REQ-1.1'; entry '05-REQ-1.1'; entry '05:REQ-1'; amends []; 21 entries (and 20 accepted); an entry twice; amends_reason ''; amends_reason of 501 characters (and 500 accepted); amends without amends_reason; amends_reason without amends}: assert not Valid with one json_schema error on requirements.json"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "A landing finds that the package broke an earlier package's evidence",
+      "steps": [
+        {
+          "actor": "operator",
+          "action": "runs specrun on a repository with an earlier package landed on evidence and a later package open"
+        },
+        {
+          "actor": "session",
+          "action": "implements the later package, deleting a test the earlier package's evidence names, and merges it"
+        },
+        {
+          "actor": "specrun",
+          "action": "runs speca --verify-evidence --all on the base branch after the landing checks hold"
+        },
+        {
+          "actor": "speca",
+          "action": "runs every recorded test of every package that requires evidence and answers fail for the earlier package"
+        },
+        {
+          "actor": "specrun",
+          "action": "stops with evidence failed naming the earlier package and its test, and records nothing as landed"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "specrun",
+          "speca binary",
+          "afspec",
+          "git",
+          "go test"
+        ],
+        "setup": [
+          "a Go module in a git work tree with package 05 landed and its task closed on real evidence, and package 06 open, both requiring evidence",
+          "the fake session of internal/specrun/helpers_test.go, scripted to close 06's tasks on real evidence and to delete 05's evidence test, then merge",
+          "the speca binary built once for the test and put on the run's PATH"
+        ],
+        "end_state": [
+          "specrun's result is stopped with reason evidence failed, naming .specs/05_… and its deleted test as missing",
+          "the ledger holds no landed line for 06"
+        ],
+        "pseudocode": "extends TestMain_RefusesALandingWhoseEvidenceDoesNotHold in internal/specrun/main_test.go: r = specrun(root); assert r.reason == 'evidence failed' and the stop names 05's spec_dir and the test with 'missing'; assert no landed line for 06"
+      }
+    },
+    {
+      "id": "PATH-2",
+      "title": "An implementer amends an earlier criterion and the evidence of every package passes",
+      "steps": [
+        {
+          "actor": "implementer",
+          "action": "writes package 06, whose criterion amends 05:REQ-1.1, and activates it"
+        },
+        {
+          "actor": "implementer",
+          "action": "changes the behaviour, so that 05's test for REQ-1.1 fails, and closes 06's task on its own evidence"
+        },
+        {
+          "actor": "speca",
+          "action": "answers speca --verify-evidence --all with 05's test listed amended, not run, and 06's tests passing"
+        },
+        {
+          "actor": "speca",
+          "action": "reports amended_by on speca 05"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "speca binary",
+          "afspec",
+          "git",
+          "go test"
+        ],
+        "setup": [
+          "a Go module in a git work tree with package 05 active, its task closed on real evidence of a test that asserts the old behaviour, as the evidence end-to-end test of cmd/speca/e2e_test.go builds it"
+        ],
+        "end_state": [
+          "speca --verify-evidence --all exits 0 with verdict pass, 05's test amended with amended_by ['06:REQ-1.1'] and 06's tests pass",
+          "speca 05 reports amended_by [{REQ-1.1, ['06:REQ-1.1']}] and 05's spec.md is unchanged"
+        ],
+        "pseudocode": "new test in cmd/speca/e2e_test.go beside TestAnImplementerClosesATaskOnItsEvidenceAndChecksItAgain, with the built binary and go test: write 06 depending on 05 with amends; activate it; change the code so 05's test fails; close 06's task on evidence; r = exec('--verify-evidence', '--all'); assert verdict pass and the amended status; r = exec('05'); assert amended_by"
+      }
+    }
+  ]
+}

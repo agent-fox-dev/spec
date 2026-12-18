@@ -1,0 +1,171 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "39",
+  "spec_name": "evidence_across_packages",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./afspec/... ./cmd/speca/... ./internal/specrun/... ./internal/specpkg/... ./envelope/... ./specification/schemas/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "37",
+      "reason": "specrun's evidence check at a landing, which this package widens to every package"
+    },
+    {
+      "spec": "28",
+      "reason": "the evidence form, the close on evidence and --verify-evidence, which gain --all, amended and flaky"
+    },
+    {
+      "spec": "20",
+      "reason": "specrun and its ledger, which gains the flaky count"
+    },
+    {
+      "spec": "26",
+      "reason": "the cross-spec direction rule that amends follows"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Check the evidence of every package with speca --verify-evidence --all",
+      "criteria": [
+        "REQ-1"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/verify_test.go and the usage rows to cmd/speca/main_test.go, and confirm they fail",
+        "Accept --all with --verify-evidence and no package in cmd/speca/main.go's flag checks; refuse it with a package or with a form other than --verify-evidence, --list, --render and --migrate as a usage error, exit 2; --timeout is accepted with it",
+        "Give envelope.EvidenceCheck a counts object {pass, fail, error, missing, skipped, flaky, amended} and a flaky list, filled by the one-package form too, and add envelope.EvidenceCheckAll {verdict, reason, packages, flaky} under AdminResult.EvidenceCheckAll, JSON key evidence_check_all, each package entry being the one-package EvidenceCheck with spec_dir and spec_id",
+        "Split executeVerify into the collection of a package's done tasks and their tests, and the answer from the statuses, so the --all form can reuse both",
+        "In the --all form, load every package under the spec root and under archive/ in the order speca --list --all gives; keep those that require evidence; list a superseded one superseded and one with no done task holding evidence nothing_to_check, without running their tests; list one that does not load, or has no runner, not_run with the reason",
+        "Group the remaining packages' tests by runner: one group per distinct evidence_tests command, and one for every package of a Go module without one; run each group once with its tests deduplicated, under --timeout per call, and give every recording entry the status of its test; a group whose run fails makes each of its packages not_run with the reason",
+        "Compute the overall verdict with overallVerdict, a function of the package verdicts that leaves out nothing_to_check and superseded; with no package that requires evidence answer not_run with the reason \"no package requires evidence\"; exit 0 for every verdict",
+        "Document the --all form, its result and the CI step that reads .result.evidence_check_all.verdict in docs/speca.md, the new envelope fields in docs/api.md, and the call in skills/_shared/references/speca-specr.md"
+      ],
+      "touches": [
+        "cmd/speca/main.go",
+        "cmd/speca/main_test.go",
+        "cmd/speca/verify.go",
+        "cmd/speca/verify_test.go",
+        "envelope/evidence_check.go",
+        "envelope/admin_result.go",
+        "docs/speca.md",
+        "docs/api.md",
+        "skills/_shared/references/speca-specr.md"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Run a failing recorded test again alone and report it flaky when it passes",
+      "criteria": [
+        "REQ-4.1",
+        "REQ-4.2",
+        "REQ-4.4"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/verify_test.go and to TestTask_RefusesToCloseATaskWithoutItsEvidence in cmd/speca/task_test.go, and confirm the new ones fail",
+        "After a group's run in either verify form, run every test whose status is not pass once more through the same runner, one call per test with that test alone; a test that passes becomes flaky and is listed with its package's spec_dir in the form's flaky list and counted in counts.flaky; one that does not keeps its first status",
+        "Leave a flaky test out of its package's fail; when more than 3 tests are flaky in one call, answer the verdict fail with the reason \"<n> tests are flaky, more than 3: <tests>\"",
+        "Leave the close of --state done as it is: it runs the task's tests once and refuses on any test that does not pass",
+        "Document flaky, its budget and the close that does not re-run in docs/speca.md"
+      ],
+      "touches": [
+        "cmd/speca/verify.go",
+        "cmd/speca/verify_test.go",
+        "cmd/speca/task_test.go",
+        "envelope/evidence_check.go",
+        "docs/speca.md"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Let a criterion amend a criterion of an earlier package",
+      "criteria": [
+        "REQ-5",
+        "REQ-3.1"
+      ],
+      "steps": [
+        "Add the task's behaviours to afspec/validate_test.go and internal/specpkg/crossspec_test.go, and confirm they fail",
+        "Add amends (array of strings matching ^[0-9]{2,3}:REQ-[0-9]+\\.[0-9]+$, 1 to 20 unique items) and amends_reason (string of 1 to 500 characters) to the criterion of afspec/schemas/requirements.v3.json and specification/schemas/requirements.v3.json, byte for byte the same, each requiring the other through dependentRequired; give afspec.Criterion the two fields as make json-gen writes them into afspec/requirements.v3.go",
+        "Add the cross-spec rule cross_spec_amends_target to afspec's cross-spec validation: an entry whose package is not one this package depends on directly or transitively and is not among the archived packages given to it, is the package itself, or names no criterion of that package, is an error of the amending package naming the criterion and the entry",
+        "Have internal/specpkg's cross-spec verdict also load the packages under archive/ and pass them to the rule, as targets only; the other cross-spec rules read the spec root as they do today",
+        "Describe amends, amends_reason and the rule in specification/spec-format-v3.md (§6.2.1 and §10.3)"
+      ],
+      "touches": [
+        "afspec/schemas/requirements.v3.json",
+        "specification/schemas/requirements.v3.json",
+        "afspec/requirements.v3.go",
+        "afspec/validate.go",
+        "afspec/crossspec.go",
+        "afspec/validate_test.go",
+        "internal/specpkg/crossspec.go",
+        "internal/specpkg/crossspec_test.go",
+        "specification/spec-format-v3.md"
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Report an amended criterion's tests amended in the verify forms and in the report",
+      "criteria": [
+        "REQ-3.2",
+        "REQ-3.3"
+      ],
+      "steps": [
+        "Add the task's behaviours to cmd/speca/verify_test.go and cmd/speca/report_test.go, and confirm they fail",
+        "Collect the amends of every package under the spec root and archive/ whose status is active or sealed, or that is archived, as a map from \"<spec id>:REQ-N.M\" to the amending criteria \"<spec id>:REQ-N.M\" in spec order",
+        "In both verify forms, before the run, give a test the status amended with amended_by when every entry of its package that records it covers an amended criterion; do not run it; count it in counts.amended; a test that any entry maps to a criterion not amended runs",
+        "Give envelope.EvidenceCheckTest an amended_by list and AdminResult an amended_by list of {criterion, by}, reported by speca <package> in criterion order and absent when empty; the render of the package is not touched",
+        "Document amended, amended_by and how a package that only moves or renames tests amends the earlier criterion and records the new names in its own evidence, in docs/speca.md"
+      ],
+      "touches": [
+        "cmd/speca/verify.go",
+        "cmd/speca/verify_test.go",
+        "cmd/speca/report.go",
+        "cmd/speca/report_test.go",
+        "envelope/evidence_check.go",
+        "envelope/admin_result.go",
+        "docs/speca.md"
+      ],
+      "depends_on": [
+        2,
+        3
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Check every package's evidence at a landing and record the flaky tests in the ledger",
+      "criteria": [
+        "REQ-2",
+        "REQ-4.3"
+      ],
+      "steps": [
+        "Add the task's behaviours to internal/specrun/loop_test.go, internal/specrun/state_test.go and internal/specrun/ledger_test.go, teaching the fake speca to answer evidence_check_all, and confirm they fail",
+        "Make verifyEvidence in internal/specrun/land.go call speca --verify-evidence --all, at every landing and at a resumed landing in internal/specrun/state.go, whether or not the landing package requires evidence, and read result.evidence_check_all",
+        "On pass record evidence pass; on not_run with the reason \"no package requires evidence\" record the landing without evidence; on any other not_run, a missing speca, an exit other than 0, no evidence_check_all or the limit, stop with evidence not run as today",
+        "On fail stop with evidence failed and name every fault with its package: \"<spec_dir>: <test> is <status> (task N, <covers>)\" and \"<spec_dir>: task N is unverified (<why>)\", and the check's reason when it has one",
+        "Add flaky and flaky_tests [{spec_dir, test}] to the landed line in internal/specrun/ledger.go and to specification/schemas/specrun-ledger.v1.json, both left out when there are none",
+        "Name speca --verify-evidence --all in the dry run's step",
+        "Update docs/specrun.md, the landing in skills/af-impl/references/landing.md, docs/architecture.md where it describes the landing's evidence check, and record the decision in docs/adr/41-check-the-evidence-of-every-package-at-a-landing.md",
+        "Run make doc and commit what it regenerates"
+      ],
+      "touches": [
+        "internal/specrun/land.go",
+        "internal/specrun/state.go",
+        "internal/specrun/ledger.go",
+        "internal/specrun/loop_test.go",
+        "internal/specrun/state_test.go",
+        "internal/specrun/ledger_test.go",
+        "internal/specrun/helpers_test.go",
+        "internal/specrun/main_test.go",
+        "cmd/speca/e2e_test.go",
+        "specification/schemas/specrun-ledger.v1.json",
+        "docs/specrun.md",
+        "docs/architecture.md",
+        "skills/af-impl/references/landing.md",
+        "docs/adr/41-check-the-evidence-of-every-package-at-a-landing.md",
+        "docs/generated"
+      ]
+    }
+  ]
+}
