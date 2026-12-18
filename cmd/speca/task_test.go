@@ -1051,6 +1051,17 @@ func TestTask_RefusesToCloseATaskWithoutItsEvidence(t *testing.T) {
 			}
 			r.answer(t, map[string]string{"T1": "pass", "T4": "pass", "T5": "pass"})
 		}, "1,2", []string{"task 1", "REQ-1.2", "REQ-1.3"}},
+		// The close runs a test that does not pass once, and does not ask
+		// whether it would pass run again.
+		"a test that would pass run again": {func(t *testing.T, r *evidenceRepo) {
+			a := &allRoot{root: r.root, bin: r.bin}
+			cmd := a.command(t, "seq")
+			r.setCommand(t, &cmd)
+			a.answer(t, "seq", map[string][]string{"T1": {"fail", "fail", "pass"}, "T2": {"fail", "pass"}, "T3": {"fail", "pass"}})
+			r.recordAll(t)
+			r.write(t, "impl/behaviour", "changed")
+			writeFile(t, filepath.Join(r.bin, "seq.calls"), "")
+		}, "1", []string{"T1", "fail"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newEvidenceRepo(t, true)
@@ -1059,6 +1070,11 @@ func TestTask_RefusesToCloseATaskWithoutItsEvidence(t *testing.T) {
 			env, code := r.move(t, tc.ids, "done")
 			e := refusedAtEvidence(t, env, code, before, treeBytes(t, r.dir))
 			saysAll(t, []string{name}, e.Message, tc.says...)
+			if calls := filepath.Join(r.bin, "seq.calls"); name == "a test that would pass run again" {
+				if n := len(strings.Split(strings.TrimSpace(readFile(t, calls)), "\n")); n != 1 {
+					t.Errorf("the close called the tests %d times; want once", n)
+				}
+			}
 			if e.FixHint == nil || e.FixHint.Flag != "--force" {
 				t.Errorf("fix_hint %+v; want --force", e.FixHint)
 			}

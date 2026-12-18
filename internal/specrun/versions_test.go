@@ -38,7 +38,7 @@ func TestVersions_SayWhatARunRuns(t *testing.T) {
 			return path, sum
 		}, true},
 		"no issue on PATH": {func(t *testing.T, f *fixture) (string, string) {
-			f.setenv("PATH", strings.Join(slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(d string) bool {
+			f.setenv("PATH", strings.Join(slices.DeleteFunc(filepath.SplitList(f.env["PATH"]), func(d string) bool {
 				return exists(filepath.Join(d, "issue"))
 			}), string(os.PathListSeparator)))
 			return installSkill(t, f.home, "the user's af-impl\n")

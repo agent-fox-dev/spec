@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -292,6 +293,9 @@ func setUpFixture(t *testing.T) *fixture {
 		}
 	}
 	git(t, f.root, "remote", "set-url", "origin", f.origin)
+	// Every landing has speca check the evidence of every package: the
+	// fixture's packages require none until a test says otherwise.
+	f.fakeSpeca(t, f.answering(t, noneRequired))
 	fixtures.Store(t, f)
 	t.Cleanup(func() { fixtures.Delete(t) })
 	return f
@@ -913,11 +917,11 @@ func (f *fixture) specaCalls(t *testing.T) []string {
 	return strings.Split(strings.TrimSpace(string(b)), "\n")
 }
 
-// answering is the body of a fake speca that prints the envelope of a verify
-// call with the evidence check given, and exits 0.
+// answering is the body of a fake speca that prints the envelope of a call
+// of speca --verify-evidence --all with the check given, and exits 0.
 func (f *fixture) answering(t *testing.T, check map[string]any) string {
 	t.Helper()
-	return f.printing(t, map[string]any{"tool": "speca", "ok": true, "exit_code": 0, "result": map[string]any{"evidence_check": check}}, 0)
+	return f.printing(t, map[string]any{"tool": "speca", "ok": true, "exit_code": 0, "result": map[string]any{"evidence_check_all": check}}, 0)
 }
 
 // printing is the body of a fake speca that prints the value as JSON and
@@ -933,16 +937,33 @@ func (f *fixture) printing(t *testing.T, value any, code int) string {
 	return fmt.Sprintf("cat '%s'\nexit %d", out, code)
 }
 
-// passes and fails are evidence checks: every test passing, and one test
-// failing beside a task that cannot be verified.
+// passes, fails and noneRequired are checks of every package's evidence:
+// every test passing; one test of one package failing beside a task of
+// another that cannot be verified; and no package that requires evidence.
 var (
-	passes = map[string]any{"verdict": "pass", "tasks": []any{map[string]any{"id": 1, "evidence": []any{
-		map[string]any{"covers": "REQ-1.1", "tests": []any{map[string]any{"test": "./a:TestY", "status": "pass"}}}}}}}
-	fails = map[string]any{"verdict": "fail", "tasks": []any{
-		map[string]any{"id": 1, "evidence": []any{map[string]any{"covers": "REQ-1.1", "tests": []any{
-			map[string]any{"test": "./a:TestX", "status": "fail"}, map[string]any{"test": "./a:TestY", "status": "pass"}}}}},
-		map[string]any{"id": 2, "unverified": "forced", "evidence": []any{}}}}
+	passes = map[string]any{"verdict": "pass", "flaky": []any{}, "packages": []any{map[string]any{
+		"spec_dir": ".specs/01_a", "spec_id": "01", "verdict": "pass", "counts": map[string]any{"pass": 1},
+		"tasks": []any{map[string]any{"id": 1, "evidence": []any{
+			map[string]any{"covers": "REQ-1.1", "tests": []any{map[string]any{"test": "./a:TestY", "status": "pass"}}}}}}}}}
+	fails = map[string]any{"verdict": "fail", "flaky": []any{}, "packages": []any{
+		map[string]any{"spec_dir": ".specs/05_x", "spec_id": "05", "verdict": "fail", "tasks": []any{
+			map[string]any{"id": 2, "evidence": []any{map[string]any{"covers": "REQ-1.1", "tests": []any{
+				map[string]any{"test": "./a:TestX", "status": "fail"}, map[string]any{"test": "./a:TestY", "status": "pass"}}}}}}},
+		map[string]any{"spec_dir": ".specs/06_y", "spec_id": "06", "verdict": "fail", "tasks": []any{
+			map[string]any{"id": 1, "unverified": "forced", "evidence": []any{}}}}}}
+	noneRequired = map[string]any{"verdict": "not_run", "reason": "no package requires evidence", "packages": []any{}, "flaky": []any{}}
 )
+
+// flakyIn is passes with the flaky tests given, each [spec_dir, test].
+func flakyIn(tests ...[2]string) map[string]any {
+	check := maps.Clone(passes)
+	list := []any{}
+	for _, t := range tests {
+		list = append(list, map[string]any{"spec_dir": t[0], "test": t[1]})
+	}
+	check["flaky"] = list
+	return check
+}
 
 // landedLines are the ledger's lines of a package that landed.
 func (f *fixture) landedLines(t *testing.T) []map[string]any {

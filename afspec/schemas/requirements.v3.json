@@ -61,9 +61,19 @@
         "system": { "type": "string", "minLength": 1, "description": "The acting component. Defaults to the requirement's system, then to \"system\", when rendering." },
         "action": { "type": "string", "minLength": 1 },
         "contract": { "type": "string", "minLength": 1, "description": "What the caller observes, and what the check asserts. Required for unwanted." },
-        "check": { "$ref": "#/$defs/check" }
+        "check": { "$ref": "#/$defs/check" },
+        "amends": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9]{2,3}:REQ-[0-9]+\\.[0-9]+$" },
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "description": "The criteria of earlier packages whose behaviour this criterion changes, each as <spec id>:REQ-N.M: a package this one depends on, directly or transitively, or one under archive/. Their tests then no longer have to pass. Requires amends_reason."
+        },
+        "amends_reason": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Why this criterion changes the criteria it amends. Requires amends." }
       },
       "required": ["id", "pattern", "action", "check"],
+      "dependentRequired": { "amends": ["amends_reason"], "amends_reason": ["amends"] },
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
       "additionalProperties": false,
       "allOf": [

@@ -89,12 +89,16 @@ is missing.
   `speca <package> --gate full` on the merged tree (often `reused` from the
   branch tip's full gate, and then a pass with nothing run again), then the
   repository's thorough target, such as `make check`, where it has one,
-  without the tests the gate has just answered for ([gate.md](gate.md)). In a package that
-  requires evidence, then run `speca <package> --verify-evidence` on the
-  merged tree, which runs every recorded test of every done task again, and
-  write its `evidence_check.verdict` (and each test not `pass`) in the
-  verification section; a `fail` is a verdict that is not landable, and a
-  `not_run` is reported with its `reason`. Then
+  without the tests the gate has just answered for ([gate.md](gate.md)). Then
+  run `speca --verify-evidence --all` on the merged tree, which runs every
+  recorded test of every package that requires evidence again, since this
+  branch can break an earlier package's evidence as well as its own, and
+  write its `evidence_check_all.verdict` (and each package's test that is
+  not `pass`, and each `flaky` test) in the verification section; a `fail`
+  is a verdict that is not landable, a `not_run` is reported with its
+  `reason`, and `no package requires evidence` is a landable answer. A test
+  this branch broke on purpose is landable only when one of the package's
+  criteria `amends` the criteria it covers. Then
   `speca <package> --gate-report --since <baseline commit>`, and put its
   numbers in the message's verification section. Only a landable verdict
   from the §5 table, for the gate, the thorough target and the evidence

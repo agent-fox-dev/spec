@@ -18,7 +18,25 @@ func report(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	}
 	r := c.reportOf(dir, spec)
 	r.lifecycle = statusSuggestion(r, spec)
+	r.AmendedBy = amendedCriteria(spec, c.amendments())
 	return r, nil
+}
+
+// amendedCriteria are the package's criteria that later packages amend, in
+// criterion order, each with the criteria that amend it; nil when none is.
+func amendedCriteria(spec *afspec.Spec, amendments map[string][]string) []envelope.AmendedCriterion {
+	if spec.Requirements == nil {
+		return nil
+	}
+	var out []envelope.AmendedCriterion
+	for _, r := range spec.Requirements.Requirements {
+		for _, crit := range r.Criteria {
+			if by := amendments[spec.SpecID+":"+crit.Id]; len(by) > 0 {
+				out = append(out, envelope.AmendedCriterion{Criterion: crit.Id, By: by})
+			}
+		}
+	}
+	return out
 }
 
 // statusSuggestion is the status call the report suggests for the package: to

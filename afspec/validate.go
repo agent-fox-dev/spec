@@ -557,6 +557,73 @@ const (
 	CheckHandoffNotTaken  = "handoff_not_taken"
 )
 
+// CheckAmendsTarget is the cross-spec rule that a criterion amends only a
+// criterion of a package it depends on, or of an archived one.
+const CheckAmendsTarget = "cross_spec_amends_target"
+
+// amendsTargetRule holds each entry of a criterion's amends to a criterion
+// of a package the amending one depends on, directly or transitively, or of
+// an archived package: a package that has landed before this one. An entry
+// that names the package itself, a package that can land after it, or no
+// criterion of its package is an error of the amending package.
+func amendsTargetRule(specs []*Spec, byID map[string]*Spec, graph *DependencyGraph, archived []*Spec) []ValidationEntry {
+	if graph == nil {
+		graph = &DependencyGraph{}
+	}
+	landed := map[string]*Spec{}
+	for _, a := range archived {
+		landed[a.SpecID] = a
+	}
+	var errs []ValidationEntry
+	for _, s := range specs {
+		if s.Requirements == nil {
+			continue
+		}
+		for _, r := range s.Requirements.Requirements {
+			for _, c := range r.Criteria {
+				for _, entry := range c.Amends {
+					id, criterion, _ := strings.Cut(entry, ":")
+					var target *Spec
+					why := ""
+					switch {
+					case id == s.SpecID:
+						why = "names the package itself"
+					case byID[id] != nil && graph.DependsOn(s.SpecID, id):
+						target = byID[id]
+					case landed[id] != nil:
+						target = landed[id]
+					default:
+						why = fmt.Sprintf("names spec %s, which this package does not depend on, directly or transitively, and which is not under archive/", id)
+					}
+					if target != nil && !hasCriterion(target, criterion) {
+						why = fmt.Sprintf("names no criterion of spec %s", id)
+					}
+					if why != "" {
+						errs = append(errs, ValidationEntry{Category: "integrity", Check: CheckAmendsTarget, Artifact: RequirementsFileName,
+							EntityID: s.SpecID, Message: fmt.Sprintf("spec %s's criterion %s amends %q, which %s", s.SpecID, c.Id, entry, why)})
+					}
+				}
+			}
+		}
+	}
+	return errs
+}
+
+// hasCriterion reports whether the package holds the criterion id.
+func hasCriterion(s *Spec, id string) bool {
+	if s.Requirements == nil {
+		return false
+	}
+	for _, r := range s.Requirements.Requirements {
+		for _, c := range r.Criteria {
+			if c.Id == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // handoffRules are the cross-spec rules of handoffs. A handoff goes to a
 // package of the spec root that depends on the sender, directly or
 // transitively: in dependency order any other lands first, and nothing is
@@ -1198,11 +1265,13 @@ func firstDifferingLine(want, got []byte) (int, bool) {
 // dependency exists, the dependency graph is acyclic, and each dependency edge
 // between two packages that have execution paths is reflected by a shared
 // actor in their paths (error). A dependency on a package with a higher
-// number is a warning (ADR 29).
+// number is a warning (ADR 29). A criterion amends only a criterion of a
+// package it depends on, or of one of the archived packages, which only that
+// rule reads (error).
 //
 // The v2 glossary comparison is gone with the glossary; the v1 external-API
 // signature and return-contract comparisons were gone before it.
-func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph) ValidationResult {
+func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec) ValidationResult {
 	var errors, warnings []ValidationEntry
 
 	specByID := make(map[string]*Spec, len(specs))
@@ -1230,6 +1299,7 @@ func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph) ValidationResult {
 
 	moreErrs, moreWarns := handoffRules(specs, specByID, graph)
 	errors, warnings = append(errors, moreErrs...), append(warnings, moreWarns...)
+	errors = append(errors, amendsTargetRule(specs, specByID, graph, archived)...)
 
 	if len(specs) <= 1 {
 		return ValidationResult{Valid: len(errors) == 0, Errors: errors, Warnings: warnings}

@@ -29,7 +29,7 @@ func init() {
 		// requirements.v3.json
 		reflect.TypeOf(RequirementsV3Json{}): {"$schema", "spec_id", "spec_name", "schema_version", "requirements", "execution_paths", "external_apis", "handoffs"},
 		reflect.TypeOf(Requirement{}):        {"id", "title", "rationale", "system", "criteria"},
-		reflect.TypeOf(Criterion{}):          {"id", "pattern", "condition", "system", "action", "contract", "check"},
+		reflect.TypeOf(Criterion{}):          {"id", "pattern", "condition", "system", "action", "contract", "check", "amends", "amends_reason"},
 		reflect.TypeOf(Check{}):              {"kind", "setup", "pseudocode", "same_as"},
 		reflect.TypeOf(PathStep{}):           {"actor", "action"},
 		reflect.TypeOf(ExecutionPath{}):      {"id", "title", "steps", "smoke"},
@@ -59,9 +59,11 @@ func init() {
 	// value would appear as JSON null — which the v3 schemas reject.
 	omitWhenNilFields = map[reflect.Type]map[string]bool{
 		reflect.TypeOf(Criterion{}): {
-			"condition": true,
-			"system":    true,
-			"contract":  true,
+			"condition":     true,
+			"system":        true,
+			"contract":      true,
+			"amends":        true,
+			"amends_reason": true,
 		},
 		reflect.TypeOf(Check{}): {
 			"kind":       true,

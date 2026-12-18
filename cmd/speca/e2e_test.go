@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -530,6 +531,72 @@ func TestAnImplementerClosesATaskOnItsEvidenceAndChecksItAgain(t *testing.T) {
 		if got := readFile(t, filepath.Join(r.dir, f)); got != string(want) {
 			t.Errorf("%s changed after activation", f)
 		}
+	}
+}
+
+// An implementer writes a later package one of whose criteria amends a
+// criterion of an earlier one, and changes the behaviour, so that the earlier
+// package's test fails: the evidence of every package still holds, that test
+// amended and not run, and the earlier package names what amends it, its
+// render untouched.
+func TestAnImplementerAmendsAnEarlierCriterionAndEveryPackagesEvidenceHolds(t *testing.T) {
+	r := newCalcRepo(t)
+	r.recordEvidence(t)
+	r.setAdd(t, "a + b")
+	succeeds(t, r.root, "05", "--task", "1", "--state", "done")
+	render := readFile(t, filepath.Join(r.dir, "spec.md"))
+
+	later := addPackage(t, r.root, "06_plus", "06", "plus")
+	task := func(id int, criteria ...any) map[string]any {
+		m := planTask(id, "pending", nil)
+		m["criteria"] = criteria
+		return m
+	}
+	first := task(1, "REQ-1.1")
+	first["touches"] = []any{"calc/calc.go", "calc/plus_test.go"}
+	setTasks(t, later, first, task(2, "REQ-1.2", "REQ-1.3", "REQ-2"))
+	editJSON(t, filepath.Join(later, afspec.TasksFileName), func(m map[string]any) {
+		m["dependencies"] = []any{map[string]any{"spec": "05", "reason": "Add changes"}}
+	})
+	amendCriterion(t, later, "REQ-1.1", "05:REQ-1.1")
+	for _, argv := range [][]string{{"06", "--render"}, {"06", "--status", "active"}, {"06", "--task", "1", "--state", "in_progress"}} {
+		succeeds(t, r.root, argv...)
+	}
+	writeFile(t, filepath.Join(r.root, "calc", "plus_test.go"), `package calc
+
+import "testing"
+
+func TestAddPlusOne(t *testing.T) {
+	if got := Add(2, 3); got != 6 {
+		t.Fatalf("Add(2, 3) = %d; want 6", got)
+	}
+}
+`)
+	file := filepath.Join(t.TempDir(), "map.json")
+	writeFile(t, file, `{"evidence": [{"covers": "REQ-1.1", "tests": ["./calc:TestAddPlusOne"]}]}`)
+	succeeds(t, r.root, "06", "--task", "1", "--evidence", file)
+	r.setAdd(t, "a + b + 1")
+	succeeds(t, r.root, "06", "--task", "1", "--state", "done")
+
+	env, code, _ := run(t, "--dir", r.root, "--verify-evidence", "--all")
+	all := result(t, env).EvidenceCheckAll
+	if code != cli.ExitOK || all == nil || all.Verdict != "pass" || len(all.Packages) != 2 {
+		t.Fatalf("code %d, error %+v, evidence_check_all %+v; want pass over 05 and 06", code, env.Error, all)
+	}
+	old := checkedTest(all.Packages[0], "./calc:TestAdd")
+	if old.Status != "amended" || !slices.Equal(old.AmendedBy, []string{"06:REQ-1.1"}) {
+		t.Errorf("05's ./calc:TestAdd %+v; want amended by 06:REQ-1.1", old)
+	}
+	if s := statusOf(all.Packages[1], "./calc:TestAddPlusOne"); s != "pass" {
+		t.Errorf("06's ./calc:TestAddPlusOne is %q; want pass", s)
+	}
+
+	_, report := succeeds(t, r.root, "05")
+	if want := []envelope.AmendedCriterion{{Criterion: "REQ-1.1", By: []string{"06:REQ-1.1"}}}; !reflect.DeepEqual(report.AmendedBy, want) {
+		t.Errorf("05's amended_by %+v; want %+v", report.AmendedBy, want)
+	}
+	if readFile(t, filepath.Join(r.dir, "spec.md")) != render {
+		t.Error("05's spec.md changed")
 	}
 }
 

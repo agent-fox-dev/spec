@@ -16,6 +16,7 @@
 //	speca <spec> --gate-report [--since <commit>]
 //	speca <spec> --task N --evidence <file> [--dry-run] [--timeout <duration>]
 //	speca <spec> --verify-evidence [--timeout <duration>]
+//	speca --verify-evidence --all [--timeout <duration>]
 //
 // It takes one input, a reference to a spec package, and writes exactly one
 // JSON object to stdout: the package's state, its verdict under --validate,
@@ -86,7 +87,7 @@ const description = "Reports the state of a specification package: its lifecycle
 const inputDescription = "Exactly one reference to a spec package: a path to its directory or to a file " +
 	"inside it, or a directory name, spec number or spec name under the spec root " +
 	"(16_indexed_code_search, 16, indexed_code_search). None with --list or --next, and none with --render or --migrate for every package; " +
-	"--gate, --gate-report, --evidence and --verify-evidence need one."
+	"--gate, --gate-report and --evidence need one, and --verify-evidence one or --all."
 
 const usage = `speca — report the state of a specification package
 
@@ -106,6 +107,7 @@ Usage:
   speca <spec> --gate-report [--since <commit>] [flags]
   speca <spec> --task N --evidence <file> [--dry-run] [--timeout <duration>] [flags]
   speca <spec> --verify-evidence [--timeout <duration>] [flags]
+  speca --verify-evidence --all [--timeout <duration>] [flags]
 
 The spec is one reference to a package, tried in this order:
   a path to the package directory, or to a file inside it
@@ -303,6 +305,18 @@ Forms:
                            or without evidence is listed as unverified, and
                            the verdict is fail. It writes nothing to the
                            package
+  speca --verify-evidence --all
+                           the verify form over every package under the spec
+                           root and under archive/ activated with a contract
+                           hash, whatever its status since: one entry each in
+                           evidence_check_all, nothing_to_check for one with
+                           no done task to check, superseded for a superseded
+                           one, not_run for one that cannot be read or run,
+                           and one verdict: fail when a package is fail, else
+                           not_run when one is not_run or none counts, else
+                           pass. A test that several packages run through one
+                           runner runs once. It writes nothing; the exit code
+                           is 0 for every verdict
     --dry-run              with the task, evidence, status, render or migrate
                            form, run every check (and the tests the call
                            runs) and report what would change; write nothing
@@ -409,6 +423,7 @@ Examples:
   speca 16 --gate-report --since 6b61d8e
   speca 16 --task 2 --evidence map.json
   speca 16 --verify-evidence
+  speca --verify-evidence --all
 
 Flags:
 `
@@ -467,7 +482,7 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.validate, "validate", false, "give the format's full verdict on the package: the schemas, the cross-file rules C1 to C8 and the cross-spec rules that concern it, each finding naming its rule; a package that does not validate is still a successful call. A draft, or a package that requires evidence, whose tests nothing can run (no evidence_tests and no go.mod in --dir) is a low evidence_command_missing warning")
 	fs.BoolVar(&o.list, "list", false, "list every package under the spec root, in number order, each with its status, whether it validates, its task counts and its next task; takes no input")
 	fs.BoolVar(&o.next, "next", false, "name the package to implement now: the first package under the spec root, in dependency order with ties broken by number, that is open (draft or active, with a task pending or in progress) and whose every dependency is finished; all_done says when nothing is left, waiting what cannot start and why; a dependency cycle fails the call; takes no input")
-	fs.BoolVar(&o.all, "all", false, "with --list, also list the packages under archive/, marked archived; with --render or --migrate and no input, also render or migrate them")
+	fs.BoolVar(&o.all, "all", false, "with --list, also list the packages under archive/, marked archived; with --render or --migrate and no input, also render or migrate them; with --verify-evidence and no input, check the evidence of every package that requires it")
 	fs.Var(&o.tasks, "task", "the task form: move these tasks to --state, every one or none; a task id, several ids comma-separated or repeated, next (the task to work on now) or all (every task not already in that state and not dropped)")
 	fs.StringVar(&o.state, "state", "", "the task form: the state to move the tasks to: pending, in_progress, done or dropped. In a package that requires evidence, done runs each task's tests and closes it only on its evidence (refused at stage evidence otherwise; each exempt entry is a low evidence_no_red warning), and pending removes the task's evidence")
 	fs.Var(&o.status, "status", "the status form: move the package to this lifecycle status: active (computes the intent hash), sealed, archived or superseded (which needs --by); archived and superseded packages are moved under archive/. A move the lifecycle does not allow is refused, with the moves that are allowed")
@@ -517,8 +532,9 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.render && o.migrate {
 		errs = append(errs, errors.New("--render and --migrate are two operations: give one"))
 	}
-	if o.all && !o.list && !o.render && !o.migrate {
-		errs = append(errs, errors.New("--all adds the packages under archive/ to --list, and means nothing without it"))
+	if o.all && !o.list && !o.render && !o.migrate && !o.verifyEvidence {
+		errs = append(errs, errors.New("--all goes with --list, --render, --migrate or --verify-evidence, each with no package, "+
+			"and means nothing without one of them"))
 	}
 	if o.taskForm() {
 		errs = append(errs, clashes("the task form (--task, --state)", []namedFlag{{"--validate", o.validate}, {"--list", o.list}})...)
@@ -626,8 +642,13 @@ func (o *options) runsTests() bool {
 // needs a package and is the only operation of the call.
 func (o *options) verifyErrors(ref string) []error {
 	var errs []error
-	if ref == "" {
-		errs = append(errs, errors.New("--verify-evidence needs a package: name the package whose evidence to check"))
+	switch {
+	case ref == "" && !o.all:
+		errs = append(errs, errors.New("--verify-evidence needs a package: name the package whose evidence to check, "+
+			"or give --all to check every package's"))
+	case ref != "" && o.all:
+		errs = append(errs, errors.New("--all checks the evidence of every package (speca --verify-evidence --all with no package), "+
+			"and means nothing for one package"))
 	}
 	errs = append(errs, clashes("--verify-evidence", []namedFlag{
 		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},

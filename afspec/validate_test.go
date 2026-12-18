@@ -55,6 +55,14 @@ func TestValidate_TakesTheEvidenceAndTheContractHashAsOptional(t *testing.T) {
 			withEvidence(s)
 			s.Progress.Tasks[0].Evidence[0].Tests[0].Test = "a\nb"
 		}, false},
+		"a criterion that amends one of another package": {func(s *Spec) { amend(s, "05:REQ-1.1") }, true},
+		"a criterion that amends 20": {func(s *Spec) {
+			var entries []string
+			for i := range 20 {
+				entries = append(entries, fmt.Sprintf("05:REQ-1.%d", i+1))
+			}
+			amend(s, entries...)
+		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := loadFixture(t, fixtureValidSpec)
@@ -67,6 +75,24 @@ func TestValidate_TakesTheEvidenceAndTheContractHashAsOptional(t *testing.T) {
 				t.Errorf("errors %v; want a json_schema error", v.Errors)
 			}
 		})
+	}
+
+	// Every version 3 package of this repository keeps its verdict.
+	for _, root := range []string{filepath.Join("..", ".specs"), filepath.Join("..", ".specs", "archive")} {
+		names, err := ListSpecDirs(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range names {
+			s, err := LoadSpec(filepath.Join(root, name))
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+				continue
+			}
+			if v := s.Validate(); s.SchemaVersion == SchemaVersion && !v.Valid {
+				t.Errorf("%s no longer validates: %v", name, v.Errors)
+			}
+		}
 	}
 
 	// What a close records about its test files, the files a task touches
@@ -1159,6 +1185,131 @@ func TestValidate_RefusesAMalformedEvidenceRecord(t *testing.T) {
 			}
 			if e := v.Errors[0]; e.Check != "json_schema" || e.Artifact != ProgressFileName || !strings.Contains(e.Message, tc.pointer) {
 				t.Errorf("error %+v; want a json_schema error of %s that names %s", e, ProgressFileName, tc.pointer)
+			}
+		})
+	}
+}
+
+// amend has the first criterion of s amend the entries, for a reason.
+func amend(s *Spec, entries ...string) {
+	reason := "the limit moved"
+	c := &s.Requirements.Requirements[0].Criteria[0]
+	c.Amends, c.AmendsReason = entries, &reason
+}
+
+// The amendments of a criterion have one shape: another one makes the
+// package invalid, with one schema error that names the field.
+func TestValidate_RefusesAMalformedAmendment(t *testing.T) {
+	entries := func(n int) []any {
+		out := make([]any, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("05:REQ-1.%d", i+1)
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		amends any
+		reason any
+		valid  bool
+	}{
+		"an id of one digit":      {[]any{"5:REQ-1.1"}, "r", false},
+		"a dash for the colon":    {[]any{"05-REQ-1.1"}, "r", false},
+		"a requirement":           {[]any{"05:REQ-1"}, "r", false},
+		"no entry":                {[]any{}, "r", false},
+		"20 entries":              {entries(20), "r", true},
+		"21 entries":              {entries(21), "r", false},
+		"an entry twice":          {[]any{"05:REQ-1.1", "05:REQ-1.1"}, "r", false},
+		"an empty reason":         {[]any{"05:REQ-1.1"}, "", false},
+		"a reason of 500":         {[]any{"05:REQ-1.1"}, strings.Repeat("a", 500), true},
+		"a reason of 501":         {[]any{"05:REQ-1.1"}, strings.Repeat("a", 501), false},
+		"amends without a reason": {[]any{"05:REQ-1.1"}, nil, false},
+		"a reason without amends": {nil, "r", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := copyFixture(t, fixtureValidSpec)
+			path := filepath.Join(dir, RequirementsFileName)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m map[string]any
+			if err := json.Unmarshal(data, &m); err != nil {
+				t.Fatal(err)
+			}
+			c := m["requirements"].([]any)[0].(map[string]any)["criteria"].([]any)[0].(map[string]any)
+			if tc.amends != nil {
+				c["amends"] = tc.amends
+			}
+			if tc.reason != nil {
+				c["amends_reason"] = tc.reason
+			}
+			if data, err = json.MarshalIndent(m, "", "  "); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			v := loadFixture(t, dir).Validate()
+			if tc.valid {
+				if !v.Valid {
+					t.Fatalf("errors %v; want valid", v.Errors)
+				}
+				return
+			}
+			if v.Valid || len(v.Errors) != 1 {
+				t.Fatalf("valid %v, errors %v; want one error", v.Valid, v.Errors)
+			}
+			if e := v.Errors[0]; e.Check != "json_schema" || e.Artifact != RequirementsFileName || !strings.Contains(e.Message, "amends") {
+				t.Errorf("error %+v; want a json_schema error of %s that names amends", e, RequirementsFileName)
+			}
+		})
+	}
+}
+
+// A criterion amends a criterion of a package it depends on, directly or
+// transitively, or of an archived one: anything else is an error of the
+// amending package that names the criterion and the entry.
+func TestValidateCrossSpec_HoldsAnAmendmentToAnEarlierCriterion(t *testing.T) {
+	build := func(id string, deps ...string) *Spec {
+		s := loadFixture(t, fixtureValidSpec)
+		s.SpecID = id
+		s.Tasks.Dependencies = nil
+		for _, d := range deps {
+			s.Tasks.Dependencies = append(s.Tasks.Dependencies, Dependency{Spec: d, Reason: "needs " + d})
+		}
+		return s
+	}
+	for entry, wantError := range map[string]bool{
+		"06:REQ-1.1": false, // direct
+		"05:REQ-1.1": false, // transitive
+		"03:REQ-1.1": false, // archived
+		"08:REQ-1.1": true,  // no dependency
+		"06:REQ-9.9": true,  // no such criterion
+		"07:REQ-1.2": true,  // itself
+		"99:REQ-1.1": true,  // no package
+	} {
+		t.Run(entry, func(t *testing.T) {
+			s05, s06, s07, s08 := build("05"), build("06", "05"), build("07", "06"), build("08")
+			amend(s07, entry)
+			graph := &DependencyGraph{Edges: []DependencyEdge{{FromSpec: "06", ToSpec: "05"}, {FromSpec: "07", ToSpec: "06"}}}
+			result := ValidateCrossSpec([]*Spec{s05, s06, s07, s08}, graph, build("03"))
+			var found []ValidationEntry
+			for _, e := range result.Errors {
+				if e.Check == "cross_spec_amends_target" {
+					found = append(found, e)
+				}
+			}
+			if !wantError {
+				if len(found) != 0 {
+					t.Errorf("errors %v; want none", found)
+				}
+				return
+			}
+			if len(found) != 1 {
+				t.Fatalf("errors %v; want one cross_spec_amends_target", result.Errors)
+			}
+			if e := found[0]; e.EntityID != "07" || e.Artifact != RequirementsFileName || !strings.Contains(e.Message, "REQ-1.1") || !strings.Contains(e.Message, entry) {
+				t.Errorf("error %+v; want one of 07 on %s naming REQ-1.1 and %s", e, RequirementsFileName, entry)
 			}
 		})
 	}

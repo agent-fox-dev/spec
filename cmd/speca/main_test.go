@@ -232,6 +232,8 @@ func TestUsageErrors(t *testing.T) {
 		"--verify-evidence, the evidence form": {[]string{in, "--verify-evidence", "--task", "1", "--evidence", file},
 			[]string{"--verify-evidence", "--evidence", "two operations"}, nil},
 		"--verify-evidence without a package": {[]string{"--verify-evidence"}, []string{"--verify-evidence", "package"}, nil},
+		"--verify-evidence --all, a package":  {[]string{in, "--verify-evidence", "--all"}, []string{"--all", "package"}, nil},
+		"--all --gate task":                   {[]string{"--all", "--gate", "task"}, []string{"--all"}, nil},
 
 		// The gate report.
 		"--gate-report --validate":         {[]string{in, "--gate-report", "--validate"}, []string{"--gate-report", "--validate", "two operations"}, nil},
@@ -260,6 +262,12 @@ func TestUsageErrors(t *testing.T) {
 				t.Errorf("fix_hint = %+v; want %+v", h, tc.hint)
 			}
 		})
+	}
+
+	// --all with a form of no package other than those it goes with.
+	if env, code, _ := run(t, "--dir", root, "--all", "--next"); code != cli.ExitUsage || env.Error == nil ||
+		!strings.Contains(env.Error.Message, "--all goes with --list, --render, --migrate or --verify-evidence") {
+		t.Errorf("--all --next: code %d, error %+v; want a usage error naming the forms --all goes with", code, env.Error)
 	}
 }
 
@@ -309,6 +317,8 @@ func TestUsageErrors_AcceptEveryWellFormedTaskCall(t *testing.T) {
 	// --timeout goes with every form that may run a package's tests.
 	for _, flags := range [][]string{
 		{"09", "--verify-evidence", "--timeout", "5m"},
+		{"--verify-evidence", "--all"},
+		{"--verify-evidence", "--all", "--timeout", "5m"},
 		{"09", "--task", "1", "--state", "done", "--timeout", "5m", "--dry-run"},
 	} {
 		if env, _, _ := run(t, append([]string{"--dir", root}, flags...)...); env.Error != nil && env.Error.Stage == "usage" {

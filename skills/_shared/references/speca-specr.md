@@ -91,7 +91,18 @@ Both commands use the same three:
   `verdict` (`pass`, `fail` or `not_run`, with `reason`) and each test's
   status. A done task that was closed with `--force`, or has no evidence, is
   listed with `unverified` (`forced` or `no evidence`) and makes the verdict
-  `fail`. It writes nothing to the package and exits 0 for every verdict.
+  `fail`. A test that does not pass is run again alone; when it then passes
+  it is `flaky`, listed in `flaky` and does not fail the package, but more
+  than three flaky tests do. A test whose criteria a later package
+  `amends` is `amended`, with `amended_by`, and is not run. It writes
+  nothing to the package and exits 0 for every verdict.
+- `speca --verify-evidence --all` — the same for every package activated
+  with a contract hash, under the spec root and `archive/`, in
+  `result.evidence_check_all`: one `verdict` over them, each package's
+  entry in `packages` (`spec_dir`, `verdict`, which may also be
+  `nothing_to_check` or `superseded`, `counts`, `tasks`) and `flaky`. With
+  no package that requires evidence it answers `not_run` with the reason
+  `no package requires evidence`. It exits 0 for every verdict.
 - `speca <package> --gate-report [--since <commit>]` — sums the package's
   gates since the commit in `result.gate_report`: `full` and `task` (`runs`,
   `seconds`, `reused`), `baseline_full_seconds`, `last_full_seconds` and

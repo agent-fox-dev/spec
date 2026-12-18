@@ -16,6 +16,7 @@ state of its tasks, moves the package through its lifecycle, converts a version
     speca <spec> --gate-report [--since <commit>]
     speca <spec> --task N --evidence <file> [--dry-run] [--timeout <duration>]
     speca <spec> --verify-evidence [--timeout <duration>]
+    speca --verify-evidence --all [--timeout <duration>]
 
 It takes one input, a reference to a spec package, and writes exactly one JSON
 object to stdout: the package's state, its verdict under --validate, with

@@ -136,13 +136,14 @@ Every one of these messages begins with `speca`.
 | `--task N --evidence F` | the report on the package after the evidence of task N was recorded, with `changes` (one entry of kind `evidence`) and `evidence_log` |
 | `--task N --evidence F --dry-run` | the same, for evidence that was not written: `dry_run` is true |
 | `--verify-evidence` | `evidence_check`: every test recorded for every done task, run again on the tree as it is, with one verdict |
+| `--verify-evidence --all` with no input | `evidence_check_all`: the same for every package that requires evidence, under the spec root and under `archive/`, with one verdict over them |
 
 A call names one operation. `--validate` with `--list`, the task form or the
 status form with either of them or with each other, `--next` with any other
 operation or with an input, `--render` or `--migrate`
 with any of them or with each other, a positional input with `--list`, and
-`--all` without `--list` (or without `--render` or `--migrate` and with no
-input) are usage errors. `--force` with `--render` or `--migrate` is one too:
+`--all` without `--list` (or without `--render`, `--migrate` or
+`--verify-evidence` and with no input) are usage errors. `--force` with `--render` or `--migrate` is one too:
 neither form refuses anything `--force` could override; and so is `--all` with
 either and an input, since `--all` adds `archive/` to the sweep and means
 nothing for one package. `--gate` and `--gate-report` take a package and go with
@@ -152,7 +153,8 @@ no other operation, nor with each other; `--clean-env` and `--timeout` go with
 `--timeout` that is not a duration greater than zero is refused. `--evidence`
 takes a package and `--task` with exactly one task id (not `next` or `all`),
 and goes with no `--state`, no `--force` and no other operation;
-`--verify-evidence` takes a package and goes with no other operation.
+`--verify-evidence` takes a package, or `--all` and no input, and goes with no
+other operation.
 `--timeout` goes with `--gate`, `--evidence`, `--verify-evidence` and
 `--state done`, the forms that may run a package's tests, and with no other.
 
@@ -174,6 +176,7 @@ empty, except where the table says the empty list is written.
 | `contract_hash` | from the frontmatter: `{"requirements.json": …, "tasks.json": …}`, the SHA-256 of each contract file recorded at activation; absent for a draft and for a package activated before it was recorded |
 | `contract_drift` | for a package with a `contract_hash`: `true` when `requirements.json` or `tasks.json` no longer hashes to it, `false` when both match; absent for a package without one. See [the contract hash](#the-contract-hash) |
 | `evidence_required` | `true` when the package is active and has a `contract_hash`, so that its tasks close on evidence; absent otherwise |
+| `amended_by` | the criteria of the package that later packages amend (format v3 §6.2.1): one entry per amended criterion, in criterion order, `{criterion, by}`, `by` the amending criteria (`06:REQ-1.1`) in spec order. Amending packages are those `active`, `sealed` or `archived`, under the spec root or under `archive/`; a draft or a superseded package amends nothing. Absent when none is amended; `spec.md` does not show it |
 | `evidence_summary` | for a package that requires evidence, six counts of its record: `done_tasks`; `forced`, the tasks closed with `--force`; `no_red`, the exempt entries; `changed_after_red`, the entries that declare a changed test file; `files_unnamed`, the entries of implement tasks that name no `files`; `tests_without_failing_run`, the distinct tests of implement tasks never recorded failing. Absent otherwise |
 | `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, and `forced`, the time of a close with `--force`, when the task was closed so. `[]` when the plan has none |
 | `task_counts` | `pending`, `in_progress`, `done`, `dropped` and `total`, the number of tasks, the integration task among them. A task whose state is none of the four (the package then does not validate) is in the total and in no count |
@@ -729,10 +732,70 @@ when the package cannot be loaded.
 
 | Field | Meaning |
 |---|---|
-| `verdict` | `pass` when every test is `pass`; `fail` when one is not, or a task is unverified; `not_run` when no done task has evidence or the tests could not be run |
-| `reason` | with `not_run`, why |
-| `tasks` | each done task with evidence, in plan order: `id`, and `evidence`, each `covers` with its `tests`, each `{test, status}`. In a package that requires evidence, also each done task that cannot be verified, with `unverified` (`forced` for a task closed with `--force`, `no evidence` for one without any) and `evidence` `[]`; none of its tests is run. `[]` when none was checked |
+| `verdict` | `pass` when every test is `pass`, `flaky` or `amended`; `fail` when one is `fail`, `error`, `missing` or `skipped`, a task is unverified, or more than three tests are flaky; `not_run` when no done task has evidence or the tests could not be run |
+| `reason` | with `not_run`, why; with a `fail` the flaky tests caused, `<n> tests are flaky, more than 3: <each test>` |
+| `counts` | how many of the package's tests ended in each status: `pass`, `fail`, `error`, `missing`, `skipped`, `flaky`, `amended` |
+| `tasks` | each done task with evidence, in plan order: `id`, and `evidence`, each `covers` with its `tests`, each `{test, status}`, with `amended_by` for an amended test. In a package that requires evidence, also each done task that cannot be verified, with `unverified` (`forced` for a task closed with `--force`, `no evidence` for one without any) and `evidence` `[]`; none of its tests is run. `[]` when none was checked |
+| `flaky` | each flaky test, once, `{spec_dir, test}`. `[]` when there is none |
 | `log` | the run's log, as for the evidence form |
+
+**A test that does not pass is run again**, once, alone. When it passes then,
+its status is `flaky`: it is counted and listed in `flaky`, and does not make
+its package fail. When it does not, it keeps the status of its first run. More
+than three flaky tests in one call make the verdict `fail`, with a reason that
+names each of them: a few flaky tests should not stop a landing, many mean the
+evidence no longer says anything. The close of a task (`--state done`) runs
+nothing again: a test of the task that does not pass refuses the close.
+
+**A test that checks an amended criterion is not run.** A criterion of a later
+package can say, with `amends`, that it changes on purpose a criterion of an
+earlier one (format v3 §6.2.1). A test whose every entry covers a criterion
+that an `active`, `sealed` or `archived` package amends is listed with the
+status `amended` and `amended_by`, the amending criteria, and is not run: the
+behaviour it checks is no longer the behaviour the repository asks for. A test
+that also covers a criterion nobody amends runs as before.
+
+This is also how a recorded test is renamed or deleted: the evidence of a
+landed package is never edited, so the package that renames the test, or
+removes the behaviour, amends the criteria the old test covers, and records
+its own evidence under the new name.
+
+### Every package: `speca --verify-evidence --all`
+
+With `--all` and no input, the verify form checks the evidence of every
+package under the spec root and under `archive/` that was activated with a
+`contract_hash`, whatever its status since, and answers in
+`evidence_check_all`, writing nothing. A later package can break the evidence
+of an earlier one it does not depend on; this call is how a landing, and a
+project's CI, find out. It takes `--timeout`, `--dir` and `--specs-dir`.
+
+The tests of the packages that share a runner (the `go test` of the
+repository, or one package's `evidence_tests`) are run in one call of that
+runner, each test once, its status counted for every task and package that
+recorded it. A test that does not pass is run again alone, as above, and the
+budget of three flaky tests holds over the whole call, a test several
+packages recorded counted once.
+
+| Field | Meaning |
+|---|---|
+| `verdict` | `fail` when a package is `fail` or more than three tests are flaky; otherwise `not_run` when a package is `not_run`, or when no package requires evidence; otherwise `pass`. A package that is `nothing_to_check` or `superseded` does not count, so a spec root whose packages have not started their work passes: nothing of it can have decayed |
+| `reason` | with `not_run`: `no package requires evidence` when no package was activated with a contract hash, else the packages that could not be checked; with a `fail` the flaky tests caused, as above |
+| `packages` | each package that requires evidence, in number order, the spec root's first: `spec_dir`, `spec_id`, `verdict`, `reason`, `counts` and `tasks`, as the one-package form gives them. A package's own `verdict` is also `nothing_to_check` when it has no done task to check, and `superseded` for a superseded package; neither runs a test. A package that cannot be read, or whose runner cannot start or outruns `--timeout`, is `not_run` with the reason, and the others are still checked |
+| `flaky` | every flaky test of every package, `{spec_dir, test}` |
+
+It exits 0 for every verdict; 1 when the spec root cannot be read; 2 for
+`--all` with a package or with another form than `--verify-evidence`,
+`--list`, `--render` or `--migrate`. A CI step therefore tests the verdict,
+not the exit code:
+
+```sh
+verdict=$(speca --verify-evidence --all | jq -r .result.evidence_check_all.verdict)
+[ "$verdict" = pass ] || { echo "evidence: $verdict"; exit 1; }
+```
+
+A project where no package requires evidence yet answers `not_run` with the
+reason `no package requires evidence`; a step that should pass there accepts
+that reason too.
 
 ## The status form: `speca <spec> --status S`
 
@@ -1563,7 +1626,7 @@ if env.Result.NextTask != nil {
   `--by` and `--force` kept); after a move under `archive/` that failed after the
   status was written, the same call against the package where it is, with `--by`
   for a package being superseded;
-- after `--validate`, `--render` or `--migrate`, after a refusal or a failure
+- after `--validate`, `--render`, `--migrate`, either verify form, a gate or a gate report, after a refusal or a failure
   other than the one just described, and after a report or a list with nothing
   to name: nothing.
 
@@ -1571,7 +1634,7 @@ if env.Result.NextTask != nil {
 
 | `stage` | `category` | When |
 |---|---|---|
-| `usage` | `usage` | more than one input; an input with `--list` or `--next`; `--validate` with `--list`; `--next` with any other operation; `--all` without `--list`; `-`, a URL or a multi-line input; a `--dir` that is not a directory; a reference that names no package or two; an undefined flag. For the task form: `--task` without `--state` or the reverse; a `--state` outside the four (`fix_hint` is `{flag: "--state", valid: [the four]}`); a `--task` value that is not an id, `next` or `all`, or `next`/`all` beside anything else; the task form with `--validate` or `--list`; `--force` or `--dry-run` without `--task` or `--status`; and, once the package is loaded, an id it does not have (`fix_hint` is `{flag: "--task", valid: [every id]}`, none when the plan has no tasks), `next` with no next task (`fix_hint` lists the pending ids when they are only blocked), `all` on a plan with no tasks, and a package in a format version other than 3 (the message names `speca <package> --migrate`). For the status form: `--status draft` (`fix_hint` is `{flag: "--status", valid: ["active", "sealed", "superseded", "archived"]}`, as for any value that is not one of the four, an empty one included); `--status superseded` without `--by`; `--by` without `--status superseded`, or with another status, or empty; the status form with `--task`/`--state`, `--validate` or `--list`; a `--by` that the resolver refuses (the message begins `--by:`), that names the package itself, or whose package has the input's `spec_id`. Nothing was written, and the message is also written to stderr |
+| `usage` | `usage` | more than one input; an input with `--list` or `--next`; `--validate` with `--list`; `--next` with any other operation; `--all` with an input, or without `--list`, `--render`, `--migrate` or `--verify-evidence`; `--verify-evidence` with neither a package nor `--all`; `-`, a URL or a multi-line input; a `--dir` that is not a directory; a reference that names no package or two; an undefined flag. For the task form: `--task` without `--state` or the reverse; a `--state` outside the four (`fix_hint` is `{flag: "--state", valid: [the four]}`); a `--task` value that is not an id, `next` or `all`, or `next`/`all` beside anything else; the task form with `--validate` or `--list`; `--force` or `--dry-run` without `--task` or `--status`; and, once the package is loaded, an id it does not have (`fix_hint` is `{flag: "--task", valid: [every id]}`, none when the plan has no tasks), `next` with no next task (`fix_hint` lists the pending ids when they are only blocked), `all` on a plan with no tasks, and a package in a format version other than 3 (the message names `speca <package> --migrate`). For the status form: `--status draft` (`fix_hint` is `{flag: "--status", valid: ["active", "sealed", "superseded", "archived"]}`, as for any value that is not one of the four, an empty one included); `--status superseded` without `--by`; `--by` without `--status superseded`, or with another status, or empty; the status form with `--task`/`--state`, `--validate` or `--list`; a `--by` that the resolver refuses (the message begins `--by:`), that names the package itself, or whose package has the input's `spec_id`. Nothing was written, and the message is also written to stderr |
 | `load` | `input` | `afspec.LoadSpec` refused the package (a missing artifact, malformed JSON or YAML), naming the directory and the library's reason; or `--list`, `--next`, `--render` or `--migrate` with no input on a spec root that cannot be read, with `fix_hint.flag` `--specs-dir`. The status form: also the `--by` package (the message names `--by`), a package in a format version other than 3 (the message names `speca <package> --migrate`), and a package that was written but cannot be read back (its `result` carries the changes) |
 | `status` | `lifecycle` | the task form or the evidence form on a package that cannot take a write: sealed, superseded or archived, or active with a drifted `## Intent` or with contract files that no longer match its `contract_hash` (the message names each file); or `Save` refused it as such. No `fix_hint`; `--force` and `--dry-run` change nothing. The status form: a move the lifecycle does not allow (`fix_hint` is `{flag: "--status", valid: [the moves allowed]}`, none when there are none); an activation with no `## Intent`; sealing a package whose intent drifted (no `fix_hint`) or that has a task open (`fix_hint.flag` `--force`); a replacing package that is superseded or archived (`fix_hint.flag` `--by`); keys the schema does not allow (`fix_hint.flag` `--force`); or a lifecycle or intent error that reached the write. `--force` reaches only the ones with a `fix_hint.flag` of `--force` |
 | `task` | `lifecycle` | the task state machine does not allow a named move. The message names every refused task with its state and the target, cites format v3 §8.1 and says where each may go; `fix_hint` is `{flag: "--state", valid: [the first refused task's targets]}`, none when that task is `dropped`, and the message then says `--force` with `done` or `pending` is the only way out. Nothing was changed |
@@ -1637,7 +1700,7 @@ that were not made. The shell adds `; <n> high-severity warning(s)` to the
 | `--strict-handoffs` | off | with `--validate`: an inbound handoff no task takes is an error, not a warning |
 | `--list` | off | list every package under the spec root; takes no input |
 | `--next` | off | name the package to implement now, in dependency order; takes no input |
-| `--all` | off | with `--list`, also list the packages under `archive/`, marked archived; with `--render` or `--migrate` and no input, also render or convert them |
+| `--all` | off | with `--list`, also list the packages under `archive/`, marked archived; with `--render` or `--migrate` and no input, also render or convert them; with `--verify-evidence` and no input, check the evidence of every package that requires it |
 | `--task` | | the task form: the tasks to move, once or repeated, each value a comma-separated list of ids, `next` or `all` |
 | `--state` | | the task form: the state to move them to: `pending`, `in_progress`, `done` or `dropped` |
 | `--status` | | the status form: the lifecycle status to move the package to: `active`, `sealed`, `superseded` or `archived`. An archived or superseded package is moved under `archive/` |
@@ -1650,7 +1713,7 @@ that were not made. The shell adds `; <n> high-severity warning(s)` to the
 | `--clean-env` | off | with `--gate`: run the commands with an empty temporary `HOME`, no global or system git configuration and `GIT_TERMINAL_PROMPT=0` |
 | `--timeout` | `20m` | with `--gate`: how long one command may run, a Go duration greater than zero; with `--evidence`, `--verify-evidence` and `--state done`: how long the tests may run |
 | `--evidence` | | the evidence form, with `--task` and one task id: the evidence file to record |
-| `--verify-evidence` | off | the verify form: run every recorded test of every done task again |
+| `--verify-evidence` | off | the verify form: run every recorded test of every done task again, of one package, or with `--all` of every package that requires evidence |
 | `--base` | `HEAD` | with `--gate task`: the commit a package's `affected_tests` runs from, in place of `{base}` |
 | `--gate-report` | off | the gate report: sum the package's gate runs since a commit |
 | `--since` | the merge base of `HEAD` and the base branch | with `--gate-report`: the commit the runs are counted from |

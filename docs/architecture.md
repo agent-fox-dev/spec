@@ -363,13 +363,13 @@ chosen by the flags in `forms.go`:
 
 | Form | File | Reads | Writes |
 |---|---|---|---|
-| the report, `speca <spec>` | `report.go` | the package, and the spec root's dependency graph for `dependents` | nothing |
-| the verdict, `speca <spec> --validate` | `verdict.go`, through `specpkg.Verdict`, and `authoring.Hints` for the hints | the package and every package of the spec root, for the cross-spec rules | nothing |
+| the report, `speca <spec>` | `report.go` | the package, the spec root's dependency graph for `dependents`, and the criteria of other packages that amend this one's, for `amended_by` | nothing |
+| the verdict, `speca <spec> --validate` | `verdict.go`, through `specpkg.Verdict`, and `authoring.Hints` for the hints | the package and every package of the spec root, and of `archive/` for the targets of `amends`, for the cross-spec rules | nothing |
 | the list, `speca --list` | `list.go` | every package directory of the spec root, and `archive/` with `--all` | nothing |
 | the next package, `speca --next` | `next.go`; it goes through the spec root with `list.go`'s `packageDirs` and `archiveDirs` | every package of the spec root, ordered by the dependencies of their `tasks.json`, and the spec ids of `archive/` | nothing |
 | the task form, `speca <spec> --task T --state S` | `task.go`, `plan.go`, `taskflags.go`, and `close.go` for a close on evidence | the package; in a package that requires evidence, the results of its tests for a close, through `internal/evidence` | `progress.json` alone, through `Spec.SaveProgress`; the content that changes is the task states, their evidence and its `updated_at` |
 | the evidence form, `speca <spec> --task N --evidence <file>` | `evidence.go`, through `internal/evidence` | the evidence file, then the package, the results of the tests, the tree id, and the hashes of the files the entries name and the task touches | `progress.json` alone, through `task.go`'s `writeProgress`; in the state directory, the run's log ([ADR 26](adr/26-close-a-task-on-evidence.md)) |
-| the verify form, `speca <spec> --verify-evidence` | `verify.go`, through `internal/evidence` | the package and the results of its recorded tests | nothing in the package; in the state directory, the run's log |
+| the verify form, `speca <spec> --verify-evidence`, and every package, `speca --verify-evidence --all` | `verify.go`, through `internal/evidence`; the `--all` form goes through the spec root and `archive/` with `list.go`'s `packageDirs`, runs the tests of the packages that share a runner in one call, and runs a test that did not pass again alone | the package, or every package activated with a contract hash; the criteria that `active`, `sealed` and archived packages amend; the results of the recorded tests | nothing in a package; in the state directory, the run's log |
 | the status form, `speca <spec> --status S` | `status.go`, `status_checks.go`, `status_supersede.go` | the package, and the replacing package with `--by` | every artifact of the package (`progress.json` and `spec.md` included), through `Transition` or `Supersede`, and of the replacing package, through `Save`; then the directory, renamed under `archive/` by `MoveUnderArchive`, which rewrites no file |
 | the render form, `speca <spec> --render`, and the sweep, `speca --render [--all]` | `render.go`; the sweep goes through the spec root with `list.go`'s `packageDirs` | the package, or every package of the spec root (and `archive/` with `--all`) | `spec.md` alone, through `cli.WriteAtomic`, when it is not the render already; never an artifact ([ADR 14](adr/14-commit-the-rendered-package-beside-its-json.md)) |
 | the migrate form, `speca <spec> --migrate`, and the sweep, `speca --migrate [--all]` | `migrate.go`; the sweep goes through the spec root as the render sweep does | the package, or every package of the spec root (and `archive/` with `--all`) | every artifact of a version 2 package, written as version 3 through the library's `MigrateV2`, and its `test_spec.json`, removed; a version 3 package is left alone ([ADR 19](adr/19-migrate-the-format-to-version-3.md)) |
@@ -553,9 +553,10 @@ which checks out and pulls the base branch before every step and chooses the
 next package; `session.go` starts `claude -p` in a process group of its own
 (`proc_unix.go`), reads its stream line by line into `<step>.jsonl`, keeps the
 stream's `session_id`, and ends the session when it stalls; `land.go` makes the
-four landing checks and then, for a package that requires evidence, calls
-`speca <package> --verify-evidence` and reads its verdict
-([ADR 35](adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md)); `diagnose.go` explains a stopped step from git, says how
+four landing checks and then, at every landing, calls
+`speca --verify-evidence --all` and reads its verdict and its flaky tests,
+which the landed line of the ledger keeps
+([ADR 41](adr/41-check-the-evidence-of-every-package-at-a-landing.md)); `diagnose.go` explains a stopped step from git, says how
 to continue, and watches the base branch while a session runs
 ([ADR 27](adr/27-diagnose-a-stopped-step-and-say-how-to-continue.md)); `ledger.go`, `logdir.go`, `state.go` and `versions.go`
 keep the ledger, the log directory with one directory per run (its run ID,

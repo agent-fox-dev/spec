@@ -55,7 +55,9 @@ type AdminResult struct {
 
 	Gate *GateResult `json:"gate,omitempty" description:"the gate's verdict: its level, pass, fail or not_run, every command that ran with its exit code, seconds and log, a failing command's tail, a reused pass, and for a full gate the slowest units; --gate only"`
 
-	EvidenceCheck *EvidenceCheck `json:"evidence_check,omitempty" description:"the verify form's answer: its verdict (pass when every test recorded for a done task passes on the tree as it is, fail when one does not, not_run with reason when no done task has evidence or the tests could not be run), the log of the run, and each done task with each covers and its tests' statuses; --verify-evidence only"`
+	EvidenceCheck    *EvidenceCheck     `json:"evidence_check,omitempty" description:"the verify form's answer: its verdict (pass when every test recorded for a done task passes on the tree as it is, fail when one does not, not_run with reason when no done task has evidence or the tests could not be run), the log of the run, and each done task with each covers and its tests' statuses; --verify-evidence only"`
+	EvidenceCheckAll *EvidenceCheckAll  `json:"evidence_check_all,omitempty" description:"the answer of --verify-evidence --all: the overall verdict, each package that requires evidence with the answer the one-package form gives it, and the flaky tests; --verify-evidence --all only"`
+	AmendedBy        []AmendedCriterion `json:"amended_by,omitempty" description:"each criterion of the package that a criterion of a later active, sealed or archived package amends, in criterion order; absent when none is; the report only"`
 
 	GateReport *GateReport `json:"gate_report,omitempty" description:"the package's gate runs since a commit: the full and task runs with their seconds and how many were reused, the full gate's seconds at the baseline and on the last tree, and the last full gate's slowest units; --gate-report only"`
 }
@@ -146,4 +148,10 @@ type Change struct {
 	Forced bool   `json:"forced,omitempty" description:"task: true when --force set a state the task state machine would have refused; absent otherwise"`
 	Spec   string `json:"spec,omitempty" description:"supersedes: the spec_id of the replacing package, whose supersedes list was changed"`
 	Added  string `json:"added,omitempty" description:"supersedes: the spec_id that was added to that list, the package that was superseded"`
+}
+
+// AmendedCriterion is a criterion of a package that later packages amend.
+type AmendedCriterion struct {
+	Criterion string   `json:"criterion" description:"the criterion of this package"`
+	By        []string `json:"by" description:"the criteria that amend it, each as <spec id>:REQ-N.M, in spec order"`
 }

@@ -403,23 +403,7 @@ func TestAdd(t *testing.T) {
 `)
 	f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
 
-	covers := func(reason string, ids ...string) string {
-		var entries []map[string]any
-		for _, id := range ids {
-			e := map[string]any{"covers": id, "tests": []string{"./calc:TestAdd"}}
-			if reason != "" {
-				e["no_red"] = reason
-			}
-			entries = append(entries, e)
-		}
-		b, err := json.Marshal(map[string]any{"evidence": entries})
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(f.scratch, ids[0]+".json")
-		writeFile(t, path, string(b))
-		return path
-	}
+	covers := func(reason string, ids ...string) string { return evidenceFile(t, f, "./calc:TestAdd", reason, ids...) }
 	session := filepath.Join(f.scratch, "implement.sh")
 	writeFile(t, session, `set -e
 pkg="$1"
@@ -466,4 +450,83 @@ git merge -q --no-ff -m "Merge feature/01-a" feature/01-a
 	if code != 0 || len(lines) != 1 || lines[0]["subject"] != "01_a" || lines[0]["evidence"] != "pass" {
 		t.Fatalf("code %d, landed lines %v, error %+v; want 01_a landed with evidence pass\n%s", code, lines, env.Error, stderr)
 	}
+
+	// A later package closes its own tasks on real evidence and deletes the
+	// test the earlier package's evidence names: its landing finds that.
+	f.requireEvidence(t, f.addPackage(t, "02_b", "02", "pending", "01"))
+	later := laterSessionDeletingTestAdd(t, f)
+	f.plan(t, map[string]any{"events": 2, "actions": []string{"script:" + later}, "result": "landed", "exit": 0})
+
+	env, code, stderr = runMain(t)
+	r = env.Result
+	if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" ||
+		!strings.Contains(r.Stopped.Detail, ".specs/01_a: ./calc:TestAdd is missing") {
+		t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed, naming 01_a's TestAdd missing\n%s", code, r, env.Error, stderr)
+	}
+	for _, line := range f.landedLines(t) {
+		if line["subject"] == "02_b" {
+			t.Errorf("02_b was recorded landed: %v", line)
+		}
+	}
+}
+
+// laterSessionDeletingTestAdd writes the script of a session that
+// implements 02_b on Sub, closing its tasks on real evidence, deletes the
+// test 01_a's evidence names, and merges; it returns the script's path.
+func laterSessionDeletingTestAdd(t *testing.T, f *fixture) string {
+	t.Helper()
+	covers := func(reason string, ids ...string) string { return evidenceFile(t, f, "./calc:TestSub", reason, ids...) }
+	later := filepath.Join(f.scratch, "implement-later.sh")
+	writeFile(t, later, `set -e
+pkg="$1"
+export GIT_AUTHOR_NAME=Session GIT_AUTHOR_EMAIL=session@example.com GIT_COMMITTER_NAME=Session GIT_COMMITTER_EMAIL=session@example.com
+git switch -q -c feature/02-b
+printf 'package calc\n\n// Sub subtracts.\nfunc Sub(a, b int) int { return 0 }\n' > calc/sub.go
+printf 'package calc\n\nimport "testing"\n\nfunc TestSub(t *testing.T) {\n\tif got := Sub(5, 3); got != 2 {\n\t\tt.Fatalf("Sub(5, 3) = %%d; want 2", got)\n\t}\n}\n' > calc/sub_test.go
+speca "$pkg" --task 1 --state in_progress > /dev/null
+speca "$pkg" --task 1 --evidence '`+covers("", "REQ-1.1", "REQ-1.2", "REQ-1.3")+`' > /dev/null
+printf 'package calc\n\n// Sub subtracts.\nfunc Sub(a, b int) int { return a - b }\n' > calc/sub.go
+speca "$pkg" --task 1 --state done > /dev/null
+speca "$pkg" --task 2 --state in_progress > /dev/null
+speca "$pkg" --task 2 --evidence '`+covers("Sub came with task 1", "REQ-2.1", "REQ-2.2")+`' > /dev/null
+speca "$pkg" --task 2 --state done > /dev/null
+speca "$pkg" --task 3 --state in_progress > /dev/null
+speca "$pkg" --task 3 --evidence '`+covers("", "PATH-1")+`' > /dev/null
+speca "$pkg" --task 3 --state done > /dev/null
+git rm -q calc/calc_test.go
+git add -A
+git commit -q -m "feat: implement 02_b"
+git switch -q main
+git merge -q --no-ff -m "Merge feature/02-b" feature/02-b
+`)
+	return later
+}
+
+// evidenceFile writes an evidence file that maps each id to the test,
+// exempt with the reason when it is not "", and returns its path.
+func evidenceFile(t *testing.T, f *fixture, test, reason string, ids ...string) string {
+	t.Helper()
+	var entries []map[string]any
+	for _, id := range ids {
+		e := map[string]any{"covers": id, "tests": []string{test}}
+		if reason != "" {
+			e["no_red"] = reason
+		}
+		entries = append(entries, e)
+	}
+	b, err := json.Marshal(map[string]any{"evidence": entries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.CreateTemp(f.scratch, "evidence-*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(b); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return file.Name()
 }

@@ -128,6 +128,7 @@ speca 16 --task 3 --state in_progress         # claim it; refused if another age
 speca 16 --task 3 --evidence map.json         # its tests, seen failing before the code exists
 speca 16 --task 3 --state done                # seen passing, then recorded; progress.json is the only file that changes
 speca 16 --verify-evidence                    # every recorded test again, on the merged tree
+speca --verify-evidence --all                 # every package's recorded tests, as every landing checks them
 speca 16 --validate                           # the format's full verdict, rule by rule
 speca --next                                  # the package to implement next, in dependency order
 specrun                                       # implement every open package, one /af-impl session each

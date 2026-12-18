@@ -468,15 +468,36 @@ type testRun struct {
 // change the tree, and leaves the package's progress.json out of it: speca
 // writes that file between the failing run and the passing one (ADR 35). A run that could not reach its end is the failure.
 func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) (testRun, *cli.ErrorInfo) {
-	run := testRun{at: time.Now().UTC().Format(time.RFC3339)}
-	repo := c.root
-	if tree, err := gate.ReadTreeWithout(c.root, filepath.Join(spec.Dir, afspec.ProgressFileName)); err == nil {
-		repo, run.tree = tree.Top, &tree.ID
+	repo, at := c.root, time.Now().UTC().Format(time.RFC3339)
+	var tree *string
+	if t, err := gate.ReadTreeWithout(c.root, filepath.Join(spec.Dir, afspec.ProgressFileName)); err == nil {
+		repo, tree = t.Top, &t.ID
 	}
-	runner := evidence.Runner{Dir: c.root, Timeout: c.opts.timeout.value}
+	run, err := c.runTests(evidenceCommand(spec), repo, tests)
+	if err != nil {
+		return testRun{}, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
+			Message: fmt.Sprintf("%s: the tests could not be run, and nothing was written: %v", name, err)}
+	}
+	run.at, run.tree = at, tree
+	return run, nil
+}
+
+// evidenceCommand is the package's evidence command, "" for the built-in Go
+// runner.
+func evidenceCommand(spec *afspec.Spec) string {
 	if spec.Tasks != nil && spec.Tasks.TestCommands.EvidenceTests != nil {
-		runner.Command = *spec.Tasks.TestCommands.EvidenceTests
+		return *spec.Tasks.TestCommands.EvidenceTests
 	}
+	return ""
+}
+
+// runTests runs the tests once through command, or the built-in Go runner
+// when it is "", in --dir, under --timeout, with its log in the state
+// directory of the repository at repo. A run that could not reach its end
+// is the error.
+func (c *call) runTests(command, repo string, tests []string) (testRun, error) {
+	run := testRun{at: time.Now().UTC().Format(time.RFC3339)}
+	runner := evidence.Runner{Dir: c.root, Timeout: c.opts.timeout.value, Command: command}
 	if store, err := gate.OpenStore(repo); err == nil {
 		runner.LogDir = store.LogDir()
 	} else {
@@ -485,8 +506,7 @@ func (c *call) runEvidenceTests(name string, spec *afspec.Spec, tests []string) 
 	}
 	res, err := runner.Run(tests)
 	if err != nil {
-		return testRun{}, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
-			Message: fmt.Sprintf("%s: the tests could not be run, and nothing was written: %v", name, err)}
+		return testRun{}, err
 	}
 	run.status, run.log = res.Status, res.Log
 	if res.NoLog != "" {
