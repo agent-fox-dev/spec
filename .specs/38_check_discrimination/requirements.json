@@ -1,0 +1,313 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "38",
+  "spec_name": "check_discrimination",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "The plan review asks whether a wrong implementation passes a check",
+      "rationale": "A check that a wrong implementation also passes proves nothing, and none of the review's three rubrics asks for one.",
+      "system": "plan review",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "a reviewer submits a finding through submit_plan_review with the rubric discrimination",
+          "action": "accept discrimination as a rubric of the plan review beside zero_decision, grounding and steering, while the PRD review's submit_prd_review goes on refusing it",
+          "contract": "submit_plan_review's schema enumerates the rubrics zero_decision, grounding, steering and discrimination, and a well-formed discrimination finding is recorded with rubric \"discrimination\"; submit_prd_review answers invalid_findings for the same rubric and records nothing",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the fixture plan of specgen's tests (planUnderReview), whose REQ-1.1 is event_driven and REQ-1.2 unwanted"
+            ],
+            "pseudocode": "extends TestPlanReviewTool_TakesARubricAndASeverityOfItsSets in specgen/plan_review_tool_test.go: a finding {rubric: discrimination, section: REQ-1.1, counterexample: 'returns the default the test itself set'} is accepted and recorded with rubric discrimination; the schema's rubric enum equals [zero_decision grounding steering discrimination]. Extends TestReviewTool_TakesARubricOfPRDOrSteering in specgen/review_tool_test.go: the PRD review tool turns back rubric discrimination with invalid_findings and records nothing"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "ubiquitous",
+          "action": "for any plan, choose as the criteria the discrimination rubric reads every unwanted criterion and every criterion with a same_as check, and of the other criteria every one when the plan holds at most 20 criteria in all or at most 20 others, and otherwise exactly 20 of them chosen with a seed",
+          "contract": "the chosen ids are in plan order, hold no id twice and no id outside the plan; a seed, an integer from 1 to 2^53-1, is drawn exactly when the plan holds more than 20 criteria and more than 20 others, and is absent otherwise",
+          "check": {
+            "kind": "property",
+            "setup": [
+              "plans generated from random counts, each from 0 to 40, of unwanted criteria, criteria with a same_as check and other criteria, interleaved in a random order"
+            ],
+            "pseudocode": "new test in specgen/discrimination_test.go over the generated plans: ids, seed = discriminationSample(plan); assert every unwanted and every shared id is in ids; assert the others in ids number min(others, 20) when total > 20 and others > 20, else all others; assert ids are in plan order with no repeat; assert seed is present exactly when total > 20 and others > 20, and then 1 <= seed <= 2^53-1; at the boundaries: 20 criteria in all with 20 others gives all 20 and no seed, 21 criteria with 21 others gives 20 others and a seed, 30 criteria of which 20 are others gives all 30 and no seed"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "ubiquitous",
+          "action": "for any plan and any seed, choose the same criteria every time the sample is drawn from that plan with that seed",
+          "check": {
+            "same_as": "REQ-1.2"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "event_driven",
+          "condition": "spec --adversarial-plan reviews a plan",
+          "action": "draw the sample once before the first round, list its criterion ids in plan order in the review prompt of every round, and record the seed in the review's result",
+          "contract": "every round's planReviewRequest carries the same list of ids, and the plan review's user prompt names each of them; plan_review.discrimination_seed is the drawn seed, and the key is absent when no seed was drawn",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a scriptedReviewer with two plan rounds, the first raising a major finding that the revision fixes"
+            ],
+            "pseudocode": "in specgen/rounds_test.go beside TestRunPlanRounds_ApplyThePRDReviewsRules, a table over {the fixture plan of 4 criteria, the fixture plan with its requirements replaced by one requirement of 25 event_driven criteria with their own unit checks}: run runPlanRounds; assert both planReviewReqs carry the same discrimination ids, and planReviewUserPrompt(req) contains each of them; for the fixture plan assert the ids are all 4 and review.DiscriminationSeed is nil; for the 25-criterion plan assert 20 ids and a seed in 1..2^53-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "A discrimination finding names its counterexample and its record says what became of it",
+      "rationale": "A finding that cannot name a wrong implementation the check lets through is a preference, and an unresolved critical one has to be readable after the run.",
+      "system": "plan review",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "unwanted",
+          "condition": "a discrimination finding's counterexample is empty after trimming white space",
+          "action": "drop that finding before triage, record the other findings of the submission, and count the dropped one",
+          "contract": "the tool answers accepted; the dropped finding is not recorded and takes no id, the recorded findings are numbered R<round>-F1, R<round>-F2, … with no gap; the round's dropped is the number dropped",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the fixture plan (planUnderReview) and its grounding facts"
+            ],
+            "pseudocode": "new test in specgen/plan_review_tool_test.go, a table over submissions: [discrimination on REQ-1.1 with counterexample '  ', zero_decision on task 1] records one finding, R1-F1, rubric zero_decision, and dropped 1; [discrimination on REQ-1.1 with counterexample 'x'] records it with counterexample 'x' and dropped 0; [zero_decision on task 1 with counterexample 'x'] records it with counterexample '' and dropped 0; every submission is answered OK"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "unwanted",
+          "condition": "a discrimination finding's counterexample is longer than 300 characters",
+          "action": "turn back the whole submission and record nothing",
+          "contract": "the tool answers invalid_findings with a message naming the finding's position and the limit of 300 characters; nothing is recorded",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in specgen/plan_review_tool_test.go with planCase, a table over counterexample lengths on a discrimination finding about REQ-1.1: 1 and 300 characters are accepted; 301 characters is turned back saying 'finding 1' and '300'"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "a discrimination finding's section names a task, or names no criterion id and no execution path id of the plan",
+          "action": "turn back the whole submission and record nothing",
+          "contract": "the tool answers invalid_findings with a message naming the finding's position and saying that a discrimination finding names a criterion id or an execution path id; nothing is recorded",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in specgen/plan_review_tool_test.go beside TestPlanReviewTool_TakesASectionThatNamesAPlaceInThePlan, a table over the sections of a discrimination finding with a counterexample: 'task 1' and 'REQ-9.9' are turned back saying 'finding 1' and 'criterion id or an execution path id'; 'REQ-1.1' and 'PATH-1' are accepted"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "event_driven",
+          "condition": "a discrimination finding is accepted",
+          "action": "set its severity from the place its section names, whatever severity the reviewer submitted: critical for an unwanted criterion, major for any other criterion and for an execution path",
+          "contract": "the recorded finding's severity is critical or major as stated; the severity of a finding of another rubric is the one submitted",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in specgen/plan_review_tool_test.go, a table over (section, submitted severity) of a discrimination finding with a counterexample: (REQ-1.2, minor) records critical; (REQ-1.2, major) records critical; (REQ-1.1, critical) records major; (PATH-1, minor) records major; a zero_decision finding submitted minor on task 1 records minor"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "event_driven",
+          "condition": "the rounds of a plan review stop",
+          "action": "record in the review's result each discrimination finding's counterexample, each round's dropped count, the review's dropped_count over every round, and the count of critical discrimination findings answered escalated or unanswered",
+          "contract": "envelope.Review gains dropped_count and discrimination_critical_unresolved_count, ReviewRound gains dropped and ReviewFinding gains counterexample, each left out of the JSON when zero or empty; a critical discrimination finding answered fixed or contested, a major one answered escalated and a critical zero_decision one answered escalated are not counted unresolved; findings_count stays the sum of the five dispositions",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestBuildReview_RecordsTheAnswersAndDerivesTheTotals in specgen/rounds_test.go: two rounds with dropped 2 and 1 give dropped_count 3; critical discrimination findings answered fixed, contested, escalated and unanswered, a major discrimination finding escalated and a critical zero_decision finding escalated give discrimination_critical_unresolved_count 2; json.Marshal of a review with none of these values holds none of the keys dropped_count, discrimination_critical_unresolved_count, discrimination_seed, dropped or counterexample"
+          }
+        },
+        {
+          "id": "REQ-2.6",
+          "pattern": "event_driven",
+          "condition": "a plan review ends with an unresolved critical discrimination finding",
+          "action": "write, validate and activate the package as it would without the finding, and keep the run's exit code",
+          "check": {
+            "same_as": "PATH-2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "speca flags the check shapes that let a wrong implementation through",
+      "rationale": "The shapes the audit found most often can be read without judging meaning, so an author hears of them before a reviewer has to.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "event_driven",
+          "condition": "speca --validate reads a criterion with its own check whose condition or action states a whole number N right after one of at most, at least, more than, fewer than, less than, up to, exceeds or within, case ignored, and whose pseudocode names fewer than two of N-1, N and N+1",
+          "action": "report one check_limit_one_side hint for each such distinct N of the criterion",
+          "contract": "a hint {check: check_limit_one_side, artifact: requirements.json, entity: the criterion id} whose message names N; a whole number is digits not followed by a decimal point or comma and another digit; the pseudocode names a value when it holds its digits with no digit right before or after them; for N = 0 the values are 0 and 1; a criterion with a same_as check gets no such hint",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "new test in internal/authoring/authoring_test.go, a table over (condition or action, pseudocode) of a criterion with a unit check: each of the eight phrases followed by '20' with pseudocode naming '20' only gives one hint whose message names 20; 'at most 20' with pseudocode naming 20 and 21 gives none, and naming 19 and 20 gives none; 'at most 20' with pseudocode naming '200' and '120' gives one; 'AT MOST 20' gives one; 'within 1.5 seconds' gives none; 'at least 0' with pseudocode naming 0 and 1 gives none; 'at most 6 … at most 6' gives one; 'at most 6 … up to 9' with pseudocode naming neither gives two, naming 6 then 9; no pseudocode gives one; the same criterion with check same_as REQ-1.1 gives none"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "event_driven",
+          "condition": "speca --validate reads a criterion with its own check whose action begins, after leading white space and with case ignored, with for any or for every, and whose check's kind is not property",
+          "action": "report a check_for_any_not_property hint for the criterion",
+          "contract": "a hint {check: check_for_any_not_property, artifact: requirements.json, entity: the criterion id} whose message names the check's kind",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "new test in internal/authoring/authoring_test.go, a table over (action, check): ('for any input, …', unit) and ('For every package, …', integration) each give one hint naming the kind; ('for any input, …', property) gives none; ('for any input, …', same_as REQ-1.1) gives none; ('return the result for any input', unit) gives none"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "event_driven",
+          "condition": "speca --validate reads an unwanted criterion whose check is same_as",
+          "action": "report a check_unwanted_shared hint for the criterion",
+          "contract": "a hint {check: check_unwanted_shared, artifact: requirements.json, entity: the criterion id} whose message names the same_as target and says that the criterion's contract is asserted only if that check asserts it",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "new test in internal/authoring/authoring_test.go, a table over criteria: unwanted with same_as REQ-1.1 gives one hint whose message holds 'REQ-1.1' and 'contract'; unwanted with same_as PATH-1 gives one naming PATH-1; unwanted with its own unit check gives none; event_driven with same_as REQ-1.1 gives none"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "event_driven",
+          "condition": "speca --validate reads a package in which more than half of the criteria have a same_as check",
+          "action": "report one checks_mostly_shared hint for the package",
+          "contract": "a hint {check: checks_mostly_shared, artifact: requirements.json, entity: the spec id} whose message gives the shared count and the total as '<shared> of <total> criteria'",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "new test in internal/authoring/authoring_test.go, a table over (shared, total): (2, 4) gives none; (3, 5) gives one whose message holds '3 of 5 criteria'; (3, 4) gives one; (1, 1) gives one; (0, 0) gives none; the hint's entity is the requirements' spec_id"
+          }
+        },
+        {
+          "id": "REQ-3.5",
+          "pattern": "ubiquitous",
+          "action": "list the four hints in result.hints after vague_language and before line_reference, in the order check_limit_one_side, check_for_any_not_property, check_unwanted_shared, each in criterion order, then checks_mostly_shared, and keep each of them out of validation and out of valid",
+          "contract": "result.hints is ordered as stated; result.valid and result.validation.warning_count are what they are without the hints; the summary counts the hints",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestHints_OrdersRequirementsThenLinesThenCommands in internal/authoring/authoring_test.go with a package drawing every hint, two criteria each drawing check_limit_one_side: assert the checks are [vague_language, check_limit_one_side, check_limit_one_side, check_for_any_not_property, check_unwanted_shared, checks_mostly_shared, line_reference, foreign_test_command] and the two limit hints are in criterion order"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "spec sends the check-shape hints back to the requirements phase once",
+      "rationale": "The phase that writes the checks can still change them, and a hint is not a reason to refuse a plan.",
+      "system": "spec run",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "event_driven",
+          "condition": "the requirements phase submits a requirements artifact that draws any of the four check-shape hints",
+          "action": "send the hints back to the phase once, with its vague words and the validator's warnings, and accept the next submission with the hints still standing",
+          "contract": "the request after the first submission names each hint's check and entity; the next submission is recorded and the phase ends with no further request; the tasks phase is never sent them",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the fixture's requirements with REQ-1.2, an unwanted criterion, given the check {same_as: REQ-1.1}"
+            ],
+            "pseudocode": "new test TestSubmitRequirements_SendsCheckShapesBackOnce in specgen/hints_test.go, beside TestSubmitTasks_SendsLineReferencesBackOnce: the faux runner submits the same requirements twice; assert exactly two submissions reached the model, the second request contains 'check_unwanted_shared' and 'REQ-1.2', and partial.Requirements is recorded; extends TestGeneratorHints_NameEachVagueWordOfACriterion: generatorHints(StepTasks, requirements) returns none of the four checks"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "An author reads the check-shape hints of a package from speca",
+      "steps": [
+        {
+          "actor": "author",
+          "action": "runs speca <package> --validate on a draft package"
+        },
+        {
+          "actor": "speca",
+          "action": "loads the package from the spec root and takes the format's verdict"
+        },
+        {
+          "actor": "authoring hints",
+          "action": "read every criterion's condition, action and check and name the check shapes that let a wrong implementation through"
+        },
+        {
+          "actor": "speca",
+          "action": "answers with the verdict unchanged and the hints in result.hints"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "speca's --validate form",
+          "afspec package loader and validator",
+          "internal/authoring hints"
+        ],
+        "setup": [
+          "the newRepo test repository, whose 09_agent_mode package validates and draws no hint",
+          "09_agent_mode's REQ-1.2 action edited to 'behave exactly as with AF_AGENT=1 alone, within 5 seconds' and its REQ-2.2 check replaced by {same_as: REQ-2.1}, then rendered"
+        ],
+        "end_state": [
+          "the call exits 0 with result.valid true and the same validation warning count as before the edit",
+          "result.hints holds check_limit_one_side on REQ-1.2 naming 5 and check_unwanted_shared on REQ-2.2 naming REQ-2.1, in that order"
+        ],
+        "pseudocode": "extends TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid in cmd/speca/verdict_test.go: editJSON the two criteria; succeeds(root, '09', '--render'); env, raw = rawRun('--dir', root, '--validate', '09'); assert valid and warning count unchanged; assert checks(r.Hints) == [check_limit_one_side, check_unwanted_shared] with their entities"
+      }
+    },
+    {
+      "id": "PATH-2",
+      "title": "An operator's plan review drops a finding with no counterexample and records an unresolved critical one",
+      "steps": [
+        {
+          "actor": "operator",
+          "action": "runs spec with --adversarial-plan on a PRD"
+        },
+        {
+          "actor": "spec run",
+          "action": "generates the plan and draws the discrimination sample before the first round"
+        },
+        {
+          "actor": "plan reviewer",
+          "action": "submits through submit_plan_review a discrimination finding with no counterexample and one on an unwanted criterion with a counterexample"
+        },
+        {
+          "actor": "plan review",
+          "action": "drops the first, records the second as critical and hands it to the revision"
+        },
+        {
+          "actor": "plan reviser",
+          "action": "answers the recorded finding escalated through submit_plan_revision"
+        },
+        {
+          "actor": "spec run",
+          "action": "writes, validates and activates the package and reports plan_review in its result"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "specgen.Run pipeline",
+          "agentAuthor's ReviewPlan and RevisePlan phases",
+          "submit_plan_review and submit_plan_revision tools",
+          "the round loop (runStage) and buildReview",
+          "package writer and activation"
+        ],
+        "setup": [
+          "planOptions with the scripted author of the fixture 01 test_feature and one round",
+          "the reviewer is an agentAuthor on a faux runner whose turns call submit_plan_review with the two findings, then submit_plan_revision answering R1-F1 escalated with a question, two options and a decision"
+        ],
+        "end_state": [
+          "Run returns no error and the package is on disk with status active",
+          "result.plan_review has dropped_count 1, discrimination_critical_unresolved_count 1, and one finding R1-F1 with rubric discrimination, severity critical, section REQ-1.2 and its counterexample",
+          "the plan review's user prompt listed REQ-1.1, REQ-1.2, REQ-1.3 and REQ-2.1"
+        ],
+        "pseudocode": "new test in specgen/pipeline_test.go beside TestRun_ReviewsThePlanBetweenTheTasksAndTheArchitecture: rv = &agentAuthor{runner: fauxRunner(t, ws, toolCall('r1', ToolSubmitPlanReview, findings), toolCall('v1', ToolSubmitPlanRevision, answers))}; got = Run(ctx, planOptions(t, newAuthor(t, '01', 'test_feature'), rv, 1)); assert no error; load the written package and assert status active; assert got.PlanReview.DroppedCount == 1, DiscriminationCriticalUnresolvedCount == 1, Rounds[0].Findings[0] is {R1-F1, discrimination, critical, REQ-1.2, counterexample}; assert the faux provider's first request names each of the four criterion ids"
+      }
+    }
+  ]
+}
