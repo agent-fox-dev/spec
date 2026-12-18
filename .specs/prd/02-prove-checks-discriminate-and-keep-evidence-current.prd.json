@@ -1,0 +1,727 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/prd.v1.json",
+  "schema_version": 1,
+  "id": "02",
+  "name": "prove-checks-discriminate-and-keep-evidence-current",
+  "title": "Make the checks tell a wrong implementation from a right one, and keep done true",
+  "status": "draft",
+  "created_at": "2026-12-18T00:00:00Z",
+  "source": "An audit of a downstream repository built with spec and specrun, and docs/critical-review.md",
+  "sections": [
+    {
+      "id": "intent",
+      "kind": "intent",
+      "text": "A package promises that every criterion is checked, and a closed task promises that its tests failed before the change and pass after it. An audit of a repository built entirely with the kit found both promises weaker than they read. About one criterion in five had a test that a wrong implementation also passes: a default asserted against a value the test chose, one side of a limit, one alternative of an \"A or B\" condition, an absence asserted with no case where the thing is present, a `same_as` whose named check asserts something else. And \"done\" decayed after the close: later packages renamed, rewrote and deleted the tests an earlier package's evidence names, nothing noticed, and the recorded failing runs could not be found again. This makes the plan review ask of every check whether a wrong implementation passes it, has `speca` flag the check shapes that most often let one through, checks the evidence of every package at once and at every landing, lets a later package say which earlier criteria it changes, and records the checks the gate cannot run, and the failing runs, so that they can be checked again later."
+    },
+    {
+      "id": "goals",
+      "kind": "goals",
+      "items": [
+        {
+          "id": "g-counterexample",
+          "text": "Every finding of the plan review's `discrimination` rubric names an implementation that passes the check and violates its criterion.",
+          "suggested": true
+        },
+        {
+          "id": "g-hints",
+          "text": "`speca --validate` reports, in `result.hints`, a check that cannot tell both sides of a limit, a `for any` criterion with no property check, an `unwanted` criterion checked only through `same_as`, and a package whose criteria are mostly checked through `same_as`.",
+          "suggested": true
+        },
+        {
+          "id": "g-verify-all",
+          "text": "One call, `speca --verify-evidence --all`, runs the recorded tests of every package that requires evidence and answers one verdict, so a project can run it in CI.",
+          "suggested": true
+        },
+        {
+          "id": "g-landing-all",
+          "text": "`specrun` records a package landed only when the evidence of every package that requires evidence still passes on the base branch, not only the package's own.",
+          "suggested": true
+        },
+        {
+          "id": "g-amends",
+          "text": "A package that changes behaviour an earlier package specified says which criteria it amends, and the earlier package's tests for them are then reported `amended`, not `fail`.",
+          "suggested": true
+        },
+        {
+          "id": "g-flaky",
+          "text": "A recorded test that fails and then passes when run again alone is reported `flaky` and counted, not mistaken for a regression or hidden as a pass.",
+          "suggested": true
+        },
+        {
+          "id": "g-environment",
+          "text": "A check the gate cannot run names the environment it needs, and its evidence, recorded there with the commit, expires when a file its task touches changes.",
+          "suggested": true
+        },
+        {
+          "id": "g-red-replay",
+          "text": "A recorded failing run names the commit it was made on and can be run again later: `speca` answers whether it still fails.",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "non-goals",
+      "kind": "non_goals",
+      "items": [
+        {
+          "id": "ng-mutation",
+          "title": "The mutation measure",
+          "text": "Mutating the code a task touched at the close, and storing the share of mutants its tests kill, is the second part of PRD 01, `evidence_adequacy`. This PRD neither builds nor gates on it.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "prd",
+              "target": ".specs/prd/01-bind-evidence-to-test-and-change.prd.json"
+            }
+          ]
+        },
+        {
+          "id": "ng-semantic-tool",
+          "title": "A tool judging meaning",
+          "text": "`speca` does not judge whether a test asserts its criterion's `contract`. That stays the review's; the hints read only the shape of a check.",
+          "suggested": true
+        },
+        {
+          "id": "ng-early-return",
+          "title": "Detecting a test that returns early",
+          "text": "A test that returns before its assertions reports a pass to every runner. Telling it apart from a real pass is left to the mutation measure, which finds it as surviving mutants; `skipped` already never counts as a pass.",
+          "suggested": true
+        },
+        {
+          "id": "ng-reviewer-model",
+          "title": "The reviewer's model",
+          "text": "Which model reviews, and whether a reviewer on a different model from the author is required, is recommendation 4 of the critical review and not settled here.",
+          "suggested": true
+        },
+        {
+          "id": "ng-hash-lock",
+          "title": "The contract hash and the task lock",
+          "text": "What activation fixes in the frontmatter (issue #184) and a lock for task moves (issue #185).",
+          "suggested": true
+        },
+        {
+          "id": "ng-project-ci",
+          "title": "Configuring a project's CI",
+          "text": "`speca` gives a project the command and its exit code; writing a project's CI configuration is the project's.",
+          "suggested": true
+        },
+        {
+          "id": "ng-run-environments",
+          "title": "Running out-of-gate checks itself",
+          "text": "`speca` does not reach a cluster, a device or a tool it lacks. A check that needs one is run by a caller who is there; `speca` records what that caller ran.",
+          "suggested": true
+        },
+        {
+          "id": "ng-migrate",
+          "title": "Rewriting existing packages",
+          "text": "Packages already sealed or archived gain no `environment` on their checks and no `amends`; their evidence is verified as it is.",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "background",
+      "kind": "background",
+      "items": [
+        {
+          "id": "bg-review",
+          "title": "The plan review",
+          "text": "The plan review (`spec --adversarial-plan`, and the af-spec skill's review in a session) has three rubrics, `zero_decision`, `grounding` and `steering`. Rubric 5 of `zero_decision` asks whether two coders could write code one check passes and another fails; none asks whether a wrong implementation passes the check. Findings are triaged four ways (ADR 16) and the review blocks nothing.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "skills/af-spec/references/review.md"
+            },
+            {
+              "to": "file",
+              "target": "specgen/templates/plan_review_system.md"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/16-triage-every-review-finding-four-ways.md"
+            }
+          ]
+        },
+        {
+          "id": "bg-hints",
+          "title": "The authoring hints",
+          "text": "`speca --validate` reports authoring hints in `result.hints` beside the verdict, never in it (ADR 20): today `vague_language`, `line_reference` and the foreign test command.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "internal/authoring/authoring.go"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/20-report-the-authoring-hints-beside-the-verdict.md"
+            }
+          ]
+        },
+        {
+          "id": "bg-check",
+          "title": "The check",
+          "text": "A criterion's `check` is its own (`kind` unit, integration or property; `setup`; `pseudocode`) or `same_as` another criterion or a path's smoke check. A smoke check names its `real_components`. Nothing in a check says where it can run.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "specification/schemas/requirements.v3.json"
+            }
+          ]
+        },
+        {
+          "id": "bg-verify",
+          "title": "The verify form",
+          "text": "`speca <package> --verify-evidence` runs every recorded test of every done task of one package on the tree as it is and answers `pass`, `fail` or `not_run`, writing nothing; with no package it is a usage error. `specrun` runs it for the landing package only, on the base branch (package 37). `skipped` is never a pass, at the close or in the verify.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "cmd/speca/verify.go"
+            },
+            {
+              "to": "file",
+              "target": "internal/specrun/land.go"
+            }
+          ]
+        },
+        {
+          "id": "bg-red",
+          "title": "The failing run",
+          "text": "The evidence call records each failing run with its time and the git tree id of the working tree. The tree's objects are written to a temporary directory and removed, so the tree cannot be read back, and nothing names the commit it was made on.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "cmd/speca/evidence.go"
+            }
+          ]
+        },
+        {
+          "id": "bg-supersede",
+          "title": "Supersession and handoffs",
+          "text": "A whole package can be superseded (`speca <old> --status superseded --by <new>`), and the new one lists it in `supersedes`. A package that changes part of what an earlier one specified has no way to say so; handoffs (ADR 24) connect packages in the other direction.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "file",
+              "target": "cmd/speca/status_supersede.go"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/24-declare-handoffs-between-packages.md"
+            }
+          ]
+        },
+        {
+          "id": "bg-audit",
+          "title": "What the audit found",
+          "text": "The audit read every criterion of 22 packages against its test and the code, and mutated a sample. Of 549 criteria, 440 were verified; 44 were partly tested, 39 tested against something other than the criterion, 41 had tests that never run in the gate (they need a booted system or a tool), 12 had none. Of 66 sampled criteria, 3 had a test that the mutant survived and 3 had no runnable test. Of 590 recorded evidence tests, 319 pass under the project's runner today: 174 were renamed with a crate and about 50 deleted with a package's code, by later packages, and nothing reported it. None of the 154 recorded tree ids could be found.",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "requirements",
+      "kind": "requirements",
+      "items": [
+        {
+          "id": "discrimination",
+          "title": "The plan review asks whether a wrong implementation passes",
+          "text": "The plan review gains a fourth rubric, `discrimination`, in `spec --adversarial-plan` and in the af-spec skill's review. For every criterion and its check, the reviewer tries to name an implementation that passes the check and violates the criterion.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "discrimination-questions",
+              "text": "The rubric asks, of each check: (1) a value the criterion states (a default, a limit, a constant, a message): is it asserted against the value the production code uses, not one the test sets itself? (2) a limit: are both sides asserted, at the limit and one past it? (3) a condition with alternatives (\"A or B\", a list): is each alternative exercised? (4) an assertion that something is absent, refused or not called: does the same setup also show it present where the criterion says it is? (5) a `same_as`: does the named check assert this criterion's `contract`? (6) does the check assert what a caller sees, or an exact invocation (arguments, call order) the criterion does not require? (7) a stand-in for an external program or service: is the stand-in held to the real program's recorded output? (8) a smoke check: do its `real_components` go through the production wiring and defaults?",
+              "suggested": true
+            },
+            {
+              "id": "discrimination-counterexample",
+              "text": "Every finding of the rubric carries `counterexample`: the implementation, in 1 to 300 characters, that passes the check and violates the criterion. A finding without one is dropped before triage and counted as dropped in the review's result.",
+              "suggested": true
+            },
+            {
+              "id": "discrimination-severity",
+              "text": "A finding on an `unwanted` criterion is `critical`; on any other criterion `major`. Findings are triaged as today (ADR 16).",
+              "suggested": true
+            },
+            {
+              "id": "discrimination-scope",
+              "text": "The rubric reads every `unwanted` criterion and every criterion with a `same_as` check. Of the others it reads all in a package of at most 20 criteria, and otherwise 20 chosen at random, with the seed in the review's result.",
+              "suggested": true
+            },
+            {
+              "id": "discrimination-gate",
+              "text": "An unresolved `critical` finding of the rubric is reported in the review's result and counted there; it does not block activation.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "hints",
+          "title": "speca flags the check shapes that let a wrong implementation through",
+          "text": "`speca --validate` reports four new authoring hints in `result.hints`. Like the others they are never findings of the verdict and never block an activation.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "hint-limit",
+              "text": "`check_limit_one_side`: a criterion whose `condition` or `action` states a whole number after one of *at most*, *at least*, *more than*, *fewer than*, *less than*, *up to*, *exceeds*, *within*, whose own check's `pseudocode` names fewer than two of that number, the number less one and the number plus one. The message names the number.",
+              "suggested": true
+            },
+            {
+              "id": "hint-for-any",
+              "text": "`check_for_any_not_property`: a criterion whose `action` begins *for any* or *for every* and whose own check's `kind` is not `property` (recommendation 5 of the critical review).",
+              "suggested": true
+            },
+            {
+              "id": "hint-unwanted-shared",
+              "text": "`check_unwanted_shared`: an `unwanted` criterion whose check is `same_as`. The message says that the failure's `contract` is asserted only if the named check asserts it.",
+              "suggested": true
+            },
+            {
+              "id": "hint-mostly-shared",
+              "text": "`checks_mostly_shared`: a package in which more than half of the criteria have a `same_as` check. The message gives the count.",
+              "suggested": true
+            },
+            {
+              "id": "hint-spec",
+              "text": "`spec` sends the four hints back to the plan phase once, as it does `vague_language`, and does not refuse the plan for them.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "verify-all",
+          "title": "The evidence of every package is checked at once",
+          "text": "`speca --verify-evidence --all` runs the recorded tests of every done task of every package under the spec root that requires evidence, archived ones included, and answers one verdict. It writes nothing.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "verify-all-result",
+              "text": "The result holds one entry per package with the verdict and the counts of its one-package form, and the overall verdict: `fail` when any package is `fail`, else `not_run` when any is `not_run`, else `pass`. The exit code is that of the one-package form for the overall verdict.",
+              "suggested": true
+            },
+            {
+              "id": "verify-all-once",
+              "text": "A test identifier recorded by several tasks or packages runs once, and its result counts for each.",
+              "suggested": true
+            },
+            {
+              "id": "verify-all-excluded",
+              "text": "A superseded package is listed with the verdict `superseded` and its tests are not run. A test of an amended criterion is not run and is listed `amended` (see the amends area).",
+              "suggested": true
+            },
+            {
+              "id": "verify-all-timeout",
+              "text": "`--timeout` bounds each call of the evidence runner. A package with no runner (no `go.mod` and no `evidence_tests`) is `not_run` with the reason.",
+              "suggested": true
+            },
+            {
+              "id": "verify-all-docs",
+              "text": "`docs/speca.md` shows the call as the step a project adds to its CI, with the exit codes.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "landing-all",
+          "title": "Flow: A landing checks every package's evidence",
+          "text": "`specrun` checks, before it records a package landed, that the package did not break the evidence of the packages before it.",
+          "tag": "flow",
+          "suggested": true,
+          "items": [
+            {
+              "id": "landing-all-call",
+              "text": "Where it runs `speca <package> --verify-evidence` today, `specrun` runs `speca --verify-evidence --all` on the base branch.",
+              "suggested": true
+            },
+            {
+              "id": "landing-all-fail",
+              "text": "On `fail` the loop stops with the reason `evidence_failed`, as today, and names each package and test that is not `pass`; a failing test of another package is named with that package.",
+              "suggested": true
+            },
+            {
+              "id": "landing-all-steps",
+              "text": "The operator runs `specrun`; the session implements package NN and merges it; `specrun` runs `speca --verify-evidence --all` on the base branch; every recorded test of every package that requires evidence runs; on `pass` the ledger records NN landed, on `fail` the loop stops naming the earlier package whose test NN broke.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "amends",
+          "title": "A later package says which earlier criteria it changes",
+          "text": "A criterion may declare that it amends a criterion of an earlier package: `amends`, a list of `\"<spec id>:REQ-N.M\"`, with `amends_reason`, 1 to 500 characters. Both are optional fields of format version 3.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "amends-direction",
+              "text": "The named criterion must exist, in a package that this one depends on directly or transitively, or one under `archive/`. Anything else is the cross-spec error `cross_spec_amends_target`, of the amending package.",
+              "suggested": true
+            },
+            {
+              "id": "amends-verify",
+              "text": "A test that the earlier package's evidence maps only to amended criteria is not run by either verify form and is listed `amended`, naming the amending criterion. A test also mapped to a criterion that is not amended still runs.",
+              "suggested": true
+            },
+            {
+              "id": "amends-report",
+              "text": "`speca <earlier package>` reports `amended_by`: each of its amended criteria with the criteria that amend it. The committed render of the earlier package does not change.",
+              "suggested": true
+            },
+            {
+              "id": "amends-moved",
+              "text": "A package that only moves or renames tests declares the same: its criterion restates the earlier one and `amends` it, and its own evidence records the tests under their new names.",
+              "suggested": true
+            },
+            {
+              "id": "amends-drift",
+              "text": "Adding `amends` to an active package is contract drift, as any change to `requirements.json` is.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "flaky",
+          "title": "A test that fails and then passes is reported as flaky",
+          "text": "In both verify forms a recorded test that does not pass is run once more, alone. When it passes the second time it is `flaky`, not `fail`.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "flaky-report",
+              "text": "The result lists each flaky test with its package, and counts them. A flaky test does not make its package `fail`.",
+              "suggested": true
+            },
+            {
+              "id": "flaky-budget",
+              "text": "The overall verdict is `fail` when more than 3 tests are flaky in one call, naming them.",
+              "suggested": true
+            },
+            {
+              "id": "flaky-ledger",
+              "text": "`specrun` writes the count of flaky tests and their identifiers into the ledger line of the landing, so the count across runs can be read back.",
+              "suggested": true
+            },
+            {
+              "id": "flaky-close",
+              "text": "The close is unchanged: a test that does not pass at `--state done` refuses the close, whether it would pass again or not.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "environment",
+          "title": "A check the gate cannot run says what it needs",
+          "text": "A check and a smoke check may name `environment`, a slug of 1 to 40 characters (`cluster`, `device`, `kubectl`), for a check that the gate cannot run. A check without one runs in the gate, as every check does today.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "environment-report",
+              "text": "`speca <package>` and `speca --list` report, per package, the criteria by environment and, for each environment, how many have current evidence.",
+              "suggested": true
+            },
+            {
+              "id": "environment-record",
+              "text": "`speca <package> --verify-evidence --environment <name>`, run by a caller in that environment, runs only the recorded tests of entries whose criterion's check names it, and records with each test its status, the time, the commit `HEAD` names and whether the tree differed from it. This is the one verify call that writes, and it writes only those records into `progress.json`.",
+              "suggested": true
+            },
+            {
+              "id": "environment-close",
+              "text": "At `--state done`, an entry whose check names an environment needs its failing run as any entry does, and no passing run. Until an environment record of a pass exists for each of its tests, both verify forms list the task `unverified` for that environment.",
+              "suggested": true
+            },
+            {
+              "id": "environment-stale",
+              "text": "A record is `stale` when a file the task `touches` differs between its commit and the tree being verified. The verify forms without `--environment` do not run environment tests; they list each as `current`, `stale` or `missing` and count them per environment. They change the verdict to `fail` only under `--strict-environments`.",
+              "suggested": true
+            },
+            {
+              "id": "environment-skip",
+              "text": "A test that the runner reports `skipped` in the environment is not a pass and is recorded as `skipped`.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "red-replay",
+          "title": "A failing run can be made again",
+          "text": "The evidence call records, with each failing run, the commit `HEAD` names and the changes of the working tree against it, so that the failing run can be made again.",
+          "suggested": true,
+          "items": [
+            {
+              "id": "red-replay-store",
+              "text": "The changes are kept as a patch file beside the package, committed with it, at most 1 MiB per failing run. Above that the patch is not stored, the run records the commit alone, and a low warning `evidence_red_not_stored` says so.",
+              "suggested": true
+            },
+            {
+              "id": "red-replay-call",
+              "text": "`speca <package> --replay-red --task N` rebuilds the tree of each failing run of the task in a temporary work tree, runs the tests recorded on it, and answers `reproduced` (each still fails), `not_reproduced` (naming the tests that pass) or `not_run` (the commit or the changes cannot be found, or no runner). It writes nothing in `--dir` and removes the work tree.",
+              "suggested": true
+            },
+            {
+              "id": "red-replay-old",
+              "text": "A failing run recorded before this change has no commit; `--replay-red` answers `not_run` for it with that reason.",
+              "suggested": true
+            }
+          ]
+        },
+        {
+          "id": "compat",
+          "title": "Constraint: The format stays version 3",
+          "text": "Every addition is an optional field of format version 3: `environment` on a check and a smoke check, `amends` and `amends_reason` on a criterion, and the environment record and the commit on an evidence run. A package written before them validates unchanged.",
+          "tag": "constraint",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "decisions",
+      "kind": "decisions",
+      "items": [
+        {
+          "id": "d-rubric-not-tool",
+          "title": "Is check adequacy judged by a tool or by the review?",
+          "text": "By the review, with a counterexample required, plus four hints that read only the shape of a check.",
+          "reason": "Whether a check asserts a contract is a judgement of meaning (ADR 18 keeps word checks out of the verdict); the shapes the hints read are the ones the audit found most often.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-scope",
+          "title": "Does the rubric read every criterion?",
+          "text": "Every `unwanted` criterion and every criterion with a `same_as` check; of the rest, every one in a package of up to 20 criteria, else a sample of 20.",
+          "reason": "Most surviving defects in the audit were on failure contracts and shared checks; a review of every criterion of a large package costs more than it finds.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-gate",
+          "title": "Does an unresolved critical `discrimination` finding block activation?",
+          "text": "No in this PRD: it is reported in the review's result and in the package report, and counted.",
+          "reason": "The review has no record yet of how often its critical findings are right; gate once there is one, as PRD 01 did for the mutation score.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-landing-scope",
+          "title": "Which packages' evidence does a landing check?",
+          "text": "Every package that requires evidence.",
+          "reason": "The audit's decayed evidence was broken by later packages that did not depend on the earlier ones; the evidence tests are a subset of the suite, so the cost is bounded.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-flaky-budget",
+          "title": "Is there a flaky budget?",
+          "text": "Yes: the overall verdict is `fail` when more than 3 tests are flaky in one call.",
+          "reason": "A few flaky tests should not stop the loop; many mean the evidence no longer says anything.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-env-close",
+          "title": "What does the close of an environment entry need?",
+          "text": "The failing run only; the entry's pass comes from an environment record, and until there is one the task is listed `unverified` by the verify forms.",
+          "reason": "The implementer is usually not in the environment; refusing the close would push them to `--force`, which tells a later reader less.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-env-stale",
+          "title": "Does a stale or missing environment record fail the verdict?",
+          "text": "It is reported only, counted per environment, and fails the verdict only with `--strict-environments`.",
+          "reason": "The gate cannot make the record current itself; failing every landing on it would stop the loop for something it cannot fix.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-red-store",
+          "title": "Where are a failing run's changes kept?",
+          "text": "As a patch file committed beside the package, at most 1 MiB; above that the patch is not stored and a low warning `evidence_red_not_stored` says so.",
+          "reason": "A git ref is lost unless someone pushes refs; a committed patch travels with the package and can be read in review. Test-first changes are small.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        },
+        {
+          "id": "d-split",
+          "title": "One package or several?",
+          "text": "Three, in order: the review and the hints; the evidence of every package with amends and flaky tests; the environments and the replayed failing run.",
+          "reason": "The first changes only the authoring side and can land alone; the third builds on the verify forms the second changes.",
+          "state": "provisional",
+          "by": "assistant",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "split",
+      "kind": "split",
+      "items": [
+        {
+          "id": "check-discrimination",
+          "title": "Ask of every check whether a wrong implementation passes it",
+          "text": "The `discrimination` rubric and the four authoring hints.",
+          "covers": [
+            "discrimination",
+            "hints"
+          ],
+          "suggested": true
+        },
+        {
+          "id": "evidence-across-packages",
+          "title": "Check every package's evidence and say which criteria a package amends",
+          "text": "`--verify-evidence --all`, the landing check over every package, `amends`, and flaky tests.",
+          "covers": [
+            "verify-all",
+            "landing-all",
+            "amends",
+            "flaky",
+            "compat"
+          ],
+          "suggested": true
+        },
+        {
+          "id": "evidence-beyond-gate",
+          "title": "Record the checks the gate cannot run and the failing runs",
+          "text": "The `environment` of a check with its records, and `--replay-red`.",
+          "covers": [
+            "environment",
+            "red-replay"
+          ],
+          "after": [
+            "evidence-across-packages"
+          ],
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "dependencies",
+      "kind": "dependencies",
+      "items": [
+        {
+          "id": "dep-37",
+          "text": "Package 37 (active, every task done) made `specrun` run the verify form at a landing and keeps forced closes and `no_red` visible; this widens that check to every package.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "spec",
+              "target": "37"
+            },
+            {
+              "to": "prd",
+              "target": ".specs/prd/01-bind-evidence-to-test-and-change.prd.json"
+            }
+          ]
+        },
+        {
+          "id": "dep-28",
+          "text": "Package 28 (active, every task done) delivered the evidence form, the close and `--verify-evidence`, which gain the environment record, the commit of a failing run and `--all`.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "spec",
+              "target": "28"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/26-close-a-task-on-evidence.md"
+            }
+          ]
+        },
+        {
+          "id": "dep-20",
+          "text": "Package 20 (active, every task done) delivered `specrun` and its ledger, which gains the flaky count.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "spec",
+              "target": "20"
+            }
+          ]
+        },
+        {
+          "id": "dep-26",
+          "text": "Package 26 (active, every task done) delivered handoffs and the cross-spec direction rule that `amends` follows.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "spec",
+              "target": "26"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/24-declare-handoffs-between-packages.md"
+            }
+          ]
+        },
+        {
+          "id": "dep-review",
+          "text": "The plan review of ADR 17 and ADR 21, which gains its fourth rubric in `specgen` and in the af-spec skill.",
+          "suggested": true,
+          "refs": [
+            {
+              "to": "adr",
+              "target": "docs/adr/17-review-the-plan-adversarially.md"
+            },
+            {
+              "to": "adr",
+              "target": "docs/adr/21-review-the-plan-in-a-session-with-a-fresh-subagent.md"
+            }
+          ]
+        },
+        {
+          "id": "dep-adequacy",
+          "text": "PRD 01's second part, `evidence_adequacy`, is not yet a package. This PRD does not depend on it; the two together cover what the critical review's first recommendation asks.",
+          "suggested": true
+        }
+      ]
+    },
+    {
+      "id": "glossary",
+      "kind": "glossary",
+      "items": [
+        {
+          "id": "gl-counterexample",
+          "text": "**counterexample**: an implementation that passes a check and violates the check's criterion.",
+          "suggested": true
+        },
+        {
+          "id": "gl-positive-control",
+          "text": "**positive control**: in a check that asserts something is absent, a case in the same setup where it must be present, so that the absence is not the check's own blind spot.",
+          "suggested": true
+        },
+        {
+          "id": "gl-amend",
+          "text": "**amend**: a later criterion's declaration that it changes a criterion of an earlier package, whose tests then no longer have to pass.",
+          "suggested": true
+        },
+        {
+          "id": "gl-environment",
+          "text": "**environment**: what a check needs that the gate does not have (a cluster, a device, a tool), by name.",
+          "suggested": true
+        },
+        {
+          "id": "gl-environment-record",
+          "text": "**environment record**: the result of a test run in its environment, with the commit and the time; `stale` once a file its task touches has changed since that commit.",
+          "suggested": true
+        },
+        {
+          "id": "gl-flaky",
+          "text": "**flaky**: a recorded test that did not pass and then passed when run again alone in the same call.",
+          "suggested": true
+        }
+      ]
+    }
+  ]
+}
