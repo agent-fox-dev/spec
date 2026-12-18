@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -166,7 +165,7 @@ func patchPath(spec *afspec.Spec, patch string) string {
 }
 
 // replayRun rebuilds the run's tree in a temporary directory, which it
-// removes however it ends: the commit exported with git archive, the patch
+// removes however it ends: the commit's files checked out, the patch
 // applied with git apply. It says whether the result, read as the gate reads
 // a tree, is the tree the run recorded, and runs the run's tests there.
 func (c *call) replayRun(top string, spec *afspec.Spec, run *failingRun) (envelope.ReplayRun, error) {
@@ -215,35 +214,25 @@ func (c *call) replayRun(top string, spec *afspec.Spec, run *failingRun) (envelo
 }
 
 // exportCommit writes the files of commit, in the repository at top, into
-// dir: git archive piped to tar.
+// dir, as the commit holds them: read into an index of its own and checked
+// out from it. git archive would apply the export-ignore and export-subst
+// attributes and rebuild another tree (ADR 42).
 func exportCommit(top, commit, dir string) error {
-	archive := exec.Command("git", "-C", top, "archive", "--format=tar", commit)
-	archive.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
-	untar := exec.Command("tar", "-x", "-f", "-", "-C", dir)
-	// The pipe's ends belong to the two processes alone: with the read end
-	// still open here, a tar that ends early would leave git archive blocked
-	// on a full pipe instead of ending it with a broken one.
-	read, write, err := os.Pipe()
+	scratch, err := os.MkdirTemp("", "speca-replay-index-")
 	if err != nil {
 		return err
 	}
-	archive.Stdout, untar.Stdin = write, read
-	var archiveErr, untarErr bytes.Buffer
-	archive.Stderr, untar.Stderr = &archiveErr, &untarErr
-	err = archive.Start()
-	_ = write.Close()
-	if err != nil {
-		_ = read.Close()
-		return err
-	}
-	err = untar.Run()
-	_ = read.Close()
-	if err != nil {
-		_ = archive.Wait()
-		return fmt.Errorf("tar: %v: %s", err, strings.TrimSpace(untarErr.String()))
-	}
-	if err := archive.Wait(); err != nil {
-		return fmt.Errorf("git archive: %v: %s", err, strings.TrimSpace(archiveErr.String()))
+	defer removeAll(scratch)
+	env := append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(scratch, "index"), "GIT_OPTIONAL_LOCKS=0")
+	for _, args := range [][]string{
+		{"read-tree", commit},
+		{"checkout-index", "--all", "--force", "--prefix=" + dir + string(filepath.Separator)},
+	} {
+		cmd := exec.Command("git", append([]string{"-C", top}, args...)...)
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(string(out)))
+		}
 	}
 	return nil
 }

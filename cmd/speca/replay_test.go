@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
@@ -129,28 +128,22 @@ func TestReplay_NamesATestThatPassesOnItsRebuiltTree(t *testing.T) {
 	}
 }
 
-// A tar that fails before it reads the archive ends the export with its
-// error, and git archive, writing more than a pipe holds, is not left
-// blocked on it.
-func TestReplay_EndsAnExportWhoseTarFails(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "large"), strings.Repeat("x", 4<<20))
-	gitInit(t, root)
-	commit := git(t, root, "rev-parse", "HEAD")
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "tar"), []byte("#!/bin/sh\necho tar is broken >&2\nexit 2\n"), 0o755); err != nil {
-		t.Fatal(err)
+// The tree a replay rebuilds is the commit's own, whatever the attributes
+// of the repository say about an export: a file marked export-ignore is
+// there, and one marked export-subst keeps its placeholders.
+func TestReplay_RebuildsTheCommitsOwnFiles(t *testing.T) {
+	r := newReplayRepo(t)
+	writeFile(t, filepath.Join(r.root, ".gitattributes"), "notes.txt export-ignore\nversion.txt export-subst\n")
+	writeFile(t, filepath.Join(r.root, "notes.txt"), "kept out of an archive\n")
+	writeFile(t, filepath.Join(r.root, "version.txt"), "$Format:%H$\n")
+	r.commitAll(t, "files an archive would change")
+	r.answer(t, map[string]string{"T1": "fail"})
+	if env, code := r.record(t, 1, r.file(t, entry{Covers: "REQ-1.1", Tests: []string{"T1"}})); code != cli.ExitOK {
+		t.Fatalf("code %d, error %+v", code, env.Error)
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	done := make(chan error, 1)
-	go func() { done <- exportCommit(root, commit, t.TempDir()) }()
-	select {
-	case err := <-done:
-		if err == nil || !strings.Contains(err.Error(), "tar is broken") {
-			t.Errorf("the export answers %v; want tar's error", err)
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("the export is still running 30 seconds after tar failed")
+	got := r.replay(t, "1")
+	if got.Verdict != "reproduced" || len(got.Runs) != 1 || !got.Runs[0].TreeMatches {
+		t.Errorf("replay %+v; want reproduced on the tree the run recorded", got)
 	}
 }
 
