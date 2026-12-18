@@ -21,6 +21,7 @@ type AdminResult struct {
 	ContractDrift    *bool                 `json:"contract_drift,omitempty" description:"for a package with a contract_hash, true when requirements.json or tasks.json no longer hashes to it, so that every task change, every evidence call and sealing are refused, and false when both match; absent for a package without a contract_hash; the report and the verdict"`
 	EvidenceRequired bool                  `json:"evidence_required,omitempty" description:"true when the package is active and has a contract_hash, so that each task closes on evidence: a test per criterion seen failing, then passing; absent otherwise; the report and the verdict"`
 	EvidenceSummary  *EvidenceSummary      `json:"evidence_summary,omitempty" description:"for a package that requires evidence, what its record of evidence holds, counted: the done tasks, the forced closes, the exemptions, the declared changes, the entries that name no files and the tests never seen failing; absent otherwise; the report only"`
+	Replay           *Replay               `json:"replay,omitempty" description:"the answer of the replay form, --replay-red; absent otherwise"`
 	Environments     []EnvironmentCriteria `json:"environments,omitempty" description:"for each environment a check of the package names, in name order: how many criteria are checked there, and how many of them have, for every test of their evidence, a pass recorded there that is not stale; absent when no check names one; the report only"`
 	Supersedes       []string              `json:"supersedes,omitempty" description:"the spec ids this package supersedes; absent when it supersedes none"`
 
@@ -134,6 +135,28 @@ type EvidenceSummary struct {
 	ChangedAfterRed        int `json:"changed_after_red" description:"the evidence entries that declare a test file changed after its failing run"`
 	FilesUnnamed           int `json:"files_unnamed" description:"the evidence entries of implement tasks that name no test files"`
 	TestsWithoutFailingRun int `json:"tests_without_failing_run" description:"the distinct tests of implement tasks that were never recorded failing"`
+}
+
+// Replay is the answer of speca <spec> --replay-red --task N: the task's
+// failing runs, each rebuilt from its commit and its patch and run again.
+type Replay struct {
+	Verdict string      `json:"verdict" description:"reproduced when every recorded test fails again on its rebuilt tree; not_reproduced when one passes; not_run when a run cannot be rebuilt or run, the task has no failing run, or a test is error, missing or skipped there"`
+	Reason  string      `json:"reason,omitempty" description:"not_reproduced and not_run: each test or run that made the verdict, and why; absent for reproduced"`
+	Runs    []ReplayRun `json:"runs" description:"each failing run that was rebuilt and run again, one per distinct commit and patch, in the order the task's tests first name it; [] when none was"`
+}
+
+// ReplayRun is one failing run of a task, rebuilt and run again.
+type ReplayRun struct {
+	Commit      string       `json:"commit" description:"the commit the run was recorded on"`
+	Patch       string       `json:"patch,omitempty" description:"the SHA-256 of the patch applied to it, the name of its file under the package's red/; absent for a run on a tree equal to its commit"`
+	TreeMatches bool         `json:"tree_matches" description:"whether the rebuilt tree, read as the gate reads a tree, is the tree the run recorded"`
+	Tests       []ReplayTest `json:"tests" description:"the tests recorded failing in the run, each with its status on the rebuilt tree"`
+}
+
+// ReplayTest is one test of a replayed run and its status there.
+type ReplayTest struct {
+	Test   string `json:"test" description:"the test identifier"`
+	Status string `json:"status" description:"pass, fail, error, missing or skipped, as the package's runner reported it on the rebuilt tree"`
 }
 
 // EnvironmentCriteria counts the criteria whose checks run in one

@@ -59,6 +59,9 @@ func execute(ref string, o *options, run *cli.Run) (*Result, *cli.ErrorInfo) {
 	if o.verifyEvidence {
 		return executeVerify(c, dir)
 	}
+	if o.replayRed {
+		return executeReplay(c, dir)
+	}
 	if o.render {
 		return renderOne(c, dir)
 	}

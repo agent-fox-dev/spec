@@ -459,13 +459,17 @@ type options struct {
 	verifyEvidence     bool
 	environment        givenFlag
 	strictEnvironments bool
-	schema             bool
-	version            bool
+	// The replay form.
+	replayRed bool
+	schema    bool
+	version   bool
 }
 
 // taskForm reports whether the call asks for the form that changes tasks. A
 // call with --evidence asks for the evidence form instead, which takes --task.
-func (o *options) taskForm() bool { return !o.evidence.given && (len(o.tasks) > 0 || o.state != "") }
+func (o *options) taskForm() bool {
+	return !o.evidence.given && !o.replayRed && (len(o.tasks) > 0 || o.state != "")
+}
 
 // evidenceForm reports whether the call asks for the evidence form. An empty
 // --evidence asks for it, so that it is refused where it stands.
@@ -503,6 +507,7 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.verifyEvidence, "verify-evidence", false, "the verify form: run every test recorded as evidence for every done task of the package once, on the tree as it is, and answer with one verdict, pass, fail or not_run, and each test's status; whatever the package's status, and writing nothing to it")
 	fs.Var(&o.environment, "environment", "with --verify-evidence and one package: run the recorded tests of the done tasks' entries whose check names this environment (a slug of 1 to 40 characters), here, where it is, and record each one's environment_run in progress.json: its status, the time, the commit HEAD names and whether the working tree differed from it; for a package that requires evidence and whose contract has not drifted")
 	fs.BoolVar(&o.strictEnvironments, "strict-environments", false, "with --verify-evidence and no --environment: a test of an environment whose record is stale or missing fails the verdict instead of being listed")
+	fs.BoolVar(&o.replayRed, "replay-red", false, "the replay form, with --task and one task id: rebuild each failing run of the task in a temporary directory, from the commit it recorded and its patch under the package's red/, run its tests there through the package's runner, and answer reproduced, not_reproduced or not_run in result.replay; whatever the package's status, and writing nothing under --dir")
 	fs.BoolVar(&o.gateReport, "gate-report", false, "the gate report: sum the package's gate runs recorded since a commit (--since, or the merge base of HEAD and the base branch): the full and task runs, their seconds and how many were reused, the full gate's seconds at the baseline and on the last tree, and the last full gate's slowest units; whatever the package's status, and writing nothing")
 	fs.Var(&o.since, "since", "with --gate-report, the commit the runs are counted from: a run at it or at a descendant of it that HEAD reaches, or MERGE_HEAD while a merge is uncommitted, counts; default the merge base of HEAD and the branch refs/remotes/origin/HEAD names, else main")
 	fs.StringVar(&o.specsDir, "specs-dir", "", "where NN_name packages live; default <dir>/"+afspec.DefaultSpecDirName+" or $"+afspec.SpecDirEnv)
@@ -579,6 +584,9 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 		errs = append(errs, o.verifyErrors(ref)...)
 	}
 	errs = append(errs, o.environmentErrors()...)
+	if o.replayRed {
+		errs = append(errs, o.replayErrors(ref)...)
+	}
 	if o.gateReport {
 		errs = append(errs, o.gateReportErrors(ref)...)
 	} else if o.since.given {
@@ -641,7 +649,33 @@ func (o *options) gateFlagErrors() []error {
 // form closing tasks, which in a package that requires evidence runs their
 // tests (the flags are checked before the package is read).
 func (o *options) runsTests() bool {
-	return o.evidenceForm() || o.verifyEvidence || (o.taskForm() && o.state == string(afspec.TaskStateDone))
+	return o.evidenceForm() || o.verifyEvidence || o.replayRed || (o.taskForm() && o.state == string(afspec.TaskStateDone))
+}
+
+// replayErrors are the faults of a call that asks for the replay form: it
+// needs a package and one task id, and is the only operation of the call.
+func (o *options) replayErrors(ref string) []error {
+	var errs []error
+	if ref == "" {
+		errs = append(errs, errors.New("--replay-red needs a package: name the package whose task's failing runs to make again"))
+	}
+	switch spec, err := parseTaskSpec(o.tasks); {
+	case len(o.tasks) == 0:
+		errs = append(errs, errors.New("--replay-red needs --task with one task id: the task whose failing runs to make again"))
+	case err != nil:
+		errs = append(errs, err)
+	case spec.keyword != "" || len(spec.ids) != 1:
+		errs = append(errs, fmt.Errorf("--replay-red takes exactly one task id with --task, not %s", strings.Join(o.tasks, ",")))
+	}
+	if o.state != "" {
+		errs = append(errs, errors.New("--replay-red and --state are two operations: make the task's failing runs again, or move the task"))
+	}
+	errs = append(errs, clashes("--replay-red", []namedFlag{
+		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
+		{"the status form (--status, --by)", o.statusForm()}, {"--evidence", o.evidenceForm()}, {"--verify-evidence", o.verifyEvidence},
+		{"--gate", o.gateForm()}, {"--gate-report", o.gateReport},
+	})...)
+	return errs
 }
 
 // environmentPattern is an environment's name: a slug of lower-case letters
@@ -883,7 +917,7 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 		return cli.ExitOK
 	}
 	ref = strings.TrimSpace(ref)
-	if ref == "" && !o.list && !o.next && !o.render && !o.migrate && !o.gateForm() && !o.gateReport && !o.verifyEvidence && !o.evidenceForm() {
+	if ref == "" && !o.list && !o.next && !o.render && !o.migrate && !o.gateForm() && !o.gateReport && !o.verifyEvidence && !o.evidenceForm() && !o.replayRed {
 		fs.Usage()
 		if cli.IsTerminal(stdout) {
 			return cli.ExitUsage

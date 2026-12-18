@@ -93,6 +93,11 @@
         "default": false,
         "description": "the render form: write the package's spec.md, the render every save writes beside its artifacts, whatever its status, and no other file; each package is reported written, unchanged or failed"
       },
+      "replay-red": {
+        "type": "boolean",
+        "default": false,
+        "description": "the replay form, with --task and one task id: rebuild each failing run of the task in a temporary directory, from the commit it recorded and its patch under the package's red/, run its tests there through the package's runner, and answer reproduced, not_reproduced or not_run in result.replay; whatever the package's status, and writing nothing under --dir"
+      },
       "since": {
         "type": "string",
         "default": "",
@@ -374,6 +379,71 @@
               "changed_after_red",
               "files_unnamed",
               "tests_without_failing_run"
+            ]
+          },
+          "replay": {
+            "type": "object",
+            "description": "the answer of the replay form, --replay-red; absent otherwise",
+            "properties": {
+              "verdict": {
+                "type": "string",
+                "description": "reproduced when every recorded test fails again on its rebuilt tree; not_reproduced when one passes; not_run when a run cannot be rebuilt or run, the task has no failing run, or a test is error, missing or skipped there"
+              },
+              "reason": {
+                "type": "string",
+                "description": "not_reproduced and not_run: each test or run that made the verdict, and why; absent for reproduced"
+              },
+              "runs": {
+                "type": "array",
+                "description": "each failing run that was rebuilt and run again, one per distinct commit and patch, in the order the task's tests first name it; [] when none was",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "the commit the run was recorded on"
+                    },
+                    "patch": {
+                      "type": "string",
+                      "description": "the SHA-256 of the patch applied to it, the name of its file under the package's red/; absent for a run on a tree equal to its commit"
+                    },
+                    "tree_matches": {
+                      "type": "boolean",
+                      "description": "whether the rebuilt tree, read as the gate reads a tree, is the tree the run recorded"
+                    },
+                    "tests": {
+                      "type": "array",
+                      "description": "the tests recorded failing in the run, each with its status on the rebuilt tree",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "test": {
+                            "type": "string",
+                            "description": "the test identifier"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "pass, fail, error, missing or skipped, as the package's runner reported it on the rebuilt tree"
+                          }
+                        },
+                        "required": [
+                          "test",
+                          "status"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "commit",
+                    "tree_matches",
+                    "tests"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "verdict",
+              "runs"
             ]
           },
           "environments": {
