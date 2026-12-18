@@ -321,6 +321,27 @@ func TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid(t *testing.T) {
 		t.Errorf("summary %q names hints that are not there", env.Summary)
 	}
 
+	// A limit with one side checked and an unwanted criterion that shares a
+	// check are hints, and leave the verdict as it was.
+	editJSON(t, filepath.Join(pkg, "requirements.json"), func(m map[string]any) {
+		reqs := m["requirements"].([]any)
+		reqs[0].(map[string]any)["criteria"].([]any)[1].(map[string]any)["action"] = "behave exactly as with AF_AGENT=1 alone, within 5 seconds"
+		reqs[1].(map[string]any)["criteria"].([]any)[1].(map[string]any)["check"] = map[string]any{"same_as": "REQ-2.1"}
+	})
+	succeeds(t, root, "09", "--render")
+	env, _ = rawRun(t, "--dir", root, "--validate", "09")
+	r := result(t, env)
+	if r.Valid == nil || !*r.Valid || r.Validation.WarningCount != 0 {
+		t.Fatalf("the check-shape hints changed the verdict: valid %v, %+v", r.Valid, r.Validation)
+	}
+	if got, want := checks(r.Hints), []string{"check_limit_one_side", "check_unwanted_shared"}; !slices.Equal(got, want) {
+		t.Fatalf("hint checks = %v, want %v", got, want)
+	}
+	if r.Hints[0].Entity != "REQ-1.2" || !strings.Contains(r.Hints[0].Message, "limit 5,") ||
+		r.Hints[1].Entity != "REQ-2.2" || !strings.Contains(r.Hints[1].Message, "REQ-2.1") {
+		t.Errorf("hints = %+v, want the limit 5 on REQ-1.2 and REQ-2.1 shared by REQ-2.2", r.Hints)
+	}
+
 	// The repository is now a Python project, so the example's go commands
 	// are foreign; one criterion and one step get a word and a line each.
 	writeFile(t, filepath.Join(root, "pyproject.toml"), "[project]\nname = \"x\"\n")
@@ -335,11 +356,12 @@ func TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid(t *testing.T) {
 	succeeds(t, root, "09", "--render")
 
 	env, _ = rawRun(t, "--dir", root, "--validate", "09")
-	r := result(t, env)
+	r = result(t, env)
 	if r.Valid == nil || !*r.Valid || r.Validation.WarningCount != 0 {
 		t.Fatalf("the hints changed the verdict: valid %v, %+v", r.Valid, r.Validation)
 	}
-	want := []string{"vague_language", "line_reference", "foreign_test_command", "foreign_test_command", "foreign_test_command"}
+	want := []string{"vague_language", "check_limit_one_side", "check_unwanted_shared", "line_reference",
+		"foreign_test_command", "foreign_test_command", "foreign_test_command"}
 	if got := checks(r.Hints); !slices.Equal(got, want) {
 		t.Fatalf("hint checks = %v, want %v", got, want)
 	}
@@ -348,7 +370,7 @@ func TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid(t *testing.T) {
 			t.Errorf("hint %+v lacks an artifact, an entity or a message", h)
 		}
 	}
-	if !strings.Contains(env.Summary, "validates; 5 authoring hints") {
+	if !strings.Contains(env.Summary, "validates; 7 authoring hints") {
 		t.Errorf("summary %q", env.Summary)
 	}
 }

@@ -1073,7 +1073,8 @@ func TestAdversarialPlan_GroundsAPathThatIsNotThere(t *testing.T) {
 		submit("r1", "submit_plan_review", map[string]any{"findings": []any{map[string]any{
 			"severity": "major", "rubric": "grounding", "section": "task 2",
 			"flaw":     "The path `afspec/validate.go` does not exist and no step of task 2 creates it.",
-			"evidence": "grounding fact: `afspec/validate.go` does not exist", "remedy": "touch a file that exists", "reopens": ""}}}),
+			"evidence": "grounding fact: `afspec/validate.go` does not exist", "remedy": "touch a file that exists", "reopens": "",
+			"counterexample": ""}}}),
 		submit("v1", "submit_plan_revision", map[string]any{"requirements": revised["requirements"],
 			"tasks": revised["tasks"], "dispositions": []any{revisionAnswer("R1-F1", "fixed", nil)}}),
 	)

@@ -3,27 +3,328 @@
   "spec_id": "38",
   "spec_name": "check_discrimination",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-18T10:48:27Z",
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestLimitOneSide_NamesALimitWhoseCheckDoesNotAssertBothSides",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestForAnyNotProperty_NamesAForAnyCriterionWithoutAPropertyCheck",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestUnwantedShared_NamesAnUnwantedCriterionWithASharedCheck",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestMostlyShared_NamesAPackageWhoseCriteriaMostlyShareChecks",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.5",
+          "tests": [
+            {
+              "test": "./internal/authoring:TestHints_OrdersRequirementsThenLinesThenCommands",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            },
+            {
+              "test": "./cmd/speca:TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid",
+              "failed": {
+                "at": "2026-12-18T10:21:31Z",
+                "tree": "29a587e2bdec942fa646848da319ddb426abd2a4"
+              },
+              "passed": {
+                "at": "2026-12-18T10:27:27Z",
+                "tree": "0559cab81ea42858580d565c6cb795f1741b853b"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./specgen:TestSubmitRequirements_SendsCheckShapesBackOnce",
+              "failed": {
+                "at": "2026-12-18T10:28:13Z",
+                "tree": "d0ebde4c6fe41f92ed2577687cd99693a04b76ad"
+              },
+              "passed": {
+                "at": "2026-12-18T10:31:11Z",
+                "tree": "2ee17323a4f68eeae996ac350e4ba27bf2c76e00"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_TakesARubricAndASeverityOfItsSets",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./specgen:TestDiscriminationSample_ReadsTheFailuresTheSharedAndTwentyOthers",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./specgen:TestDiscriminationSample_ReadsTheFailuresTheSharedAndTwentyOthers",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./specgen:TestRunPlanRounds_ReadTheSameDiscriminationSampleEveryRound",
+              "failed": {
+                "at": "2026-12-18T10:33:19Z",
+                "tree": "3953a9170abf681969beff914e8ed66d70f7e023"
+              },
+              "passed": {
+                "at": "2026-12-18T10:39:03Z",
+                "tree": "62b5641663622a22689f62973104d110c67e1b55"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_DropsADiscriminationFindingWithNoCounterexample",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_HoldsACounterexampleToThreeHundredCharacters",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_TakesADiscriminationFindingOnACriterionOrAPath",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./specgen:TestPlanReviewTool_SetsADiscriminationFindingsSeverity",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./specgen:TestBuildReview_RecordsTheAnswersAndDerivesTheTotals",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_RecordsAnUnresolvedDiscriminationFindingAndStillActivates",
+              "failed": {
+                "at": "2026-12-18T10:41:19Z",
+                "tree": "b1a6beb7036b7531eba30a7164aff02eb445a736"
+              },
+              "passed": {
+                "at": "2026-12-18T10:46:00Z",
+                "tree": "5b72413a86c73115d522b4437a05cffdec92f80f"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
       "id": 5,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestVerdict_ReportsTheAuthoringHintsWithoutChangingValid",
+              "passed": {
+                "at": "2026-12-18T10:48:23Z",
+                "tree": "e9b83b3a05614fe0bae89f7d752e15f36bf8f28c"
+              }
+            }
+          ]
+        },
+        {
+          "covers": "PATH-2",
+          "tests": [
+            {
+              "test": "./specgen:TestRun_RecordsAnUnresolvedDiscriminationFindingAndStillActivates",
+              "passed": {
+                "at": "2026-12-18T10:48:23Z",
+                "tree": "e9b83b3a05614fe0bae89f7d752e15f36bf8f28c"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

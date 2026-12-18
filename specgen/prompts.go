@@ -131,14 +131,15 @@ func planRevisionUserPrompt(req planRevisionRequest) string {
 // planVars fills what the plan's two prompts share.
 func planVars(req planReviewRequest, forReviewer bool) map[string]string {
 	return map[string]string{
-		"root":          req.Root,
-		"round":         fmt.Sprint(req.Round),
-		"limit":         fmt.Sprint(req.Limit),
-		"prd_block":     prdBlock("The PRD the plan answers to", req.PRD),
-		"plan":          strings.TrimSpace(renderPlan(req.Plan)),
-		"facts_block":   groundingBlock(req.Facts),
-		"notes_block":   authorClaimsBlock(req.PRD.CodebaseNotes),
-		"earlier_block": earlierRoundsOf("plan", req.Earlier, forReviewer),
+		"root":                 req.Root,
+		"round":                fmt.Sprint(req.Round),
+		"limit":                fmt.Sprint(req.Limit),
+		"prd_block":            prdBlock("The PRD the plan answers to", req.PRD),
+		"plan":                 strings.TrimSpace(renderPlan(req.Plan)),
+		"facts_block":          groundingBlock(req.Facts),
+		"discrimination_block": discriminationBlock(req.Discrimination),
+		"notes_block":          authorClaimsBlock(req.PRD.CodebaseNotes),
+		"earlier_block":        earlierRoundsOf("plan", req.Earlier, forReviewer),
 	}
 }
 
@@ -530,4 +531,15 @@ func actorsBlock(specs []specActors) string {
 		fmt.Fprintf(&b, "- `%s`: %s\n", s.Spec, strings.Join(names, ", "))
 	}
 	return b.String()
+}
+
+// discriminationBlock lists the criteria the discrimination rubric reads, in
+// plan order, with what the reviewer does with each.
+func discriminationBlock(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	return "\n## The criteria the discrimination rubric reads\n\n" +
+		"Of each of these criteria, with the check or the smoke check it names, ask whether an implementation that " +
+		"violates the criterion passes the check: " + strings.Join(ids, ", ") + ".\n"
 }

@@ -42,7 +42,7 @@ Rules for the checks:
 
 - **One check per behaviour.** A behaviour is one thing a caller can observe: a request answered with a status and a body, a store that refuses a duplicate, a command that exits with a code and writes a file. Criteria whose checks differ only in the input share one check over a table.
 - For every `unwanted` criterion, the check asserts the caller-observable outcome its `contract` names — the status code, the exit code, the returned error — not merely that "an error occurred".
-- A `property` check only for a real invariant a table of representative inputs cannot establish: a round trip, idempotence over arbitrary input, an algebraic law. A "for any …" criterion is otherwise a `unit` check over such a table, its boundaries among them.
+- A criterion whose `action` begins "for any …" or "for every …" says it holds for every input, so its check is a `property` check over the input domain, which the `pseudocode` names: a round trip, idempotence over arbitrary input, an algebraic law. A table of chosen inputs passes an implementation that is right for those inputs only. Where a table is the check, write the criterion over the inputs the table names instead ("return the same identifier for a recipe with one ingredient or twenty"), and give each limit both of its sides: the limit and one past it.
 - **No artefact checks.** Every check checks what the code does. None checks that a struct has a field, a constant has a value, a file or a document mentions something, an import graph holds or a helper exists.
 - **Look at the existing tests first.** Before writing a check, look at the tests the repository already has for the code it exercises: the test files in the repository map, read where it matters. When an existing test already verifies the behaviour, keep the check, since the criterion still needs one, and name that test's file and name in `pseudocode`, so the coder maps the criterion to that test instead of writing the behaviour again.
 
@@ -51,7 +51,7 @@ The coder writes each check as the project's own test, in the test file of the c
 ## What used to be separate sections
 
 - **Edge cases** are ordinary criteria, usually `unwanted`. There is no `edge_cases` array.
-- **Correctness properties** are `ubiquitous` criteria whose `action` starts with "for any …".
+- **Correctness properties** are `ubiquitous` criteria whose `action` starts with "for any …", each with a `property` check.
 - **Error handling** is an `unwanted` criterion with a `contract`. There is no `error_handling` array.
 
 ## Edge-case checklist
@@ -116,7 +116,7 @@ The fragment below is structurally correct for a recipe-manager system. Use your
           "check": {
             "kind": "unit",
             "setup": ["an empty catalog"],
-            "pseudocode": "in http/handlers_test.go: table of bodies (no name, empty name, no ingredients); for each: r = post('/recipes', body); assert r.status == 400; assert count(catalog) == 0"
+            "pseudocode": "in http/handlers_test.go: table of bodies (no name, empty name); for each: r = post('/recipes', body); assert r.status == 400; assert count(catalog) == 0"
           }
         },
         {
@@ -125,15 +125,18 @@ The fragment below is structurally correct for a recipe-manager system. Use your
           "condition": "the submitted body has an empty ingredient list",
           "action": "reject the request and persist nothing",
           "contract": "HTTP 400 with body {error: string}; the catalog row count is unchanged",
-          "check": { "same_as": "REQ-1.2" }
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in http/handlers_test.go beside the test above: r = post('/recipes', a body whose ingredients are []); assert r.status == 400; assert r.json.error != ''; assert count(catalog) == 0"
+          }
         },
         {
           "id": "REQ-1.4",
           "pattern": "ubiquitous",
           "action": "for any persisted recipe, return the same identifier for every subsequent read of it",
           "check": {
-            "kind": "unit",
-            "pseudocode": "in catalog/store_test.go: for rec in table (one ingredient, twenty ingredients, a name with non-ASCII characters): id = store.Insert(rec); assert store.Get(id).id == id; assert store.Get(id).id == id"
+            "kind": "property",
+            "pseudocode": "in catalog/store_test.go, over generated recipes (1 to 50 ingredients, names of any Unicode letters): id = store.Insert(rec); assert store.Get(id).id == id; assert store.Get(id).id == id"
           }
         }
       ]

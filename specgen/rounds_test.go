@@ -382,6 +382,51 @@ func TestBuildReview_RecordsTheAnswersAndDerivesTheTotals(t *testing.T) {
 			t.Fatalf("review = %+v for %d findings in %d rounds", v, total, len(rounds))
 		}
 	}
+
+	// The rounds' dropped findings are summed, and a critical discrimination
+	// finding is unresolved while it is escalated or unanswered.
+	discrimination := []Finding{
+		finding("R1-F1", "critical", "discrimination"), finding("R1-F2", "critical", "discrimination"),
+		finding("R1-F3", "critical", "discrimination"), finding("R1-F4", "critical", "discrimination"),
+		finding("R1-F5", "major", "discrimination"), finding("R1-F6", "critical", "zero_decision"),
+	}
+	answer(discrimination, []Disposition{
+		withID(answered(envelope.DispositionFixed), "R1-F1"),
+		withID(answered(envelope.DispositionContested), "R1-F2"),
+		withID(answered(envelope.DispositionEscalated), "R1-F3"),
+		withID(answered(envelope.DispositionEscalated), "R1-F5"),
+		withID(answered(envelope.DispositionEscalated), "R1-F6"),
+	})
+	plan := buildReview([]ReviewRound{{Round: 1, Findings: discrimination, Dropped: 2}, {Round: 2, Findings: []Finding{}, Dropped: 1}},
+		2, envelope.ReviewStopRoundsExhausted)
+	if plan.DroppedCount != 3 || plan.DiscriminationCriticalUnresolvedCount != 2 {
+		t.Errorf("dropped_count %d, unresolved %d; want 3 and 2", plan.DroppedCount, plan.DiscriminationCriticalUnresolvedCount)
+	}
+	if sum := plan.FixedCount + plan.ContestedCount + plan.EscalatedCount + plan.DeclinedCount + plan.UnansweredCount; sum != plan.FindingsCount || sum != 6 {
+		t.Errorf("findings %d, the five counts sum to %d; want 6", plan.FindingsCount, sum)
+	}
+	seed := uint64(42)
+	plan.DiscriminationSeed = &seed
+	plan.Rounds[0].Findings[0].Counterexample = "returns a constant"
+	recorded, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"dropped_count":3`, `"discrimination_critical_unresolved_count":2`, `"discrimination_seed":42`,
+		`"dropped":2`, `"counterexample":"returns a constant"`} {
+		if !strings.Contains(string(recorded), key) {
+			t.Errorf("the plan review's record lacks %s: %s", key, recorded)
+		}
+	}
+	raw, err := json.Marshal(review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"dropped_count", "discrimination_critical_unresolved_count", "discrimination_seed", `"dropped"`, "counterexample"} {
+		if strings.Contains(string(raw), key) {
+			t.Errorf("a review with no such value carries %s: %s", key, raw)
+		}
+	}
 }
 
 // withID is d answering the finding id.
@@ -691,6 +736,68 @@ func TestRunPlanRounds_ApplyThePRDReviewsRules(t *testing.T) {
 		contest("R1-F1", "it holds", "a quote that is nowhere"))
 	if r.OK || !strings.Contains(r.Detail, "counter-evidence") {
 		t.Errorf("a plan contest without counter-evidence the run finds: %+v", r)
+	}
+}
+
+// The criteria the discrimination rubric reads are drawn once, and every
+// round's review is given the same list; the seed is recorded when the
+// list is a sample.
+func TestRunPlanRounds_ReadTheSameDiscriminationSampleEveryRound(t *testing.T) {
+	wide := planUnderReview(t)
+	unit := afspec.CheckKindUnit
+	req := afspec.Requirement{Id: "REQ-1", Title: "Many"}
+	for i := range 25 {
+		cond := "a request arrives"
+		req.Criteria = append(req.Criteria, afspec.Criterion{Id: fmt.Sprintf("REQ-1.%d", i+1), Pattern: afspec.CriterionPatternEventDriven,
+			Condition: &cond, Action: "answer it", Check: afspec.Check{Kind: &unit}})
+	}
+	requirements := *wide.Requirements
+	requirements.Requirements = []afspec.Requirement{req}
+	wide.Requirements = &requirements
+
+	for _, tc := range []struct {
+		name   string
+		plan   *afspec.PartialSpec
+		ids    int
+		seeded bool
+	}{
+		{"the fixture plan", planUnderReview(t), 4, false},
+		{"25 criteria", wide, 20, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rv := &scriptedReviewer{t: t, planReviews: []reviewOutcome{{severities: []string{"major"}}, {}},
+				planRevisions: []revisionOutcome{{}}}
+			e := roundEnv(t, rv, 2)
+			_, review, err := e.runPlanRounds(context.Background(), roundPRD(), *tc.plan, nil, nil, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rv.planReviewReqs) != 2 {
+				t.Fatalf("%d plan reviews, want 2", len(rv.planReviewReqs))
+			}
+			first := rv.planReviewReqs[0].Discrimination
+			if len(first) != tc.ids || !slices.Equal(rv.planReviewReqs[1].Discrimination, first) {
+				t.Fatalf("the rounds read %v and %v; want the same %d ids", first, rv.planReviewReqs[1].Discrimination, tc.ids)
+			}
+			for _, req := range rv.planReviewReqs {
+				if prompt := planReviewUserPrompt(req); !strings.Contains(prompt, strings.Join(first, ", ")) {
+					t.Errorf("round %d's prompt does not list %v", req.Round, first)
+				}
+			}
+			if !tc.seeded {
+				if review.DiscriminationSeed != nil {
+					t.Errorf("a seed %d with every criterion read", *review.DiscriminationSeed)
+				}
+				return
+			}
+			s := review.DiscriminationSeed
+			if s == nil || *s < 1 || *s > 1<<53-1 {
+				t.Fatalf("the seed is %v, want one in 1..2^53-1", s)
+			}
+			if again := discriminationSample(tc.plan, *s); !slices.Equal(again, first) {
+				t.Errorf("the recorded seed %d chooses %v, not the %v the rounds read", *s, again, first)
+			}
+		})
 	}
 }
 

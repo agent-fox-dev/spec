@@ -20,6 +20,9 @@ type reviewInput struct {
 	Evidence string `json:"evidence"`
 	Remedy   string `json:"remedy"`
 	Reopens  string `json:"reopens"`
+	// Counterexample is a plan finding's: the implementation that passes a
+	// check and violates its criterion.
+	Counterexample string `json:"counterexample,omitempty"`
 }
 
 func wellFormed(n int) reviewInput {
@@ -296,13 +299,25 @@ func TestReviewTool_TakesARubricOfPRDOrSteering(t *testing.T) {
 	if !r.OK || !ok || got[0].Rubric != "prd" || got[1].Rubric != "steering" {
 		t.Fatalf("result %+v, recorded %+v", r, got)
 	}
-	for _, rubric := range []string{"style", ""} {
+	// A PRD finding has no counterexample, whatever the submission carries.
+	withExample := wellFormed(1)
+	withExample.Counterexample = "x"
+	var kept reviewSink
+	if r := submitReview(t, newReviewTool(&kept, 1, nil, steeringBody), []reviewInput{withExample}); !r.OK {
+		t.Fatalf("turned back: %+v", r)
+	}
+	if got, _ := kept.get(); len(got) != 1 || got[0].Counterexample != "" {
+		t.Errorf("the PRD review recorded %+v; want no counterexample", got)
+	}
+
+	// discrimination is a rubric of the plan review, not of the PRD's.
+	for _, rubric := range []string{"style", "", "discrimination"} {
 		f := wellFormed(3)
 		f.Rubric = rubric
 		var sink reviewSink
 		r := submitReview(t, newReviewTool(&sink, 1, nil, steeringBody), []reviewInput{wellFormed(1), f})
-		if _, recorded := sink.get(); r.OK || recorded || !strings.Contains(r.Detail, "finding 2") ||
-			!strings.Contains(r.Detail, "prd") || !strings.Contains(r.Detail, "steering") {
+		if _, recorded := sink.get(); r.OK || recorded || r.Error != "invalid_findings" || !strings.Contains(r.Detail, "finding 2") ||
+			!strings.Contains(r.Detail, "prd or steering") {
 			t.Errorf("rubric %q: %+v; want the position and the two values", rubric, r)
 		}
 	}

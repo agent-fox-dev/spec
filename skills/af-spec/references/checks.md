@@ -63,10 +63,15 @@ a command that exits with a code and writes a file.
   criterion `same_as` the other.
 - For every `unwanted` criterion, the check asserts the caller-observable
   outcome its `contract` names, not that "an error occurred".
-- A `property` check is only for an invariant a table of representative
-  inputs cannot establish — a round trip, idempotence, an algebraic law. A
-  "for any …" criterion is otherwise a `unit` check over such a table, its
-  boundaries among them.
+- A criterion whose action begins "for any …" or "for every …" says it
+  holds for every input, so its check is a `property` check over the input
+  domain, which the `pseudocode` names: a round trip, idempotence, an
+  algebraic law. A table of chosen inputs passes an implementation that is
+  right for those inputs only. Where a table is the check, write the
+  criterion over the inputs the table names instead, and give each limit
+  both of its sides: the limit and one past it. `speca --validate` hints at
+  a "for any" criterion whose own check is not a property check
+  (`check_for_any_not_property`).
 - A criterion a path's smoke check establishes on its own, and nothing else
   needs to, is `same_as` that path.
 - **No artifact checks.** Nothing checks that a struct has a field, a

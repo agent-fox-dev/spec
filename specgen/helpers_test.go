@@ -518,7 +518,7 @@ func deepCopyPlan(t *testing.T, p afspec.PartialSpec) afspec.PartialSpec {
 	return out
 }
 
-func (s *scriptedReviewer) ReviewPlan(_ context.Context, req planReviewRequest) ([]Finding, agentrun.Result, error) {
+func (s *scriptedReviewer) ReviewPlan(_ context.Context, req planReviewRequest) ([]Finding, int, agentrun.Result, error) {
 	s.mu.Lock()
 	i := len(s.planReviewReqs)
 	s.planReviewReqs = append(s.planReviewReqs, req)
@@ -533,7 +533,7 @@ func (s *scriptedReviewer) ReviewPlan(_ context.Context, req planReviewRequest) 
 	res := agentrun.Result{Name: agentrun.PhasePlanReview, Turns: 2, Model: fakeModel}
 	res.Usage.CostUSD = out.cost
 	if out.err != nil {
-		return nil, res, out.err
+		return nil, 0, res, out.err
 	}
 	findings := make([]Finding, len(out.severities))
 	for n, sev := range out.severities {
@@ -544,7 +544,7 @@ func (s *scriptedReviewer) ReviewPlan(_ context.Context, req planReviewRequest) 
 		findings[n] = Finding{ID: fmt.Sprintf("R%d-F%d", req.Round, n+1), Severity: sev, Rubric: rubric,
 			Section: "task 1", Flaw: fmt.Sprintf("plan flaw %d.%d%s", req.Round, n+1, out.mark), Evidence: "e" + out.mark, Remedy: "r"}
 	}
-	return findings, res, nil
+	return findings, 0, res, nil
 }
 
 func (s *scriptedReviewer) Review(_ context.Context, req reviewRequest) ([]Finding, agentrun.Result, error) {
@@ -711,9 +711,9 @@ func (f failingReviewer) Revise(context.Context, revisionRequest) (PRD, []Dispos
 	return PRD{}, nil, agentrun.Result{}, nil
 }
 
-func (f failingReviewer) ReviewPlan(context.Context, planReviewRequest) ([]Finding, agentrun.Result, error) {
+func (f failingReviewer) ReviewPlan(context.Context, planReviewRequest) ([]Finding, int, agentrun.Result, error) {
 	f.t.Fatal("a plan review ran")
-	return nil, agentrun.Result{}, nil
+	return nil, 0, agentrun.Result{}, nil
 }
 
 func (f failingReviewer) RevisePlan(context.Context, planRevisionRequest) (afspec.PartialSpec, []Disposition, agentrun.Result, error) {

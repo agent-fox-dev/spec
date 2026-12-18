@@ -54,8 +54,9 @@ type reviewer interface {
 	Review(context.Context, reviewRequest) ([]Finding, agentrun.Result, error)
 	Revise(context.Context, revisionRequest) (PRD, []Disposition, agentrun.Result, error)
 	// ReviewPlan and RevisePlan review and revise a package's plan, as Review
-	// and Revise do its PRD.
-	ReviewPlan(context.Context, planReviewRequest) ([]Finding, agentrun.Result, error)
+	// and Revise do its PRD; ReviewPlan also says how many findings it
+	// dropped before triage.
+	ReviewPlan(context.Context, planReviewRequest) ([]Finding, int, agentrun.Result, error)
 	RevisePlan(context.Context, planRevisionRequest) (afspec.PartialSpec, []Disposition, agentrun.Result, error)
 }
 
@@ -275,19 +276,19 @@ func (a *agentAuthor) Review(ctx context.Context, req reviewRequest) ([]Finding,
 // ReviewPlan runs one plan review phase: a fresh conversation that reads the
 // PRD, the rendered plan and its grounding facts, never the input, and
 // submits the plan's flaws, each under a rubric of the plan's.
-func (a *agentAuthor) ReviewPlan(ctx context.Context, req planReviewRequest) ([]Finding, agentrun.Result, error) {
+func (a *agentAuthor) ReviewPlan(ctx context.Context, req planReviewRequest) ([]Finding, int, agentrun.Result, error) {
 	var sink reviewSink
 	res, err := a.run(ctx, a.reviewPhase(agentrun.PhasePlanReview, planReviewSystemPrompt(),
 		planReviewUserPrompt(req), req.reviewRequest, ToolSubmitPlanReview,
 		newPlanReviewTool(&sink, req.Round, req.Earlier, req.Plan, req.Facts, req.Steering)))
 	if err != nil {
-		return nil, res, err
+		return nil, 0, res, err
 	}
 	findings, ok := sink.get()
 	if !ok {
-		return nil, res, agentrun.NoResultError(agentrun.PhasePlanReview, ToolSubmitPlanReview, res)
+		return nil, 0, res, agentrun.NoResultError(agentrun.PhasePlanReview, ToolSubmitPlanReview, res)
 	}
-	return findings, res, nil
+	return findings, sink.droppedCount(), res, nil
 }
 
 // RevisePlan runs one plan revision phase: another fresh conversation, which

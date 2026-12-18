@@ -96,7 +96,9 @@ written to stdout" is. `check` is required on every criterion
 
 **There are no other sections.** An edge case is a criterion, usually
 `unwanted`. A correctness property is a `ubiquitous` criterion whose action
-begins "for any …". Error handling is an `unwanted` criterion with a
+begins "for any …", with a `property` check ([checks.md](checks.md)); a
+behaviour a table of chosen inputs checks is written over the inputs it
+names instead. Error handling is an `unwanted` criterion with a
 contract. There is no `edge_cases`, no `correctness_properties`, no
 `error_handling` and no `user_story`: a requirement carries an optional
 one-sentence `rationale` instead. There is no `introduction`, which would

@@ -50,7 +50,7 @@ var everyPhase = []struct {
 		return err
 	}},
 	{"plan_review", []string{ToolSubmitPlanReview}, func(ctx context.Context, a *agentAuthor, ws *workspace.Workspace) error {
-		_, _, err := a.ReviewPlan(ctx, planReviewRequest{reviewRequest: reviewRequest{Root: ws.Root(), Round: 1, Limit: 1},
+		_, _, _, err := a.ReviewPlan(ctx, planReviewRequest{reviewRequest: reviewRequest{Root: ws.Root(), Round: 1, Limit: 1},
 			Plan: &afspec.PartialSpec{}})
 		return err
 	}},
@@ -492,6 +492,9 @@ func TestRun_NoReviewerSeesWhatOnlyTheAuthorSaw(t *testing.T) {
 		return map[string]any{"findings": []any{map[string]any{"severity": "minor", "rubric": rubric, "section": section,
 			"flaw": "the wording could be tighter", "evidence": "Test Feature", "remedy": "say it plainly", "reopens": ""}}}
 	}
+	// A plan finding carries a counterexample, empty for its rubric.
+	planReview := finding("zero_decision", "task 1")
+	planReview["findings"].([]any)[0].(map[string]any)["counterexample"] = ""
 	runner, p := fauxRunner(t, ws,
 		thinkingAloud("a1", authorCanary),
 		toolCall("p1", ToolSubmitPRD, prd),
@@ -501,7 +504,7 @@ func TestRun_NoReviewerSeesWhatOnlyTheAuthorSaw(t *testing.T) {
 		toolCall("g1", ArtifactToolName(afspec.StepRequirements), artifacts[afspec.StepRequirements]),
 		thinkingAloud("g3", tasksCanary),
 		toolCall("g4", ArtifactToolName(afspec.StepTasks), artifacts[afspec.StepTasks]),
-		toolCall("q1", ToolSubmitPlanReview, finding("zero_decision", "task 1")),
+		toolCall("q1", ToolSubmitPlanReview, planReview),
 		toolCall("w1", ToolSubmitPlanRevision, revisedPlan),
 	)
 	a := &agentAuthor{runner: runner, ws: ws}

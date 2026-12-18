@@ -208,6 +208,16 @@ type Review struct {
 	EscalatedCount  int `json:"escalated_count"`
 	DeclinedCount   int `json:"declined_count"`
 	UnansweredCount int `json:"unanswered_count"`
+	// DiscriminationSeed is the seed the plan review drew to choose the
+	// criteria its discrimination rubric reads, absent when it reads them
+	// all.
+	DiscriminationSeed *uint64 `json:"discrimination_seed,omitempty"`
+	// DroppedCount is the sum of the rounds' Dropped.
+	DroppedCount int `json:"dropped_count,omitempty"`
+	// DiscriminationCriticalUnresolvedCount counts the critical
+	// discrimination findings answered escalated or left unanswered: a check
+	// the package still holds that a wrong implementation passes.
+	DiscriminationCriticalUnresolvedCount int `json:"discrimination_critical_unresolved_count,omitempty"`
 	// Rounds are the rounds in order. The --detail summary view leaves them
 	// out and keeps the counts.
 	Rounds []ReviewRound `json:"rounds,omitempty"`
@@ -220,6 +230,10 @@ type ReviewRound struct {
 	// finding.
 	Clean    bool            `json:"clean"`
 	Findings []ReviewFinding `json:"findings"`
+	// Dropped counts the findings the round's review submitted and the run
+	// dropped before triage: a discrimination finding with no
+	// counterexample.
+	Dropped int `json:"dropped,omitempty"`
 }
 
 // ReviewFinding is one flaw a reviewer reported and what became of it.
@@ -235,6 +249,9 @@ type ReviewFinding struct {
 	Flaw     string `json:"flaw"`
 	Evidence string `json:"evidence"`
 	Remedy   string `json:"remedy"`
+	// Counterexample is a discrimination finding's: the implementation that
+	// passes the check and violates its criterion.
+	Counterexample string `json:"counterexample,omitempty"`
 	// Reopens is the id of an earlier contested finding this one raises
 	// again with evidence the contest did not answer.
 	Reopens string `json:"reopens,omitempty"`
@@ -298,6 +315,9 @@ const (
 	// RubricGrounding is a path, symbol or claim a plan names that is not
 	// there.
 	RubricGrounding = "grounding"
+	// RubricDiscrimination is a check that an implementation violating its
+	// criterion also passes.
+	RubricDiscrimination = "discrimination"
 )
 
 // Why the rounds of a review stopped.

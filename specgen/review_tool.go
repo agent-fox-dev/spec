@@ -27,8 +27,27 @@ var severities = []string{envelope.SeverityCritical, envelope.SeverityMajor, env
 // rubrics are the standards a finding of the PRD review applies.
 var rubrics = []string{envelope.RubricPRD, envelope.RubricSteering}
 
-// reviewSink is the guarded destination the review tool writes into.
-type reviewSink = sink[[]Finding]
+// reviewSink is the guarded destination the review tool writes into: the
+// findings it accepted, and how many it dropped before triage.
+type reviewSink struct {
+	sink[[]Finding]
+	dropped int
+}
+
+// record keeps an accepted submission: its findings and how many it
+// dropped.
+func (s *reviewSink) record(findings []Finding, dropped int) {
+	s.mu.Lock()
+	s.val, s.done, s.dropped = findings, true, dropped
+	s.mu.Unlock()
+}
+
+// droppedCount is how many findings the accepted submission dropped.
+func (s *reviewSink) droppedCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dropped
+}
 
 // rubricDescriptions say what each rubric is, for a schema's enum.
 var rubricDescriptions = map[string]string{
@@ -38,18 +57,22 @@ var rubricDescriptions = map[string]string{
 	envelope.RubricZeroDecision: "zero_decision: the plan leaves a design choice to its coder.",
 	envelope.RubricGrounding: "grounding: the plan names a path, symbol or claim that is not there; for a path, " +
 		"the evidence is the grounding fact.",
+	envelope.RubricDiscrimination: "discrimination: the check lets an implementation through that violates the " +
+		"criterion; the counterexample names that implementation.",
 }
 
 // reviewSchema is a review phase's contract: one list of findings, every
 // field of a finding required, with a rubric of the allowed ones. It has no
-// optional property, so it adds no union parameter to a strict request.
-func reviewSchema(allowed []string, section string) *schema.Schema {
+// optional property, so it adds no union parameter to a strict request; a
+// plan review's finding carries a counterexample, empty for a rubric that
+// asks for none.
+func reviewSchema(allowed []string, section string, counterexample bool) *schema.Schema {
 	limit := maxFindings
 	var described []string
 	for _, r := range allowed {
 		described = append(described, rubricDescriptions[r])
 	}
-	findings := schema.Array(schema.Object(
+	finding := []schema.Field{
 		schema.Prop("severity", schema.Enum(
 			"critical: the package would specify the wrong thing. major: a requirement would be "+
 				"missing or untestable. minor: wording or clarity.", severities...)),
@@ -63,7 +86,13 @@ func reviewSchema(allowed []string, section string) *schema.Schema {
 		schema.Prop("reopens", schema.String(
 			"The id of an earlier CONTESTED finding this one raises again with evidence the contest "+
 				"did not answer, e.g. R1-F2; an empty string otherwise. Always empty in round 1.")),
-	), "Every flaw you found, most serious first. An empty list says it stands as it is.")
+	}
+	if counterexample {
+		finding = append(finding, schema.Prop("counterexample", schema.String(
+			"For a discrimination finding, the implementation that passes the check and violates the criterion, "+
+				"in 1 to 300 characters; an empty string for a finding of another rubric.")))
+	}
+	findings := schema.Array(schema.Object(finding...), "Every flaw you found, most serious first. An empty list says it stands as it is.")
 	findings.MaxItems = &limit
 	return schema.Object(schema.Prop("findings", findings))
 }
@@ -82,9 +111,12 @@ func newReviewTool(sink *reviewSink, round int, earlier []Finding, steering stri
 		name: ToolSubmitPRDReview,
 		description: "Submit the flaws you found in the PRD and end this phase. Call this once, after you " +
 			"have checked the PRD against the input and the code.",
-		schema:   reviewSchema(rubrics, "The PRD section the flaw is in, e.g. 'Goals' or 'Requirements > Rounds'"),
+		schema:   reviewSchema(rubrics, "The PRD section the flaw is in, e.g. 'Goals' or 'Requirements > Rounds'", false),
 		rubrics:  rubrics,
 		steering: steering,
+		// The schema offers no counterexample, and a provider that does not
+		// hold a call to it must not put one in the record.
+		settle: func(f *Finding) { f.Counterexample = "" },
 	}, sink, round, earlier)
 }
 
@@ -98,6 +130,11 @@ type findingsContract struct {
 	steering          string
 	// extra says what else is wrong with the finding at position pos.
 	extra func(f *Finding, pos int) []string
+	// drop, when set, says whether a finding is dropped before any check:
+	// not recorded, not numbered, and counted.
+	drop func(f *Finding) bool
+	// settle, when set, sets what the run decides of an accepted finding.
+	settle func(f *Finding)
 }
 
 // findingsTool is the terminator of a review round: the PRD's or the plan's.
@@ -133,13 +170,21 @@ func findingsTool(c findingsContract, sink *reviewSink, round int, earlier []Fin
 
 			var problems []string
 			unsupported := false
+			findings := []Finding{}
+			dropped := 0
 			for i := range payload.Findings {
-				p, empty := checkFinding(&payload.Findings[i], i+1, round, earlier, byID, c.steering, c.rubrics)
+				f := &payload.Findings[i]
+				if c.drop != nil && c.drop(f) {
+					dropped++
+					continue
+				}
+				p, empty := checkFinding(f, i+1, round, earlier, byID, c.steering, c.rubrics)
 				problems = append(problems, p...)
 				if c.extra != nil {
-					problems = append(problems, c.extra(&payload.Findings[i], i+1)...)
+					problems = append(problems, c.extra(f, i+1)...)
 				}
 				unsupported = unsupported || empty
+				findings = append(findings, *f)
 			}
 			if len(problems) > 0 {
 				msg := "the review was not accepted: " + strings.Join(problems, "; ") + "."
@@ -149,15 +194,14 @@ func findingsTool(c findingsContract, sink *reviewSink, round int, earlier []Fin
 				return core.ErrResult("invalid_findings", msg)
 			}
 
-			findings := payload.Findings
-			if findings == nil {
-				findings = []Finding{}
-			}
 			for i := range findings {
+				if c.settle != nil {
+					c.settle(&findings[i])
+				}
 				findings[i].ID = fmt.Sprintf("R%d-F%d", round, i+1)
 			}
-			sink.set(findings)
-			res := core.OKResult(map[string]any{"accepted": true, "findings": len(findings)})
+			sink.record(findings, dropped)
+			res := core.OKResult(map[string]any{"accepted": true, "findings": len(findings), "dropped": dropped})
 			res.Terminate = true
 			return res
 		},

@@ -37,7 +37,7 @@ shapes below leave them out for that reason.
 }
 ```
 
-`external_apis` is optional. Your file tools cannot read outside the repository, so a package whose source you cannot reach there is recorded with `"verified": false` and the signatures the PRD gives; set `"verified": true` only for symbols whose source you read. Do not retry a path the tools refused. There is no `introduction` and no `glossary` (project vocabulary a newcomer would not know is a `## Glossary` section of the PRD, which is not yours to write here), no `correctness_properties` array (a property is a `ubiquitous` criterion whose action begins "for any …", with a `property` check when it is an invariant a table of representative inputs cannot establish, and a `unit` check over such a table otherwise) and no `error_handling` array (an error case is an `unwanted` criterion with a `contract`).
+`external_apis` is optional. Your file tools cannot read outside the repository, so a package whose source you cannot reach there is recorded with `"verified": false` and the signatures the PRD gives; set `"verified": true` only for symbols whose source you read. Do not retry a path the tools refused. There is no `introduction` and no `glossary` (project vocabulary a newcomer would not know is a `## Glossary` section of the PRD, which is not yours to write here), no `correctness_properties` array (a property is a `ubiquitous` criterion whose action begins "for any …", with a `property` check over its input domain; a behaviour a table of chosen inputs checks is written over the inputs it names instead) and no `error_handling` array (an error case is an `unwanted` criterion with a `contract`).
 
 ### tasks.json
 
