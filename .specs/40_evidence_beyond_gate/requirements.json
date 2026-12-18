@@ -1,0 +1,410 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "40",
+  "spec_name": "evidence_beyond_gate",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "A check names the environment it needs",
+      "rationale": "A check that needs a cluster, a device or a tool runs nowhere today, and nothing says so.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "speca works out the environment of an evidence entry",
+          "action": "take the environment of the criterion's own check, or, for a criterion whose check is same_as, of the named criterion's check or the named path's smoke check, or, for an entry of the integration task, of its path's smoke check, and none when that check names none",
+          "contract": "afspec.Spec.EntryEnvironment(taskID, covers) returns the slug, or \"\" for a check that runs in the gate",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "a package whose REQ-1.1 check names cluster, REQ-1.2 is same_as REQ-1.1, REQ-1.3 is same_as PATH-1 whose smoke check names device, REQ-2.1 names none, and PATH-2's smoke check names none"
+            ],
+            "pseudocode": "new test in afspec/evidence_test.go (new file beside afspec/evidence.go), a table over (task, covers): (1, REQ-1.1) -> cluster; (1, REQ-1.2) -> cluster; (1, REQ-1.3) -> device; (1, REQ-2.1) -> ''; (integration task, PATH-1) -> device; (integration task, PATH-2) -> ''"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "event_driven",
+          "condition": "speca <package> or speca --list reports on a package some of whose checks name an environment",
+          "action": "report environments: per environment in name order, the number of criteria whose check names it and how many of them have every recorded test current",
+          "contract": "result.environments (the report) and each list entry's environments are [{name, criteria, current}]; absent when no check names an environment; a criterion of a task not done counts in criteria and not in current",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in cmd/speca/report_test.go beside TestReport_SummarisesThePackagesEvidence: REQ-1.1 and REQ-1.2 name cluster, REQ-1.3 names device; REQ-1.1's tests have a current pass record, REQ-1.2's one has none: assert environments == [{cluster, 2, 1}, {device, 1, 0}]; extends TestList_GivesTheEvidenceSummaryOfTheReport in cmd/speca/list_test.go with the same entry; a package naming none has no environments key"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "A caller in the environment records its tests",
+      "rationale": "speca reaches no cluster; it records what a caller who is there ran.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "event_driven",
+          "condition": "speca <package> --verify-evidence --environment <name> is called on a package that requires evidence",
+          "action": "run only the recorded tests of the done tasks' entries whose environment is name, record with each test an environment_run of its status, the time, the commit HEAD names and whether the working tree differed from it, replacing an earlier one, and write nothing but those records",
+          "contract": "exit 0; result.evidence_check as the one-package form gives it, over those tests alone, verdict pass when each is pass and fail otherwise; each test's environment_run in progress.json is {environment, status, at, commit, dirty}; git status shows progress.json alone changed",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a git work tree holding an active package with a contract_hash, task 1 done with entries for REQ-1.1 (check names cluster) and REQ-2.1 (none), and a stub evidence command that appends its arguments to a file and prints the statuses it is told"
+            ],
+            "pseudocode": "new test in cmd/speca/verify_test.go: run '--verify-evidence --environment cluster'; assert the stub was given REQ-1.1's tests and none of REQ-2.1's; assert each REQ-1.1 test's environment_run == {cluster, pass, <time>, HEAD, dirty false}; write an untracked file and run again with the stub answering fail: assert verdict fail and the record replaced, status fail, dirty true; assert git status --porcelain lists only the package's progress.json besides the untracked file"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "event_driven",
+          "condition": "the runner reports a test skipped in that call",
+          "action": "record the test's environment_run with the status skipped and answer the verdict fail",
+          "contract": "the test's environment_run.status is \"skipped\"; result.evidence_check.verdict is fail and the test's status is skipped; exit 0",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/verify_test.go beside the test above, the stub answers skipped for one REQ-1.1 test and pass for the other: assert that test's environment_run.status == skipped, the other's pass, and the verdict fail"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "no entry of a done task of the package has the environment named by --environment",
+          "action": "answer not_run with the reason and write nothing",
+          "contract": "exit 0; verdict not_run; reason names the environment and says that no done task records a test for it; progress.json is byte for byte unchanged; the stub is never called",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/verify_test.go, a table over {--environment device where no check names device; --environment cluster where REQ-1.1's task is in_progress}: assert verdict not_run, the reason names the environment, progress.json unchanged and the stub's argument file absent"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "unwanted",
+          "condition": "--environment is given for a package that does not require evidence, or whose contract drifted",
+          "action": "refuse the call and write nothing",
+          "contract": "exit 1 with error.stage evidence for a package that does not require evidence, and error.stage status for one whose requirements.json or tasks.json no longer matches its contract_hash; progress.json unchanged",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/verify_test.go, a table over {a draft package; an active package with a changed requirements.json}: run '--verify-evidence --environment cluster'; assert exit 1, the stage, and progress.json unchanged"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "unwanted",
+          "condition": "--environment is given without --verify-evidence, with --all, without a package, with --strict-environments or with a name that is not a slug of 1 to 40 characters, or --strict-environments is given without --verify-evidence",
+          "action": "refuse the call as a usage error and run nothing",
+          "contract": "exit 2, error.category usage",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestUsageErrors in cmd/speca/main_test.go with the rows: '16 --environment cluster'; '--verify-evidence --all --environment cluster'; '--verify-evidence --environment cluster'; '16 --verify-evidence --environment cluster --strict-environments'; '16 --verify-evidence --environment Cluster'; '16 --verify-evidence --environment' + 41 letters; '16 --strict-environments': each exit 2 and category usage; and '16 --verify-evidence --environment ' + 40 letters, '16 --verify-evidence --strict-environments' and '--verify-evidence --all --strict-environments' are accepted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "The close and the verify forms hold an environment test to its record",
+      "rationale": "A test that runs elsewhere is proved by its record, which a change to the task's files makes old.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "event_driven",
+          "condition": "speca <package> --task N --state done closes a task with an entry whose environment is not empty",
+          "action": "require that entry's failing run, or its no_red, as for any entry, and neither run its tests nor record a passing run for them, while every other test of the task runs and must pass",
+          "contract": "the task is done; the environment entry's tests carry failed and no passed; the stub is given only the other entries' tests; a missing failing run of an environment test refuses the close naming the test, as today",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "extends TestTask_ClosesATaskOnItsEvidence in cmd/speca/task_test.go: task 1 with REQ-1.1 (cluster) and REQ-2.1 entries, both with failing runs, the stub passing REQ-2.1's test: assert done, REQ-1.1's tests have no passed, the stub's arguments hold only REQ-2.1's test; with REQ-1.1's failing run removed from progress.json: assert the close is refused naming REQ-1.1's test"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "event_driven",
+          "condition": "either verify form runs without --environment over a done task with an environment entry",
+          "action": "run none of its tests, list each with the status environment, its environment and its record current, stale or missing, list the task's unverified_environments, count the records per environment, and leave the verdict as the other tests make it",
+          "contract": "each such test is {test, status: environment, environment, record}; the task's unverified_environments names, in name order, each environment of which a test is stale or missing; result's environments is [{name, current, stale, missing}] in name order, counted by test; a record whose status is not pass is missing; the verdict is pass when every other test passes",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "new test in cmd/speca/verify_test.go, a table over REQ-1.1's two tests' records {both current pass; one pass and one fail; none}: assert the stub never received them; assert records {current, current}, {current, missing}, {missing, missing}; assert unverified_environments [] , [cluster], [cluster]; assert environments == [{cluster, c, s, m}] with the counts; assert verdict pass in every row; and through '--verify-evidence --all' the package's entry carries the same"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "event_driven",
+          "condition": "a verify form reads an environment record whose status is pass",
+          "action": "call it stale when a file under a path of the task's touches differs between the record's commit and the working tree, or when the repository does not hold that commit, and current otherwise",
+          "contract": "a changed tracked file, a new untracked file and a deleted file under a touched path each make it stale; a change outside every touched path, an ignored file and a change to the package's own progress.json or red/ leave it current",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a git work tree whose task 1 touches internal/x and cmd/y.go, with a pass record made on the current commit"
+            ],
+            "pseudocode": "in cmd/speca/verify_test.go, a table over a change after the record {none -> current; edit internal/x/a.go -> stale; add untracked internal/x/new.go -> stale; delete cmd/y.go -> stale; edit docs/z.md -> current; add a file .gitignore ignores under internal/x -> current; edit the package's progress.json -> current; a record naming a commit id the repository does not hold -> stale}"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "optional",
+          "condition": "--strict-environments is given to either verify form",
+          "action": "answer the verdict fail when an environment record of any done task is stale or missing",
+          "contract": "verdict fail with a reason naming each environment and its stale and missing counts; with every record current the verdict is what the other tests make it",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/verify_test.go beside the test of REQ-3.2: the same table with --strict-environments: {both current -> pass; current and missing -> fail, reason names cluster and '1 missing'; none -> fail}; and with '--verify-evidence --all --strict-environments' the package's verdict and the overall verdict are fail"
+          }
+        },
+        {
+          "id": "REQ-3.5",
+          "pattern": "event_driven",
+          "condition": "specrun names the faults of a failed evidence check",
+          "system": "specrun",
+          "action": "leave out every test whose status is environment",
+          "contract": "the stop's text names no test of status environment, whatever its record",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in internal/specrun/loop_test.go beside TestLoop_StopsWhenTheEvidenceDoesNotHold: the fake speca answers fail with ./a:TestX fail and ./a:TestEnv {status environment, record missing}: assert the stop names ./a:TestX and not ./a:TestEnv"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "A failing run keeps its commit and its changes",
+      "rationale": "A failing run recorded by a tree id nobody can read back proves nothing later.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "event_driven",
+          "condition": "speca <package> --task N --evidence <file> records a failing run in a git work tree whose HEAD names a commit and whose working tree differs from it",
+          "action": "record with the run the commit HEAD names and the SHA-256 of the patch of the working tree against it, and write the patch to <package>/red/<sha256>.patch",
+          "contract": "the test's failed is {at, tree, commit, patch}; the patch file exists with that hash; git status shows only progress.json and the patch file new or changed besides the caller's own changes; two runs with the same changes write one file",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a Go module in a git work tree with one commit, an active package with a contract_hash, a tracked file edited and a new untracked test file x_test.go that fails"
+            ],
+            "pseudocode": "extends TestEvidence_RecordsTheFailingRunOfEachTest in cmd/speca/evidence_test.go: run --task 1 --evidence; assert failed.commit == git rev-parse HEAD; assert failed.patch is 64 hex digits and red/<patch>.patch exists with that SHA-256; assert the patch holds x_test.go and the tracked edit and not progress.json; run the same evidence for a second test with the same tree and assert one file under red/"
+          }
+        },
+        {
+          "id": "REQ-4.2",
+          "pattern": "ubiquitous",
+          "action": "for any working tree on a commit, give a recorded patch that, applied to that commit's files, makes a tree whose id is the failing run's recorded tree",
+          "check": {
+            "kind": "property",
+            "setup": [
+              "git work trees generated from a random first commit of 1 to 10 files, then random changes: edits, new untracked files in new and existing directories, deletions, a binary file, an ignored file, and an edit to the package's own progress.json"
+            ],
+            "pseudocode": "new test in cmd/speca/evidence_test.go over the generated trees: record a failing run; export failed.commit with git archive into a temporary directory, git apply --binary the patch there; assert the tree id of the result, read as the gate reads a tree, equals failed.tree"
+          }
+        },
+        {
+          "id": "REQ-4.3",
+          "pattern": "unwanted",
+          "condition": "the patch of a failing run is larger than 1,048,576 bytes",
+          "action": "store no patch, record the commit and patch_not_stored on the run, and warn",
+          "contract": "failed holds commit and patch_not_stored true and no patch; no file is written under red/; a low warning evidence_red_not_stored names the task, the size and the limit; a patch of exactly 1,048,576 bytes is stored",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/evidence_test.go, a table over the size of an untracked file that makes the patch {just above 1,048,576 bytes -> not stored, warning evidence_red_not_stored low, red/ absent; a patch of 1,048,576 bytes exactly -> stored}; build the sizes from the patch's own length with an incompressible file"
+          }
+        },
+        {
+          "id": "REQ-4.4",
+          "pattern": "event_driven",
+          "condition": "the evidence form records a failing run on a working tree equal to HEAD, or outside a git work tree, or before the first commit, or under --dry-run",
+          "action": "record the commit alone on a tree equal to HEAD, record neither commit nor patch outside a work tree or before the first commit, and write no patch file under --dry-run",
+          "contract": "equal tree: failed has commit and no patch; no work tree or no commit: failed has neither, as before this change; --dry-run: no file under red/ and progress.json unchanged",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/evidence_test.go, a table over {the failing test committed and the tree clean; a directory that is not a git work tree; a work tree with no commit; --dry-run on a changed tree}: assert the recorded failed fields and the files under red/ as stated; extends TestEvidence_ADryRunWritesNothing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-5",
+      "title": "A failing run can be made again",
+      "rationale": "Whether a test still fails on the tree it failed on is the question the audit could not answer.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-5.1",
+          "pattern": "event_driven",
+          "condition": "speca <package> --replay-red --task N is called and every failing run of the task has its commit and, where its tree differed from that commit, its stored patch",
+          "action": "rebuild each distinct failing run's tree in a temporary directory from its commit and its patch, if any, run the tests recorded on it through the package's evidence runner there, and answer reproduced when every one fails",
+          "contract": "exit 0; result.replay is {verdict: reproduced, runs: [{commit, patch, tree_matches: true, tests: [{test, status: fail}]}]}, one run per distinct (commit, patch) in the order the task's tests first name it",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a Go module in a git work tree whose task 1 recorded a failing run of x_test.go's test while it was untracked, then was implemented, committed and closed"
+            ],
+            "pseudocode": "new test in cmd/speca/replay_test.go (new): run --replay-red --task 1; assert verdict reproduced, one run with the recorded commit and patch, tree_matches true and the test fail; record a second failing run on another commit for a second test and assert two runs in order"
+          }
+        },
+        {
+          "id": "REQ-5.2",
+          "pattern": "event_driven",
+          "condition": "a recorded test passes on its rebuilt tree",
+          "action": "answer not_reproduced, naming each test that passes",
+          "contract": "verdict not_reproduced; reason names each passing test; each run lists its tests' statuses",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/replay_test.go: rewrite the stored patch so its x_test.go asserts what the old code does (the test passes on the rebuilt tree), keeping its file name; assert verdict not_reproduced naming the test, and tree_matches false"
+          }
+        },
+        {
+          "id": "REQ-5.3",
+          "pattern": "unwanted",
+          "condition": "a failing run of the task has no commit, its commit is not in the repository, its patch file is missing, its patch was not stored, the task has no failing run, the package has no runner, or a test's status on the rebuilt tree is error, missing or skipped",
+          "action": "answer not_run with a reason that names each such run or test",
+          "contract": "exit 0; verdict not_run; the reason says \"recorded before the commit was kept\", names the absent commit, the missing patch file, \"the patch was not stored\", \"no failing run\", the missing runner, or the test and its status; a not_reproduced test elsewhere in the task makes the verdict not_reproduced instead",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/replay_test.go, a table over the fault {failed without commit; commit replaced by an id the repository does not hold; red/<patch>.patch deleted; patch_not_stored true; a task with no failing run; no go.mod and no evidence_tests; the rebuilt tree's test does not compile}: assert exit 0, verdict not_run and a reason naming the fault"
+          }
+        },
+        {
+          "id": "REQ-5.4",
+          "pattern": "ubiquitous",
+          "action": "write nothing under --dir, .git included, and remove the temporary directory of every replay however it ends",
+          "contract": "a snapshot of every file under --dir, .git included, is equal before and after; no directory the replay made is left in the temporary directory after a reproduced, a not_run and a timed-out call",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/replay_test.go, with TMPDIR set to a fresh directory: a table over {the reproduced run; the deleted patch; an evidence command that sleeps past --timeout 1s}: before = snapshot(root including .git); run --replay-red --task 1; assert snapshot(root) == before and the TMPDIR directory is empty"
+          }
+        },
+        {
+          "id": "REQ-5.5",
+          "pattern": "unwanted",
+          "condition": "--replay-red is given without --task, without a package, or with another form",
+          "action": "refuse the call as a usage error and run nothing",
+          "contract": "exit 2, error.category usage",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestUsageErrors in cmd/speca/main_test.go with the rows '16 --replay-red', '--replay-red --task 1', '16 --replay-red --task 1 --state done', '16 --replay-red --task 1 --verify-evidence': each exit 2 and category usage; '16 --replay-red --task 1' and with '--timeout 5m' are accepted"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-6",
+      "title": "The format stays version 3",
+      "rationale": "Every package written before this change must keep its verdict.",
+      "system": "afspec",
+      "criteria": [
+        {
+          "id": "REQ-6.1",
+          "pattern": "ubiquitous",
+          "action": "give every package that validated before this change the same verdict, and accept as valid an environment on an own check and on a smoke check, an environment_run on a recorded test, and a commit, a patch or patch_not_stored on an evidence run",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "extends TestValidate_TakesTheEvidenceAndTheContractHashAsOptional in afspec/validate_test.go: a table {the fixture as it is; REQ-1.1's check with environment 'cluster'; PATH-1's smoke with environment 'k8s-cluster'; a test with environment_run {cluster, pass, at, a 40-digit commit, false}; a failed run with commit and patch; a failed run with a 64-digit commit and patch_not_stored true; an environment of 40 characters}: assert Valid and no error; and every package under .specs and .specs/archive validates as it did"
+          }
+        },
+        {
+          "id": "REQ-6.2",
+          "pattern": "unwanted",
+          "condition": "one of those fields has another shape: environment beside same_as, an environment that is empty, longer than 40 characters, with an upper-case letter or with a doubled or trailing hyphen, an environment_run missing a field or with a status outside pass, fail, error, missing and skipped, a commit that is not 40 or 64 lowercase hex digits, a patch that is not 64 lowercase hex digits, or a patch beside patch_not_stored",
+          "action": "report the package invalid with a schema error that names the value",
+          "contract": "not valid; exactly one error, check json_schema, on requirements.json or progress.json, whose message names the field",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in afspec/validate_test.go beside TestValidate_RefusesAMalformedEvidenceRecord, a table of one bad value each: {check {same_as REQ-1.2, environment cluster}; environment ''; environment of 41 characters; 'Cluster'; 'a--b'; 'a-'; environment_run without commit; environment_run status 'flaky'; commit of 39 digits; commit in upper case; patch of 63 digits; patch with patch_not_stored}: assert not Valid with one json_schema error naming the field"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "A test that needs a cluster is recorded there and goes stale when the task's files change",
+      "steps": [
+        {
+          "actor": "implementer",
+          "action": "writes a criterion whose check names the environment cluster and a test that runs only where CLUSTER=1, and records its failing run there"
+        },
+        {
+          "actor": "implementer",
+          "action": "implements the behaviour and closes the task, its cluster test not run"
+        },
+        {
+          "actor": "operator",
+          "action": "runs speca <package> --verify-evidence --environment cluster where CLUSTER=1"
+        },
+        {
+          "actor": "speca",
+          "action": "runs the cluster test, records its pass with the commit and writes progress.json"
+        },
+        {
+          "actor": "speca",
+          "action": "answers speca <package> --verify-evidence with the record current, and after a touched file changes, stale, failing only under --strict-environments"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "speca binary",
+          "afspec",
+          "git",
+          "go test"
+        ],
+        "setup": [
+          "a Go module in a git work tree holding an active package with a contract_hash whose REQ-1.1 check names cluster, as the evidence end-to-end test of cmd/speca/e2e_test.go builds a package, and a test that calls t.Skip unless CLUSTER=1"
+        ],
+        "end_state": [
+          "task 1 is done and the cluster test has a failing run and no passing run",
+          "after the environment call, the test's environment_run is {cluster, pass, commit HEAD, dirty false} and speca <package> reports environments [{cluster, 1, 1}]",
+          "after a commit that edits a touched file, --verify-evidence lists the test with record stale and answers pass, and with --strict-environments answers fail"
+        ],
+        "pseudocode": "new test in cmd/speca/e2e_test.go beside TestAnImplementerClosesATaskOnItsEvidenceAndChecksItAgain, with the built binary: exec with CLUSTER=1 --task 1 --evidence; implement; exec --task 1 --state done; exec with CLUSTER=1 '--verify-evidence --environment cluster'; assert the record; exec the report; edit and commit a touched file; assert stale and the two verdicts"
+      }
+    },
+    {
+      "id": "PATH-2",
+      "title": "An implementer's failing run is made again after the task is closed",
+      "steps": [
+        {
+          "actor": "implementer",
+          "action": "writes a failing test in a new file and records its evidence before committing"
+        },
+        {
+          "actor": "speca",
+          "action": "records the failing run with the commit HEAD names and the patch of the working tree under the package's red/"
+        },
+        {
+          "actor": "implementer",
+          "action": "implements the behaviour, commits the test, the code and the patch, and closes the task"
+        },
+        {
+          "actor": "implementer",
+          "action": "runs speca <package> --replay-red --task 1"
+        },
+        {
+          "actor": "speca",
+          "action": "rebuilds the failing run's tree from the commit and the patch, runs the test there and answers reproduced"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "speca binary",
+          "afspec",
+          "git",
+          "go test"
+        ],
+        "setup": [
+          "a Go module in a git work tree holding an active package with a contract_hash, as the evidence end-to-end test of cmd/speca/e2e_test.go builds it"
+        ],
+        "end_state": [
+          "the package holds red/<sha256>.patch committed beside progress.json",
+          "--replay-red --task 1 answers reproduced with tree_matches true, and the repository and .git are unchanged by it"
+        ],
+        "pseudocode": "new test in cmd/speca/e2e_test.go beside the test above, with the built binary and go test: write x_test.go untracked; exec --task 1 --evidence; implement; git add -A and commit; exec --task 1 --state done; before = snapshot(root including .git); r = exec('--replay-red', '--task', '1'); assert verdict reproduced and tree_matches; assert snapshot(root) == before"
+      }
+    }
+  ]
+}
