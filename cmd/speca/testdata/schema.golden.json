@@ -1691,14 +1691,14 @@
                 },
                 "waits_on": {
                   "type": "array",
-                  "description": "the spec ids of its dependencies that are not finished, or that no package under the spec root or archive/ has, in the order its tasks.json names them; absent when it waits on nothing but itself (it does not load, or is in another format version)",
+                  "description": "the spec ids of its dependencies that are not finished, or that no package under the spec root or archive/ has, in the order its tasks.json names them; absent when it waits on nothing but itself (it does not load, is in another format version, or is superseded)",
                   "items": {
                     "type": "string"
                   }
                 },
                 "reason": {
                   "type": "string",
-                  "description": "why it cannot start, in words: the dependencies it waits on, or that it does not load, or that it is in another format version"
+                  "description": "why it cannot start, in words: the dependencies it waits on, or the package that supersedes it and the calls that retire it, or that it does not load, or that it is in another format version"
                 }
               },
               "required": [

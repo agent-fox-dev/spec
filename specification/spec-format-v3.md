@@ -774,6 +774,12 @@ A dependency on a package with a higher number is the warning
 `tasks.json` (§8.6). It is never an error: the graph may still be acyclic,
 and an active package cannot be renumbered.
 
+A package that an active or sealed package names in its `supersedes`, and
+whose own status is not `superseded` or `archived`, is the warning
+`cross_spec_superseded_not_retired`, of the old package, on `prd.md`. A
+draft's `supersedes` does not count: its intent may still change. Such a
+package is never chosen as the next to implement.
+
 The handoff rules (§6.4.1): a handoff's `to` names a package under the spec
 root, not the package itself, that depends on the sender directly or
 transitively (`cross_spec_handoff_direction`, an error of the sender); a

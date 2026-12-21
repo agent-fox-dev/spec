@@ -735,6 +735,44 @@ func TestValidateCrossSpec_WarnsAboutADependencyOnALaterPackage(t *testing.T) {
 	}
 }
 
+// A package that an active or sealed package says it supersedes, and that is
+// still under the spec root unretired, is a warning of the superseded package.
+func TestValidateCrossSpec_WarnsAboutASupersededPackageNotRetired(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		by, old string
+		calls   string // empty when no warning is wanted
+	}{
+		{"the old one a draft", "active", "draft", "speca 01 --status archived"},
+		{"the old one active", "active", "active", "speca 01 --status sealed --force, then speca 01 --status superseded --by 02"},
+		{"the old one sealed", "sealed", "sealed", "; retire it with speca 01 --status superseded --by 02"},
+		{"by a draft", "draft", "active", ""},
+		{"the old one already superseded", "sealed", "superseded", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old, by := loadFixture(t, fixtureValidSpec), loadFixture(t, fixtureValidSpec)
+			old.SpecID, by.SpecID = "01", "02"
+			old.Status, by.Status = tc.old, tc.by
+			by.Supersedes = []string{"01"}
+			old.Tasks.Dependencies, by.Tasks.Dependencies = nil, nil
+			result := ValidateCrossSpec([]*Spec{old, by}, &DependencyGraph{})
+			if !result.Valid {
+				t.Fatalf("got errors %v; a package left unretired is never an error", result.Errors)
+			}
+			warned := false
+			for _, w := range result.Warnings {
+				if w.Check == CheckSupersededNotRetired && w.EntityID == "01" && w.Artifact == "prd.md" &&
+					strings.Contains(w.Message, tc.calls) {
+					warned = true
+				}
+			}
+			if warned != (tc.calls != "") {
+				t.Errorf("warned = %v, want a warning naming %q; warnings: %v", warned, tc.calls, result.Warnings)
+			}
+		})
+	}
+}
+
 // The actor rule holds only between two packages that have paths: a lite
 // package, on either side of the edge, is held to nothing.
 func TestValidateCrossSpec_SkipsTheActorRuleForALitePackage(t *testing.T) {
