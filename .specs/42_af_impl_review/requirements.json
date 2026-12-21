@@ -1,0 +1,130 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "42",
+  "spec_name": "af_impl_review",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "A review finding names its counterexample and what it is about",
+      "rationale": "A rework that must rule out a wrong implementation has to be told which one, and a finding about an execution path has to be able to say which path.",
+      "system": "af-impl findings schema",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "ubiquitous",
+          "action": "accept a findings file whose finding carries `counterexample`, a string of 1 to 300 characters, beside the members it already allows, and one whose `criterion` is a path id of the form `PATH-N` as well as a criterion id `REQ-N.C`",
+          "contract": "validating the file against specification/schemas/af-impl-findings.v1.json returns no error",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the schema compiled from specification/schemas/af-impl-findings.v1.json as the tests beside it already compile it"
+            ],
+            "pseudocode": "in specification/schemas/af_impl_findings_test.go, extend TestImplFindingsSchema_AcceptsAFindingsFile with the files: {a review finding with counterexample 'returns the default for every input'; counterexample of 1 character; counterexample of exactly 300 characters; a binding review finding with criterion 'REQ-2.3' and a counterexample; a finding with criterion 'PATH-1'; a finding with criterion 'PATH-12' and a counterexample}: assert schema.Validate(file) returns no error"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "unwanted",
+          "condition": "a finding's `counterexample` is empty, longer than 300 characters or not a string, or its `criterion` is neither of the form `REQ-N.C` nor of the form `PATH-N`",
+          "action": "refuse the findings file",
+          "contract": "validating the file returns an error whose text names the entry ('/1') and the member, `counterexample` or `criterion`",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the schema compiled from specification/schemas/af-impl-findings.v1.json as the tests beside it already compile it"
+            ],
+            "pseudocode": "in specification/schemas/af_impl_findings_test.go, extend TestImplFindingsSchema_RefusesAFileThatIsNotFindings, each broken finding after a sound one, with: {counterexample ''; counterexample of 301 characters; counterexample 42; counterexample ['x']; criterion 'PATH-'; criterion 'PATH-1.2'; criterion 'path-1'; criterion 'REQ-2.3x'; criterion 'xPATH-1'; criterion 'REQ-2.3 PATH-1'}: assert schema.Validate(file) returns an error whose text names '/1' and the member"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "A review of a finished branch says how it ended",
+      "rationale": "specrun lands, reworks or stops on the outcome of the review alone, and its ledger counts the findings, so an outcome the counts contradict must not pass.",
+      "system": "af-impl result schema",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "ubiquitous",
+          "action": "accept a result document of the mode `review` whose `outcome` is `clean` or `findings` and which holds `package`, `base`, `findings` with the required whole-number counts `binding` and `other`, and `discrimination` with the required whole-number counts `read` and `of`, every count at least 0, where `binding` is 0 for `clean` and at least 1 for `findings`; `head` is the commit reviewed and `pushed` whether origin's branch is at it",
+          "contract": "validating the document against specification/schemas/af-impl-result.v1.json returns no error",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the schema compiled from specification/schemas/af-impl-result.v1.json by the helper the tests beside it already use",
+              "a review base document built in the test: skill 'af-impl', mode 'review', outcome 'clean', the package of the no_merge base document, branch 'specrun/62_retry_budget', a 40-digit hex head, pushed true, base 'main', findings {binding: 0, other: 0}, discrimination {read: 12, of: 12}"
+            ],
+            "pseudocode": "in specification/schemas/af_impl_result_test.go, a test of the documents a review writes, a table of the review base document with a change: {unchanged; findings {binding: 0, other: 3}; outcome 'findings' with findings {binding: 1, other: 0}; outcome 'findings' with findings {binding: 7, other: 2}; discrimination {read: 20, of: 41}; discrimination {read: 0, of: 0}}: assert schema.Validate(document) returns no error"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "event_driven",
+          "condition": "a result document of the mode `review` has the `outcome` `refused_open_tasks`, `refused_branch`, `refused_dirty` or `refused_package` and carries a non-empty `reason`",
+          "action": "accept the document without `package`, `base`, `findings` and `discrimination`",
+          "contract": "validating the document returns no error, with or without a `package` member",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the schema compiled from specification/schemas/af-impl-result.v1.json by the helper the tests beside it already use",
+              "the review base document of REQ-2.1's check"
+            ],
+            "pseudocode": "in specification/schemas/af_impl_result_test.go, in the table of REQ-2.1's test, each of the four refusals as outcome with reason 'the package has task 3 in_progress' and package, base, findings and discrimination removed; and each of the four keeping its package: assert schema.Validate(document) returns no error"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "a result document of the mode `review` has an `outcome` other than `clean`, `findings` and the four refusals, or `clean` with a `binding` count above 0, or `findings` with a `binding` count of 0, or, not being a refusal, lacks `package`, `base`, `findings`, `discrimination` or one of their four counts; or, whatever its outcome, carries `tasks`, `deviations`, `replies`, `summary`, `run`, `parked`, `open_items` or `gate`, or a count that is negative or not a whole number; or a document of the mode `no_merge` or `rework` carries `base`, `findings` or `discrimination`",
+          "action": "refuse the document",
+          "contract": "validating the document returns an error whose text names `outcome` or the member that is missing, wrong or not allowed",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the schema compiled from specification/schemas/af-impl-result.v1.json by the helper the tests beside it already use",
+              "the review base document of REQ-2.1's check"
+            ],
+            "pseudocode": "in specification/schemas/af_impl_result_test.go, a table of refused documents, each the review base document (outcome clean) or the findings document (the base with outcome 'findings' and findings {binding: 2, other: 0}) with one change, and the member the error must name: {outcome each of 'complete', 'complete_with_open_items', 'parked', 'gate_failed', 'push_failed', 'reworked', 'nothing_changed', 'rework_failed', 'refused_findings', 'refused_dependency'; clean with findings.binding 1; outcome 'findings' with findings.binding 0; from the clean and from the findings document in turn, package, base, findings, discrimination, findings.binding, findings.other, discrimination.read and discrimination.of removed; tasks [task 1 done]; deviations []; replies []; summary 'x'; run of the no_merge document; parked 3; open_items []; gate of the passing gate; each of the four counts in turn at -1 and at 0.5 (findings.binding at 1.5 on the findings document); discrimination.read '12'; findings with an added member 'critical'}, and the findings document and a review refusal (outcome refused_dirty with reason 'the working tree is not clean' and package), each carrying in turn tasks [], deviations [], replies [], summary 'x', run of the no_merge document, parked 0, open_items [] and gate of the passing gate; and the refusal carrying findings {binding: -1, other: 0}, then discrimination {read: 0.5, of: 1}; and the no_merge base document, a no_merge refusal (outcome refused_dirty with a reason), the rework base document and a rework refusal (outcome refused_findings with a reason), each with base 'main', with findings {binding: 0, other: 0} and with discrimination {read: 1, of: 1} in turn: assert namesWithin(schema.Validate(document), member)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "A no-merge run says who reviewed the branch",
+      "rationale": "A caller that reviews the branch itself must be able to tell from the result that the run left the review to it, and a result written before the member existed must still validate.",
+      "system": "af-impl result schema",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "ubiquitous",
+          "action": "accept a result document of the mode `no_merge` whose optional `review` is `self` or `external`, and one without `review`",
+          "contract": "validating the document returns no error",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the schema compiled from specification/schemas/af-impl-result.v1.json by the helper the tests beside it already use"
+            ],
+            "pseudocode": "in specification/schemas/af_impl_result_test.go, extend TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites with: {review 'external'; review 'self'; review 'external' on a complete_with_open_items document; review 'external' on a parked document; review 'external' on a refusal (outcome refused_dirty with a reason, no package)}: assert schema.Validate(document) returns no error; the unchanged base document, which has no review, is already in the table"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "unwanted",
+          "condition": "a result document carries `review` with a value other than `self` and `external`, or carries `review` and its `mode` is `rework` or `review`",
+          "action": "refuse the document",
+          "contract": "validating the document returns an error whose text names `review`",
+          "check": {
+            "kind": "unit",
+            "setup": [
+              "the schema compiled from specification/schemas/af-impl-result.v1.json by the helper the tests beside it already use"
+            ],
+            "pseudocode": "in specification/schemas/af_impl_result_test.go, extend TestImplResultSchema_RefusesADocumentThatBreaksARule with the no_merge document with {review 'caller'; review ''; review true}; extend TestImplResultSchema_RefusesAReworkDocumentThatBreaksARule with the rework base document and a rework refusal (outcome refused_dirty with a reason), each with review 'self'; and in the refused review table, the review base document, the findings document and a review refusal (outcome refused_dirty with a reason), each with review 'external': assert namesWithin(schema.Validate(document), 'review')"
+          }
+        }
+      ]
+    }
+  ]
+}

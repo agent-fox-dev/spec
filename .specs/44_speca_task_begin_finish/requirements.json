@@ -1,0 +1,236 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "44",
+  "spec_name": "speca_task_begin_finish",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Open a task with one call",
+      "rationale": "The claim, the start commit the task gate is scoped from and the scoped render are one step of every task; a session that keeps the start commit in its head loses it at the first compaction.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "the implementer runs `speca <package> --task N --begin` on a pending task of a package in a git work tree that has a commit",
+          "action": "claim task N as `--state in_progress` does and record the commit `HEAD` names as the task's `started_from` in `progress.json`",
+          "contract": "exit 0; `result.task` names task N with state `in_progress` and `started_from` the 40-digit commit of `HEAD`; `progress.json` holds {id: N, state: in_progress, started_from: that commit}; no other file of the package changed",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a git repository with a local git identity, holding a package activated with the helper activate (no contract hash) whose task 1 is pending, committed"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go, a test that a task is opened from the commit it starts on: head = git rev-parse HEAD; env, code = run(speca <pkg> --task 1 --begin); assert code == 0; assert env.result.task.state == 'in_progress' and env.result.task.started_from == head; assert progress.json's entry for 1 is {id 1, state in_progress, started_from head}; assert git status --porcelain lists only the package's progress.json"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "optional",
+          "condition": "`--begin` is given `--markdown-file <file>`",
+          "action": "write to that file the task's scoped render, the Markdown `specr <package> --task N` writes",
+          "contract": "the file's bytes equal what `specr <package> --task N --markdown-file` writes for the same package; `result.markdown_file` is the path",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, beside the test above: run speca <pkg> --task 2 --begin --markdown-file <tmp>/a.md and specr <pkg> --task 2 --markdown-file <tmp>/b.md with the built specr; assert the two files are byte-equal and env.result.markdown_file == <tmp>/a.md"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "event_driven",
+          "condition": "`--begin` is run on a task that is `in_progress` and has a `started_from`",
+          "action": "answer the task as it stands and write nothing to the package; with `--markdown-file`, write the scoped render as REQ-1.2 says",
+          "contract": "exit 0; `result.resumed` is true and `result.task.started_from` is the recorded commit, not `HEAD`; `progress.json` is byte-for-byte unchanged; a render asked for is written",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a test that a second --begin resumes: begin task 1, commit a change so HEAD moves, read progress.json; run --begin --markdown-file <tmp>/r.md again: assert code 0, result.resumed true, started_from == the first HEAD; assert progress.json's bytes are unchanged and <tmp>/r.md's bytes equal those specr --task 1 --markdown-file writes for the package"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "unwanted",
+          "condition": "`--begin` is run in a directory outside a git work tree or in one with no commit, or on a task that is `in_progress` without a `started_from`, or on a task that is `done` or `dropped`",
+          "action": "refuse the call and write nothing",
+          "contract": "exit 1; `error.stage` is `git`, category `input`, for the first two, the message naming the directory; `task` with the claim's own category `lifecycle` for a task `done` or `dropped`; `task`, category `input`, for a task in progress without a start commit, whose message for a task in progress without a start commit names `--state done` as the way to close it; `progress.json` is unchanged and no render file is written",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a table over {a package copied into a directory with no .git; a git repository after git init with no commit; task 1 moved to in_progress with --state in_progress; task 1 closed with --begin and --finish, so done with a started_from; task 1 dropped}: run --task 1 --begin --markdown-file <tmp>/r.md; assert code 1, error.stage and error.category as expected (git/input, git/input, task/input, task/lifecycle, task/lifecycle); the git messages name the directory and the third names '--state done'; assert progress.json is unchanged or absent as before and <tmp>/r.md does not exist"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "Close a task, record it and commit it with one call",
+      "rationale": "The close is where the spec's fidelity is held: the task gate from its start, the spec left alone, the state recorded and the traceability committed, so a tool does all of it the same way every time.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "event_driven",
+          "condition": "the implementer runs `speca <package> --task N --finish --message <file>` on a task that is `in_progress` with a `started_from`, the task gate from it passes, the package changed only in `progress.json` and `red/`, and a file outside the package changed",
+          "action": "record the task `done` as `--state done` does, then commit every change of the work tree as one commit whose message is the file's text with the trailer `Spec: <NN_name>, task <N>` added to its trailer block: appended to the last paragraph when every line of it is a `Key: value` trailer, else after a blank line",
+          "contract": "exit 0; `HEAD` is a new commit whose parent is the old `HEAD` and whose `progress.json` holds task N `done`; `git interpret-trailers --parse` of its message lists every trailer of the file and then the Spec trailer; the working tree is clean; `result.commit` is the new `HEAD` and `result.gate.verdict` is `pass`",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a gate repository (newGateRepo) with a local git identity and commit.gpgsign false in its config, its package activated with the helper activate, linter and all_tests scripts that pass, all of it committed, and then task 1 opened with --begin"
+            ],
+            "pseudocode": "in cmd/speca/task_test.go, a test that a task closes on a passing gate, a table over the message file {'feat: add the widget\\n\\nREQ-1.1 -> TestWidget' -> message + '\\n\\nSpec: <NN_name>, task 1'; 'feat: add the widget\\n\\nREQ-1.1 -> TestWidget\\n\\nDeviation: {\"key\": \"D1\", \"reason\": \"r\"}' -> the Deviation and Spec trailers in one block}: write a source file and the message; old = HEAD; run --task 1 --finish --message msg: assert code 0; assert git rev-parse HEAD^ == old; assert git log -1 --format=%B is the expected text and git interpret-trailers --parse lists the expected trailers in order; assert the committed progress.json has task 1 done; assert git status --porcelain is empty; assert env.result.commit == HEAD and the gate verdict is pass; and in a package activated with activateWithContract, committed, whose task 1's evidence is recorded with --task 1 --evidence as TestTask's evidence cases record it: run --finish: assert code 0 and that the committed progress.json holds task 1 done with each test's passing run"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "unwanted",
+          "condition": "the task gate from the task's `started_from` answers a verdict other than `pass`",
+          "action": "refuse the close, record nothing and commit nothing",
+          "contract": "exit 1; `error.stage` is `gate`, category `evidence`; `result.gate` holds the gate's answer, its failing command's `tail` or its reason; the gate ran with `--base` the task's `started_from`; the task is still `in_progress`; `HEAD` is unchanged and the work stays in the working tree",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a table over {all_tests exits 1 printing 'FAIL TestWidget' -> fail; the linter exits 1 -> fail; the linter command names a program that does not exist -> not_run}: open task 1, change a source file, run --finish: assert code 1, stage gate, category evidence, result.gate.verdict as expected with the tail or the reason; assert progress.json says in_progress, HEAD unchanged and the source change still in git status; and with the package's affected_tests set (setAffected): open task 1, commit a change mid-task so HEAD moves, change another file, run --finish: assert g.affectedArgs(t) names started_from, not HEAD"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "since the task's `started_from`, a file of the package's directory other than `progress.json` and the files under `red/` changed, committed or not",
+          "action": "refuse the close before recording anything",
+          "contract": "exit 1; `error.stage` is `spec_changed`, category `input`; the message names every changed file; the task is still `in_progress` and `HEAD` is unchanged; in a package that requires evidence an edit of `requirements.json` or `tasks.json` is refused first at stage `status`, as every task form refuses a package whose contract drifted",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a table over the change {an edit of requirements.json left uncommitted; an edit of tasks.json committed after the start; a new file notes.md in the package; an edit of prd.md's body and a new notes.md -> both named; a deletion of the package's architecture.md, added and committed before the start; a patch under red/, which closes}: open task 1, make the change and a source change, run --finish: assert stage spec_changed, category input, naming every file for the first five, and code 0 for the last; and extend the calls of TestTask_RefusesAPackageWhoseContractChanged with --task 1 --begin and --task 1 --finish --message msg, which it refuses at stage status"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "unwanted",
+          "condition": "since the task's `started_from`, no file outside the package's directory changed",
+          "action": "refuse the close before running the gate",
+          "contract": "exit 1; `error.stage` is `nothing_changed`, category `input`; the gate ran no command; the task is still `in_progress`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go: open task 1 and change nothing; run --finish: assert code 1, stage nothing_changed, category input; assert g.allTestsRuns(t) == 0; and a case where the source change was committed mid-task and nothing outside the package is uncommitted: run --finish: assert code 0 and the new commit holds only progress.json"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "unwanted",
+          "condition": "the message file is missing, holds only white space, is longer than 65536 bytes, or lies inside the repository's work tree",
+          "action": "refuse the close before running the gate",
+          "contract": "exit 1; `error.stage` is `message`, category `input`, its message naming the file and the fault (`does not exist`, `is empty`, its size over 65536 bytes, or `inside the work tree`); the gate ran no command; a file of exactly 65536 bytes is taken",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, every message file of this package's checks written under t.TempDir() outside the repository unless a row says otherwise, a table over the message file and the fault the error must name {absent -> 'does not exist'; '  \\n' -> 'is empty'; 65537 bytes -> '65537 bytes'; a valid message written at the repository's top level -> 'inside the work tree'}: open task 1, change a source file, run --finish --message file: assert code 1, stage message, category input, the message names the file and the fault, g.allTestsRuns(t) == 0; and a file of exactly 65536 bytes: assert code 0"
+          }
+        },
+        {
+          "id": "REQ-2.6",
+          "pattern": "unwanted",
+          "condition": "git refuses the commit, as a pre-commit hook that exits 1 does",
+          "action": "put `progress.json` back as it was before the close, the task `in_progress` with its `started_from`, and leave the work uncommitted",
+          "contract": "exit 1; `error.stage` is `commit`, category `disk` with git's output in the message; `HEAD` is unchanged; `progress.json` is byte-for-byte what it was before the call; the work stays in the working tree",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go: with core.hooksPath set to .git/hooks in the repository's own config, install .git/hooks/pre-commit printing 'blocked by hook' and exiting 1; open task 1, change a source file, read progress.json, run --finish: assert code 1, stage commit, category disk, message holds 'blocked by hook'; assert HEAD unchanged, progress.json's bytes equal what was read, the source change still in git status"
+          }
+        },
+        {
+          "id": "REQ-2.7",
+          "pattern": "unwanted",
+          "condition": "`--finish` is run on a task that is not `in_progress`, or is `in_progress` without a `started_from`",
+          "action": "refuse the close and write nothing",
+          "contract": "exit 1; `error.stage` is `task`, category `input`; for a task in progress without a start commit the message names `--state done`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, a table over task 1 {pending; done, closed by an earlier --begin and --finish so that it keeps its started_from; in_progress claimed with --state in_progress}: change a source file, run --finish: assert code 1, stage task, category input, the third message names '--state done'; assert HEAD and progress.json unchanged"
+          }
+        },
+        {
+          "id": "REQ-2.8",
+          "pattern": "unwanted",
+          "condition": "the package requires evidence and recording the task `done` is refused, as `--state done` refuses a task whose evidence does not hold",
+          "action": "refuse the close with that refusal and commit nothing",
+          "contract": "exit 1; `error.stage` is `evidence`, as `--state done` answers for the same package; `HEAD` is unchanged and the task is still `in_progress`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, with a package activated with activateWithContract, task 1 opened with --begin and no evidence recorded: change a source file, run --finish: assert code 1 and stage evidence; assert HEAD unchanged and progress.json in_progress"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "Try a close without writing, and refuse a call that mixes the forms",
+      "rationale": "An implementer wants to know whether a close would pass before it commits, and a call that names two forms must not do half of each.",
+      "system": "speca",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "event_driven",
+          "condition": "`--finish` is given `--dry-run`",
+          "action": "run the message check, the change check, the package check and the task gate, in that order, and record nothing and commit nothing",
+          "contract": "exit 0 when every check passes, with `result.dry_run` true and `result.would_commit` listing exactly the paths the commit would hold, every path that differs from `HEAD` or is untracked, from the repository's top level; `HEAD`, `progress.json` and the working tree are as they were; a check that fails refuses with its stage as without `--dry-run`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in cmd/speca/task_test.go, with an all_tests script that fails when the tree holds a file named FAIL: open task 1, change a.go and add b.go; run --finish --message msg --dry-run: assert code 0, dry_run true, would_commit == exactly {a.go, b.go, .specs/<package>/progress.json}, the claim --begin wrote being uncommitted; assert HEAD and progress.json unchanged; then, each from that state, a table of dry runs and stages {add FAIL -> gate; --message pointing at a missing file -> message; an edit of requirements.json -> spec_changed}; and with no change outside the package -> nothing_changed: assert code 1 and the stage; and after committing a.go mid-task and changing c.go: assert would_commit == exactly {c.go, .specs/<package>/progress.json}; and after deleting the tracked d.go: assert would_commit holds d.go; and in a gate repository whose git top level is the parent of its root (gitInit on the parent): assert would_commit's paths each begin with the root's base name"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "unwanted",
+          "condition": "`--begin` or `--finish` is given without `--task`, with a `--task` that is not one task id, both together, either with `--state` or `--evidence`, `--finish` without `--message`, `--message` without `--finish`, `--markdown-file` without `--begin`, either with `--force`, or `--dry-run` with `--begin`",
+          "action": "refuse the call as a usage error and write nothing",
+          "contract": "exit 2; the message names the flags that conflict or the flag that is missing",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in cmd/speca/main_test.go, in the table of usage errors, the cases {--begin; --finish --message m; --task next --begin; --task all --finish --message m; --task 1,2 --begin; --task 1 --begin --finish --message m; --task 1 --begin --state done; --task 1 --finish --message m --state done; --task 1 --begin --evidence e.json; --task 1 --finish --message m --evidence e.json; --task 1 --finish; --task 1 --state done --message m; --task 1 --finish --message m --markdown-file x.md; --task 1 --begin --force; --task 1 --finish --message m --force; --task 1 --begin --dry-run}: assert exit 2 and a message naming the flags; and --task 1 --finish --message m --timeout 5m: assert it is not a usage error"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "An implementer opens a task, implements it and closes it with a commit",
+      "steps": [
+        {
+          "actor": "implementer",
+          "action": "runs speca <package> --task 1 --begin --markdown-file <file> and reads the scoped render"
+        },
+        {
+          "actor": "speca",
+          "action": "claims the task and records HEAD as its started_from"
+        },
+        {
+          "actor": "implementer",
+          "action": "writes the task's tests and code and a commit message file"
+        },
+        {
+          "actor": "speca",
+          "action": "runs the task gate from started_from, checks the package changed only in progress.json, records the task done and commits"
+        },
+        {
+          "actor": "implementer",
+          "action": "reads result.commit and the envelope's next, and begins task 2"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "speca's Main, as the speca command runs it",
+          "git",
+          "the gate running the package's linter and all_tests scripts"
+        ],
+        "setup": [
+          "a git repository with a local git identity holding a package of two tasks, activated with the helper activate, with linter and all_tests scripts that pass"
+        ],
+        "end_state": [
+          "HEAD is a commit holding the source change and progress.json with task 1 done, its message ending in the trailer Spec: <NN_name>, task 1",
+          "the envelope's next names --begin of task 2",
+          "the working tree is clean"
+        ],
+        "pseudocode": "in cmd/speca/e2e_test.go, a test that an implementer opens and closes a task, following next: run --begin, write a file and a message, run --finish, then the call the envelope's next names; assert the end state and that the last call answers task 2 in_progress"
+      }
+    }
+  ]
+}

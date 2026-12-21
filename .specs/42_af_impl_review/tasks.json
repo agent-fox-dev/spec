@@ -1,0 +1,92 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "42",
+  "spec_name": "af_impl_review",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./specification/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "31",
+      "reason": "the findings schema this package extends with counterexample and path ids, and the rework that answers a review's binding findings"
+    },
+    {
+      "spec": "30",
+      "reason": "the result schema this package extends with the mode review and the member review, and the --no-merge run that --external-review changes"
+    },
+    {
+      "spec": "38",
+      "reason": "the discrimination rubric's eight questions and its counterexample, which the review asks of the tests a branch wrote"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Review a finished branch in a fresh session and say how the review ended",
+      "criteria": [
+        "REQ-1",
+        "REQ-2"
+      ],
+      "steps": [
+        "Add the counterexample and path findings and the documents a review writes and must not write to the schema tests beside the existing tables, and confirm they fail",
+        "In the findings schema, add the optional counterexample of 1 to 300 characters and let criterion name a path PATH-N as well as a criterion REQ-N.C; say in the descriptions that a review writes both",
+        "In the result schema, add the mode review with the outcomes clean and findings and the refusals refused_open_tasks, refused_branch, refused_dirty and refused_package; the members base, findings with the required counts binding and other, and discrimination with the required counts read and of, each an integer of at least 0; the rules that clean has no binding finding and findings at least one; refuse tasks, deviations, replies, summary, run, parked, open_items and gate on every review document, refusals included, and base, findings and discrimination on every document of the other modes, refusals included; keep every count's minimum 0 outside the outcome rules, and allow review on every no_merge document, refusals included, and on no other mode; describe head as the commit reviewed and pushed as whether origin's branch is at it",
+        "Write skills/_shared/references/discrimination.md: the eight questions and what a counterexample is (the implementation, 1 to 300 characters, that passes the check and violates the criterion), with nothing about sections or severities; replace the eight questions in skills/af-spec/references/review.md by a link to it, keep there the plan review's rules on section, severity and dropping, and have §2 of review.md give the reviewer the shared file's text verbatim with the rubrics; specgen/templates/plan_review_system.md keeps its own copy for the unattended pipeline, as it keeps every rubric",
+        "Move the paragraph of §1 of skills/af-impl/SKILL.md that names each mode and its reference (--reconcile, --repair, --unattended, --no-merge, --rework, --result) into a new reference skills/af-impl/references/modes.md, a table of each argument, what it needs and the reference it reads, with the usage errors: --result needs --no-merge, --rework or --review; --review needs --findings and --result; --review takes none of --no-merge, --rework, --unattended and --external-review; --external-review needs --no-merge; leave in §1 one sentence that sends every argument after the package to modes.md, link every reference from modes.md as ](references/<file>.md), the form skillgen follows, as must review-branch.md and af-spec's review.md for the files they hand on to, so no reference drops out of the render; name --review with --base, --findings, --result and --run-result in SKILL.md's argument-hint; and change the usage error of --result in references/no-merge.md to the one modes.md gives; so the body stays within the 24576 bytes make skills-check allows",
+        "Write skills/af-impl/references/review-branch.md: the arguments --review, --findings, --result, the optional --run-result and --base, origin's default branch when not given, as for --no-merge; the refusals, each checked before anything is read: refused_open_tasks when a task is pending or in progress, refused_branch when HEAD is the base branch or detached (branch then written as HEAD) or origin's branch is not at HEAD, refused_dirty when the working tree is not clean, refused_package when the package does not validate, is neither draft nor active, or has drifted; that branch is the checked-out branch, head the commit reviewed and pushed whether origin's branch is at it, true on every clean or findings review; that the run changes no file, no branch, no commit and nothing on the forge",
+        "In review-branch.md, say what the review reads (the package's whole render, the diff from origin/<base>, the commit bodies' criterion-to-test lines, the run result when given, the tests) and what it answers for every criterion of a done task and every path of the integration task: the implementation and the test, each with file:line",
+        "In review-branch.md, apply the shared discrimination reference to the tests the branch wrote, over every unwanted criterion, every criterion whose check is same_as, and every other criterion when there are at most 20 others; with more, the 20 others whose sha256 of '<head>:<criterion id>' sorts first, so that the choice is the same for the same commit; record in the result's discrimination of, the number of criteria of done tasks, and read, the number of them it applied the questions to",
+        "In review-branch.md, say that a declared deviation with its ADR and a declared open item are not raised again unless the reviewer shows it could have been fixed in the package; that every finding about a criterion or a path is binding and every other one is not; and how the findings file and the result are written",
+        "Document the mode in docs/controller.md (its arguments, outcomes, result members and the counterexample of a finding) and in the list of af-impl's modes in README.md, and record the decision in a new ADR under docs/adr/"
+      ],
+      "touches": [
+        "specification/schemas/af-impl-findings.v1.json",
+        "specification/schemas/af_impl_findings_test.go",
+        "specification/schemas/af-impl-result.v1.json",
+        "specification/schemas/af_impl_result_test.go",
+        "skills/_shared/references/discrimination.md",
+        "skills/af-spec/references/review.md",
+        "skills/af-impl/references/modes.md",
+        "skills/af-impl/references/review-branch.md",
+        "skills/af-impl/SKILL.md",
+        "skills/af-impl/references/no-merge.md",
+        "docs/controller.md",
+        "README.md",
+        "docs/adr"
+      ],
+      "done_when": [
+        "`make skills-check` passes"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Leave the review of a no-merge run to its caller",
+      "criteria": [
+        "REQ-3"
+      ],
+      "steps": [
+        "Add the no-merge documents with review self and external, and the documents that carry review where they must not, to the schema tests, and confirm they fail",
+        "In the result schema, add the optional member review, self or external, allowed on a no_merge document only",
+        "In skills/af-impl/references/conformance.md, say that with --external-review the Review bullet's answers for every criterion and its test (implemented, partial, missing or different; asserts_contract, weaker, tautological, no_assertions or missing) are left to the caller, and that everything else stays: the bullets Structure, Tests, Test cost, Scope, The package and A clean environment, the answer for every survey decision, followed or not_followed, the search for documentation statements the code contradicts, the documentation commit and the fixes",
+        "In skills/af-impl/references/no-merge.md, say that --external-review writes review external into the result, and review self is written otherwise; the usage error without --no-merge is modes.md's",
+        "Name --external-review in the argument-hint of skills/af-impl/SKILL.md and in the argument table of docs/controller.md and in README.md's list of af-impl's modes"
+      ],
+      "touches": [
+        "specification/schemas/af-impl-result.v1.json",
+        "specification/schemas/af_impl_result_test.go",
+        "skills/af-impl/references/conformance.md",
+        "skills/af-impl/references/no-merge.md",
+        "skills/af-impl/references/modes.md",
+        "skills/af-impl/SKILL.md",
+        "docs/controller.md",
+        "README.md"
+      ],
+      "done_when": [
+        "`make skills-check` passes"
+      ]
+    }
+  ]
+}

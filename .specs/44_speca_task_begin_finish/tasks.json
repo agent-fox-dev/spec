@@ -1,0 +1,137 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "44",
+  "spec_name": "speca_task_begin_finish",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./afspec/... ./cmd/speca/... ./specification/schemas/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "28",
+      "reason": "the close of a task on evidence, which --finish performs through the same call as --state done"
+    },
+    {
+      "spec": "25",
+      "reason": "the task gate scoped by --base to the commit a task started from, which --finish runs from started_from"
+    },
+    {
+      "spec": "19",
+      "reason": "the gate, its verdicts and its answer in result.gate, which --finish passes through"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Open a task with --begin and keep its start commit",
+      "criteria": [
+        "REQ-1"
+      ],
+      "steps": [
+        "Write the tests of the criteria in cmd/speca/task_test.go, and confirm they fail; give the gate repository helpers a local git identity and commit.gpgsign false and core.hooksPath .git/hooks in the repository's own config, and commit the package after every helper that edits it (activate, setAffected, setCommands) before a task is opened, so that speca's commits need nothing from the machine",
+        "Add the optional member started_from, a 40-digit lowercase hex commit, to a task's entry in specification/schemas/progress.v3.json and its copy in afspec/schemas/, regenerate afspec/progress.v3.go with the progress line of make json-gen alone (no other generated file changes), and describe it in spec-format-v3.md §8.3",
+        "Keep started_from on every save of progress.json (progressArtifact and Spec.SaveProgress in afspec/afspec.go), and remove it in afspec/task.go's state move when a task moves to pending, for every package",
+        "Move the scoped render of specr --task (the header, the sections and the inbound handoffs around afspec.RenderIndividualScoped) from package main of cmd/specr into a new package internal/scopedrender, used by specr and speca, so both write the same bytes",
+        "Register --begin and --markdown-file in cmd/speca/main.go and its help; add the result members task (with started_from added to envelope.TaskInfo), resumed and markdown_file to envelope's admin result; regenerate the schema golden files of speca and specr with UPDATE_GOLDEN=1",
+        "Load the package and refuse it as every task form does (contract drift at stage status) first; then refuse --begin outside a git work tree or before the first commit at stage git, category input, naming the directory; check the task's state before its started_from, so that a task done or dropped, with a started_from or not, is refused with the claim's own refusal (stage task, category lifecycle), and one in progress without started_from at stage task, category input, naming --state done; all before anything is written",
+        "With --markdown-file, write the task's scoped render with internal/scopedrender first, through a temporary file renamed into place; when it cannot be written, refuse at stage disk with nothing claimed",
+        "On a pending task, claim it through the same move as --state in_progress and record HEAD's commit as started_from in the same write, removing the render when the claim is refused; on a task in progress with started_from, answer it with resumed true, write the render when asked, and write nothing to the package",
+        "Run make doc and commit docs/generated with the task"
+      ],
+      "touches": [
+        "specification/schemas/progress.v3.json",
+        "afspec/schemas/progress.v3.json",
+        "afspec/progress.v3.go",
+        "afspec/afspec.go",
+        "afspec/task.go",
+        "specification/spec-format-v3.md",
+        "internal/scopedrender/render.go",
+        "cmd/specr/render.go",
+        "cmd/speca/main.go",
+        "cmd/speca/taskflags.go",
+        "cmd/speca/task.go",
+        "cmd/speca/begin.go",
+        "cmd/speca/result.go",
+        "envelope/admin_result.go",
+        "envelope/render_result.go",
+        "cmd/speca/testdata/schema.golden.json",
+        "cmd/specr/testdata/schema.golden.json",
+        "cmd/speca/helpers_test.go",
+        "cmd/speca/task_test.go",
+        "docs/generated"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Close a task with --finish: gate, check, record and commit",
+      "criteria": [
+        "REQ-2"
+      ],
+      "steps": [
+        "Write the tests of the criteria in cmd/speca/task_test.go with the gate repository helpers, and confirm they fail",
+        "Register --finish and --message in cmd/speca/main.go and its help; add the result members commit and would_commit to envelope's admin result and regenerate speca's schema golden file",
+        "Load the package and refuse it as every task form does (a package that cannot take a write, a contract that drifted) before the checks of --finish; refuse a task not in progress, or in progress without started_from, at stage task, category input, the state checked first",
+        "Check the message file first: missing, white space only or over 65536 bytes or lying inside the repository's work tree refuses at stage message, category input, naming the file and the fault",
+        "Check that a file outside the package changed between started_from and the working tree, committed or not (stage nothing_changed, category input), then that the package's directory changed only in progress.json and under red/, edits, additions and deletions alike (stage spec_changed, naming every file), paths from the repository's top level",
+        "Run the task gate with --base started_from, recording and reusing a pass as --gate task does; any verdict but pass refuses at stage gate, category evidence, with the gate's answer in result.gate",
+        "Read progress.json's bytes, then record the task done through the same move as --state done, its refusals passing through with their stages",
+        "Commit every change of the work tree with the message file's text, the Spec trailer added to its trailer block as REQ-2.1 says; when git refuses, write the bytes read back to progress.json and refuse at stage commit, category disk, with git's output",
+        "Answer result.commit, result.gate and result.next_task",
+        "Run make doc and commit docs/generated with the task"
+      ],
+      "touches": [
+        "cmd/speca/main.go",
+        "cmd/speca/taskflags.go",
+        "cmd/speca/task.go",
+        "cmd/speca/finish.go",
+        "cmd/speca/gate.go",
+        "cmd/speca/result.go",
+        "envelope/admin_result.go",
+        "cmd/speca/testdata/schema.golden.json",
+        "cmd/speca/task_test.go",
+        "docs/generated"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Try a close without writing, and let af-impl open and close its tasks with the two calls",
+      "criteria": [
+        "REQ-3"
+      ],
+      "steps": [
+        "Write the tests of the criteria, the usage table in cmd/speca/main_test.go and the dry runs in cmd/speca/task_test.go, and confirm they fail",
+        "In cmd/speca/main.go's usage checks, refuse --begin or --finish without one task id, both together, either with --state or --evidence, --finish without --message, --message without --finish --markdown-file without --begin, either with --force, and --dry-run with --begin; let --finish take --timeout, as a close that runs tests does",
+        "With --dry-run, run every check of --finish in its order and answer dry_run and would_commit, exactly the paths that differ from HEAD or are untracked, from the repository's top level, and an envelope next that is the same call without --dry-run, recording and committing nothing",
+        "Make the envelope's next after a --finish name --begin of the next ready task, and after a --begin nothing",
+        "In skills/af-impl/SKILL.md §5, open a task with --begin --markdown-file and close it with --finish --message in place of the claim, the render, the record, the package check and the commit, the Deviation trailers written at the end of the message file, which is written under ${TMPDIR:-/tmp}, outside the work tree; keep the old steps for a task with no start commit; adjust skills/af-impl/references/unattended.md, gate.md, test-first.md and skills/_shared/references/speca-specr.md the same way, so no reference describes the per-task gate and close twice, keeping SKILL.md's body within the 24576 bytes make skills-check allows",
+        "In skills/af-impl/references/repair.md, close an issue whose cause is a configuration value or the test environment, with no product code changed, on a reproduction in the fix commit's body and the closing comment (the command, its output before and after) in place of a regression test",
+        "Run make doc; document --begin, --finish, --message, --markdown-file and their refusals in docs/speca.md and docs/cli.md; document started_from and the new result members in docs/api.md; add internal/scopedrender and its importers to docs/architecture.md; record in a new ADR under docs/adr/ that a task is opened and closed by one call each, the close committing; commit docs/generated"
+      ],
+      "touches": [
+        "cmd/speca/main.go",
+        "cmd/speca/main_test.go",
+        "cmd/speca/finish.go",
+        "cmd/speca/result.go",
+        "cmd/speca/task_test.go",
+        "cmd/speca/e2e_test.go",
+        "skills/af-impl/SKILL.md",
+        "skills/af-impl/references/unattended.md",
+        "skills/af-impl/references/repair.md",
+        "skills/_shared/references/speca-specr.md",
+        "docs/speca.md",
+        "docs/cli.md",
+        "skills/af-impl/references/gate.md",
+        "skills/af-impl/references/test-first.md",
+        "docs/api.md",
+        "docs/architecture.md",
+        "docs/adr",
+        "docs/generated"
+      ],
+      "done_when": [
+        "`make check` passes"
+      ]
+    }
+  ]
+}
