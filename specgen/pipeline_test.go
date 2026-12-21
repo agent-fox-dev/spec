@@ -35,7 +35,7 @@ func TestRun_WritesAValidatedActivatedPackage(t *testing.T) {
 	a.prd.RelevantFiles = []RelevantFile{{Path: "a.go", Why: "the loader"}}
 	idx := &indextest.Index{}
 	o := newOptions(ws, a)
-	// Without --adversarial no review phase runs.
+	// Without Adversarial no review phase runs.
 	o.reviewer = failingReviewer{t}
 	o.Index = idx
 
@@ -441,7 +441,7 @@ func TestRun_RefusesBeforeAnyPhase(t *testing.T) {
 		{"--comment with no credential", func(o *Options) { commentOn(o, &mockForge{}) }, "auth", "forge credential"},
 		{"no workspace", func(o *Options) { o.Workspace = nil }, agentrun.CategoryInternal, "no workspace"},
 		{"no runner", func(o *Options) { o.author = nil }, agentrun.CategoryInternal, "no runner"},
-		{"--adversarial with no runner", func(o *Options) { o.Adversarial = true }, agentrun.CategoryInternal, "no runner"},
+		{"Adversarial with no runner", func(o *Options) { o.Adversarial = true }, agentrun.CategoryInternal, "no runner"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ws := newWorkspace(t)
@@ -874,7 +874,7 @@ func TestRun_AMapThatCannotBeBuiltIsAWarning(t *testing.T) {
 	}
 }
 
-// A dry run with --adversarial runs the review, writes nothing, and reports
+// A dry run with Adversarial runs the review, writes nothing, and reports
 // the review a real run reports.
 func TestRun_ADryRunReviewsAndWritesNothing(t *testing.T) {
 	script := func() *scriptedReviewer {
@@ -1195,8 +1195,8 @@ func TestRunPreflight_EstimatesThePhases(t *testing.T) {
 	}{
 		{"a fresh input", func(*testing.T, *Options) {}, 3},
 		{"--architecture", func(_ *testing.T, o *Options) { o.Architecture = true }, 4},
-		{"--adversarial with three rounds", func(_ *testing.T, o *Options) { o.Adversarial, o.AdversarialRounds = true, 3 }, 9},
-		{"--adversarial and --architecture", func(_ *testing.T, o *Options) {
+		{"Adversarial with three rounds", func(_ *testing.T, o *Options) { o.Adversarial, o.AdversarialRounds = true, 3 }, 9},
+		{"Adversarial and Architecture", func(_ *testing.T, o *Options) {
 			o.Adversarial, o.AdversarialRounds, o.Architecture = true, 3, true
 		}, 10},
 		{"resuming a plan with two scopes to write", func(t *testing.T, o *Options) {
@@ -1206,7 +1206,7 @@ func TestRunPreflight_EstimatesThePhases(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, 6},
-		{"--adversarial-plan with three rounds", func(_ *testing.T, o *Options) { o.AdversarialPlan, o.AdversarialRounds = true, 3 }, 9},
+		{"AdversarialPlan with three rounds", func(_ *testing.T, o *Options) { o.AdversarialPlan, o.AdversarialRounds = true, 3 }, 9},
 		{"both reviews with three rounds", func(_ *testing.T, o *Options) {
 			o.Adversarial, o.AdversarialPlan, o.AdversarialRounds = true, true, 3
 		}, 15},
@@ -1250,9 +1250,9 @@ func TestRunPreflight_NamesEachPhasesModel(t *testing.T) {
 		{"by default", func(*Options) {}, "prd claude-opus-5-5/xhigh; " + gen},
 		{"--architecture", func(o *Options) { o.Architecture = true },
 			"prd claude-opus-5-5/xhigh; " + gen + "; architecture claude-sonnet-5-5/high"},
-		{"--adversarial", func(o *Options) { o.Adversarial, o.AdversarialRounds = true, 1 },
+		{"Adversarial", func(o *Options) { o.Adversarial, o.AdversarialRounds = true, 1 },
 			"prd claude-opus-5-5/xhigh; prd_review claude-opus-5-5/xhigh; prd_revision claude-opus-5-5/xhigh; " + gen},
-		{"--adversarial-plan", func(o *Options) { o.AdversarialPlan, o.AdversarialRounds = true, 1 },
+		{"AdversarialPlan", func(o *Options) { o.AdversarialPlan, o.AdversarialRounds = true, 1 },
 			"prd claude-opus-5-5/xhigh; " + gen + "; plan_review claude-opus-5-5/high; plan_revision claude-opus-5-5/high"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1636,7 +1636,7 @@ func TestRun_ChecksTheSteeringOnlyWhenItSaysSomethingAndThePRDIsReviewed(t *test
 			}
 			if !tc.adversarial {
 				if reviews, _ := rv.counts(); got.Review != nil || reviews != 0 {
-					t.Errorf("review %+v after %d reviews; want none without --adversarial", got.Review, reviews)
+					t.Errorf("review %+v after %d reviews; want none without Adversarial", got.Review, reviews)
 				}
 				return
 			}

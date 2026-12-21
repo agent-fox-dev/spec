@@ -1,7 +1,7 @@
 ---
 name: af-spec
 description: Write a version 3 specification package in the session, as the spec command's own pipeline writes one, without an unattended model run. Reads a PRD, orients itself in the spec root and the code, reserves the next number, then writes prd.md, requirements.json and tasks.json in that order, taking speca's verdict after each one, and activates the package only on a clean verdict. Never writes the code the package specifies and never edits another package.
-argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing] [--unattended [--result <file>]] [--number <NN>] [--no-activate] [--defect] [--findings <file>]"
+argument-hint: "[a PRD path, an idea, an issue URL, a draft package to finish, or nothing] [--unattended [--result <file>]] [--number <NN>] [--no-activate] [--defect] [--findings <file>] [--non-adversarial]"
 ---
 
 # af-spec
@@ -101,7 +101,8 @@ With `--unattended` the run goes from its input, a path to a text file
 holding the idea, a path to a PRD or PRD document, or a draft package, to
 its report without asking anything: [references/unattended.md](references/unattended.md),
 which also says what `--result`, `--number`, `--no-activate`, `--defect`
-and `--findings` do, with or without `--unattended`.
+and `--findings` do, with or without `--unattended`. `--non-adversarial`
+skips the review of §9, in either mode.
 
 Say in one line, once, that `spec <prd>` does the whole of this run
 unattended where it is installed and a model credential is set, and that here
@@ -367,11 +368,13 @@ a criterion that reads as two behaviours, a task with no steps a stranger could
 follow, or a check that restates another becomes obvious. Fix what you find
 and validate again. Say in the report which warnings you left, and why.
 
-**The review, when the person asks for one**: `spec --adversarial-plan` in
-the session. On a clean verdict and before §10, a fresh subagent reviews the
-plan and you answer every finding. Read
-[references/review.md](references/review.md) in full first. With no fresh
-subagent, skip it and say so: a review in your own context is not this step.
+**The review, unless `--non-adversarial` is given**: `spec`'s plan review in
+the session, which runs by default as it does in `spec`. On a clean verdict
+and before §10, a fresh subagent reviews the plan and you answer every
+finding. Read [references/review.md](references/review.md) in full first.
+With no fresh subagent, skip it and say so: a review in your own context is
+not this step. With `--non-adversarial`, skip it and say in the report that
+the flag skipped it.
 
 ## 10. Activate
 

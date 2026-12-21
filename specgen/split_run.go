@@ -26,7 +26,7 @@ const DefaultMaxParallel = 3
 // phase, with at most Options.MaxParallel packages in flight. One or less
 // keeps the old order: each scope's PRD waits for the package before it.
 //
-// With --adversarial, each scope's PRD is reviewed in the coordinator after
+// With Adversarial, each scope's PRD is reviewed in the coordinator after
 // its PRD phase, before its package is reserved, so the scope after it is
 // written against the PRD the review left. A resumed split reviews only the
 // scopes it writes.

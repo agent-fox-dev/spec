@@ -64,15 +64,17 @@ type Options struct {
 
 	// Adversarial reviews every PRD the run writes before its package is
 	// generated: a fresh agent looks for its flaws and another revises it to
-	// answer them, for up to AdversarialRounds rounds.
+	// answer them, for up to AdversarialRounds rounds. The command sets it
+	// unless --non-adversarial is given.
 	Adversarial bool
 	// AdversarialPlan reviews and revises the plan of every package the run
 	// generates, after the tasks phase and before the architecture phase and
-	// the write, independently of Adversarial.
+	// the write, independently of Adversarial. The command sets it unless
+	// --non-adversarial is given.
 	AdversarialPlan bool
 	// AdversarialRounds is the round limit of each review, the PRD's and the
-	// plan's counted separately, 1 to 5. The command passes 1 when a review
-	// is asked for without --adversarial-rounds.
+	// plan's counted separately, 1 to 5. The command passes 1 when
+	// --adversarial-rounds is not given.
 	AdversarialRounds int
 
 	// MaxParallel is how many packages of a split are generated at once. The
@@ -895,7 +897,7 @@ func unwritten(pkg *Package) *Package {
 // write, the validation and the activation. label names the scope in progress
 // messages and errors; it is empty for an undivided input. onWritten, when
 // set, is told the package's id and directory the moment it is on disk.
-// review is how prd was reviewed, nil without --adversarial; it is reported
+// review is how prd was reviewed, nil without Adversarial; it is reported
 // on the package, written or not, and never written into it.
 //
 // The package is returned alongside any error, so a caller can report what

@@ -71,13 +71,14 @@ package is generated as soon as its PRD exists, up to --max-parallel at once. Th
 <first_scope>.split.json until the last package is written; a run that stops
 early is resumed by running spec on the same input again.
 
---adversarial reviews every PRD before its package is generated: a fresh
-agent looks for its flaws and another revises it to answer them, for up to
---adversarial-rounds rounds (default 1). A review that cannot finish is a
-warning, not a failure: the package is generated from the last complete PRD.
---adversarial-plan reviews every package's plan — its requirements with their
-checks, and its tasks — after the tasks phase and before the package is written, against the
-Zero-Decision Rule and codebase grounding; the two reviews are independent.
+Every run reviews adversarially, twice. Every PRD is reviewed before its
+package is generated: a fresh agent looks for its flaws and another revises it
+to answer them, for up to --adversarial-rounds rounds (default 1). A review
+that cannot finish is a warning, not a failure: the package is generated from
+the last complete PRD. Every package's plan — its requirements with their
+checks, and its tasks — is reviewed the same way after the tasks phase and
+before the package is written, against the Zero-Decision Rule and codebase
+grounding. --non-adversarial turns both reviews off.
 
 Everything the model does here is read-only. The only thing written is the
 spec package itself, by this program, after the run.
@@ -96,20 +97,20 @@ Flags:
 // PreflightExec read them through specOptions, so a check run under
 // --preflight cannot pass against a configuration the real run would not use.
 type specFlags struct {
-	specsDir     string
-	name         string
-	architecture bool
-	noActivate   bool
-	comment      bool
-	maxParallel  int
-	adversarial  bool
-	plan         bool
-	rounds       roundsFlag
+	specsDir       string
+	name           string
+	architecture   bool
+	noActivate     bool
+	comment        bool
+	maxParallel    int
+	nonAdversarial bool
+	rounds         roundsFlag
 }
 
 // roundsFlag is --adversarial-rounds: an integer that remembers whether it
 // was given, so an explicit 0 is refused rather than read as "not given", and
-// a count with no --adversarial to count for is refused rather than ignored.
+// a count with no review to count for (--non-adversarial) is refused rather
+// than ignored.
 type roundsFlag struct {
 	n   int
 	set bool
@@ -151,13 +152,11 @@ func (f *specFlags) register(fs *flag.FlagSet) {
 	fs.BoolVar(&f.comment, "comment", false, "post the finished PRD back to the issue the input came from")
 	fs.IntVar(&f.maxParallel, "max-parallel", specgen.DefaultMaxParallel,
 		"how many packages of a split are generated at once, beside the next scope's PRD; 1 writes the scopes one after another")
-	fs.BoolVar(&f.adversarial, "adversarial", false,
-		"have a fresh agent look for flaws in every PRD, and another revise it to answer them, before the package is generated")
-	fs.BoolVar(&f.plan, "adversarial-plan", false,
-		"have a fresh agent look for the flaws in every plan the run generates — a design choice left to the coder, a path or "+
-			"symbol that is not there — and another revise it, after the tasks phase and before the package is written")
+	fs.BoolVar(&f.nonAdversarial, "non-adversarial", false,
+		"skip both adversarial reviews: the one of every PRD before its package is generated, and the one of every plan "+
+			"after the tasks phase and before the package is written")
 	fs.Var(&f.rounds, "adversarial-rounds",
-		"the most rounds of each review, the PRD's (--adversarial) and the plan's (--adversarial-plan) counted separately, 1 to 5 "+
+		"the most rounds of each review, the PRD's and the plan's counted separately, 1 to 5 "+
 			"(default 1); the rounds stop once two consecutive reviews find nothing critical or major")
 }
 
@@ -175,8 +174,8 @@ func (f *specFlags) specOptions(d cli.Deps) specgen.Options {
 		Activate:          !f.noActivate,
 		Comment:           f.comment,
 		MaxParallel:       f.maxParallel,
-		Adversarial:       f.adversarial,
-		AdversarialPlan:   f.plan,
+		Adversarial:       !f.nonAdversarial,
+		AdversarialPlan:   !f.nonAdversarial,
 		AdversarialRounds: f.adversarialRounds(),
 		DryRun:            d.Common.DryRun,
 		TotalBudgetUSD:    d.Common.TotalBudgetUSD,
@@ -230,9 +229,9 @@ func newApp() cli.App {
 			if f.name != "" && !specgen.ValidSpecName(f.name) {
 				return cli.Usagef("--name %q must match [a-z][a-z0-9]*(_[a-z0-9]+)*", f.name)
 			}
-			if f.rounds.set && !f.adversarial && !f.plan {
-				return cli.Usagef("--adversarial-rounds %d was given without --adversarial or --adversarial-plan; it sets the "+
-					"rounds of each review they turn on", f.rounds.n)
+			if f.rounds.set && f.nonAdversarial {
+				return cli.Usagef("--adversarial-rounds %d was given with --non-adversarial; it sets the "+
+					"rounds of the reviews --non-adversarial turns off", f.rounds.n)
 			}
 			if f.rounds.set && (f.rounds.n < 1 || f.rounds.n > maxAdversarialRounds) {
 				return cli.Usagef("--adversarial-rounds must be 1 to %d, got %d", maxAdversarialRounds, f.rounds.n)

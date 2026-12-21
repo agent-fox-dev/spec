@@ -126,6 +126,12 @@ func submit(id, tool string, args any) faux.Turn {
 	return faux.Turn{Blocks: []core.ContentBlock{faux.FauxToolCall(id, tool, string(raw))}, StopReason: core.StopReasonToolUse}
 }
 
+// cleanReview is a scripted review, of the PRD or of the plan as tool says,
+// that finds nothing.
+func cleanReview(tool string) faux.Turn {
+	return submit("clean-"+tool, tool, map[string]any{"findings": []any{}})
+}
+
 // generation is the two generation phases of the fixture's package, each
 // submitting the fixture's artifact.
 func generation(t *testing.T, artifacts map[afspec.GenerationStep]string) []faux.Turn {

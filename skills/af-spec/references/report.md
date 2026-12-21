@@ -7,7 +7,8 @@ What §11 of `af-spec` reports at the end of a run, item by item.
 - **The counts**: requirements, criteria, checks by kind and the ones shared
   with `same_as`, execution paths, tasks, and the criteria and paths covered,
   from `speca`'s `traceability`.
-- **The review**, when one ran: rounds, findings, answers (review.md §6).
+- **The review**: rounds, findings, answers (review.md §6); or that none ran,
+  and why — `--non-adversarial`, or no fresh subagent.
 - **The verdict**: `valid`, and where it is false every error by its rule.
   Then the warnings and the hints you left, each with why.
 - **The decisions** this run made that the PRD had left open, the profile

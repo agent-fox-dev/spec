@@ -167,7 +167,8 @@ builder's package initialisation was most of what a start cost them.
    split, which is recorded as `<first_scope>.split.json` in the spec root,
    and it chooses the package's profile: `lite` for at most three
    requirements with no flow that crosses components, else `full`.
-   With `--adversarial`, the PRD then goes through its **review rounds**
+   Unless `--non-adversarial` is given ([ADR 43](adr/43-review-adversarially-by-default.md)),
+   the PRD then goes through its **review rounds**
    (`specgen/rounds.go`, [ADR 09](adr/09-review-the-prd-adversarially.md),
    [ADR 16](adr/16-triage-every-review-finding-four-ways.md)): a
    `prd_review` phase finds its flaws, each with a rubric (`prd`, or
@@ -183,7 +184,7 @@ builder's package initialisation was most of what a start cost them.
    the last complete PRD. A split runs each
    scope's rounds in the coordinator, after its PRD phase and before its
    number is reserved, so the next scope's PRD phase is shown the revised PRD.
-   A scope's plan rounds (`--adversarial-plan`) run elsewhere: inside its own
+   A scope's plan rounds run elsewhere: inside its own
    package build, after its tasks phase, so the next scope's PRD and
    requirements phases do not wait for them; the check across specs still
    waits for the packages before it, and a resumed split reviews only the
@@ -195,8 +196,8 @@ builder's package initialisation was most of what a start cost them.
    that sees the PRD and the artifacts before it (the requirements phase is
    told the profile and writes a check on every criterion and a smoke check
    on every path; the tasks phase writes implement tasks only, since the
-   integration task is derived); with
-   `--adversarial-plan` the plan then goes through its **plan review rounds**
+   integration task is derived); unless
+   `--non-adversarial` is given the plan then goes through its **plan review rounds**
    (`specgen/rounds.go` `runPlanRounds`, on the same loop as the PRD's):
    a plan that does not validate in memory is not reviewed, otherwise the
    grounding facts are computed once and a `plan_review` and a
