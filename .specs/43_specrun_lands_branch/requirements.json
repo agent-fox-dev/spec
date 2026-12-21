@@ -1,0 +1,462 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/requirements.v3.json",
+  "spec_id": "43",
+  "spec_name": "specrun_lands_branch",
+  "schema_version": 3,
+  "requirements": [
+    {
+      "id": "REQ-1",
+      "title": "Implement a package on a work branch and read the result",
+      "rationale": "The implementing session's account of how it ended is a file with a schema; specrun reads it, and checks the repository agrees, instead of inferring the outcome from where git was left.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-1.1",
+          "pattern": "event_driven",
+          "condition": "specrun starts the implement step of package NN_name and neither the local repository nor origin has a branch `specrun/NN_name`",
+          "action": "create `specrun/NN_name` from the base branch's tip, check it out, and start the session with the prompt `/af-impl <dir> --no-merge --external-review --unattended --result <run dir>/<step>-result.json`",
+          "contract": "the session's argv holds that prompt, and the session starts with `HEAD` on `specrun/NN_name` at the base branch's tip",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a fixture with one pending package 01_a, and a fake claude whose implement plan writes a complete result and pushes the work branch"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go, extend TestLoop_StartsTheSessionForTheNextPackageOnAnUpToDateBase: run specrun --max 1; s = f.starts(t)[0]; assert s.Argv holds '/af-impl .specs/01_a --no-merge --external-review --unattended --result ' + <the run dir>/0001-implement-01_a-result.json; assert the branch the fake recorded with the start is 'specrun/01_a' and s.Head == the base tip before the run"
+          }
+        },
+        {
+          "id": "REQ-1.2",
+          "pattern": "event_driven",
+          "condition": "specrun starts the implement step of package NN_name and `specrun/NN_name` exists locally, on origin or both, and the two have not diverged",
+          "action": "start the session on that branch at the tip that loses no commit: origin's when the local branch is absent or contained in it, the local one when it contains origin's or origin has none",
+          "contract": "the session starts with `HEAD` at that tip, and no commit of either branch is lost",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a fixture with package 01_a and a branch specrun/01_a whose commits are set up per row"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go, a test that a step takes up a work branch that exists, a table over {on origin only; local only, one commit beyond the base; local and origin at the same commit; local one commit behind origin; local one commit ahead of origin}: run specrun --max 1; assert f.starts(t)[0].Head == origin's tip for the first, third and fourth, and the local tip for the second and fifth; assert git branch shows specrun/01_a at that commit"
+          }
+        },
+        {
+          "id": "REQ-1.3",
+          "pattern": "unwanted",
+          "condition": "the local `specrun/NN_name` and origin's each hold a commit the other lacks",
+          "action": "stop the step before any session",
+          "contract": "exit code 1; `result.stopped.reason` is `work branch diverged` naming both commits; no session starts",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, beside the test above: local specrun/01_a and origin's each one different commit beyond the base: run specrun; assert code 1; assert stopped.reason starts 'work branch diverged' and names both commits; assert len(f.starts(t)) == 0"
+          }
+        },
+        {
+          "id": "REQ-1.4",
+          "pattern": "unwanted",
+          "condition": "the implementing session ends without an error of its own and the result file is missing or is not valid against specification/schemas/af-impl-result.v1.json",
+          "action": "stop the step without a review and without merging",
+          "contract": "exit code 1; `result.stopped.reason` is `no result` naming the file, or `invalid result` naming the file and the first failing JSON pointer; origin's base branch is at the commit it had before the step",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a table over the implement plan {writes no result file; writes '{}'; writes a result whose outcome is 'finished'}: run specrun; assert code == 1; assert stopped.reason starts with the expected reason and names the file, and the pointer '/outcome' for the third; assert len(f.starts(t)) == 1; assert origin's base tip is unchanged"
+          }
+        },
+        {
+          "id": "REQ-1.5",
+          "pattern": "unwanted",
+          "condition": "the result's `outcome` is `parked`, `gate_failed`, `push_failed`, `refused_branch`, `refused_dependency`, `refused_dirty` or `refused_package`",
+          "action": "stop the step without a review and without merging",
+          "contract": "exit code 1; `result.stopped.reason` is the outcome followed by `: ` and the result's `reason` where it has one; origin's base branch is unchanged",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a table over the seven outcomes, each with a valid result and, for the refusals and push_failed, reason 'the package does not validate': run specrun; assert code == 1; assert stopped.reason == outcome + ': ' + reason (outcome alone for parked and gate_failed without a reason); and parked and gate_failed each with reason 'r' -> outcome + ': r'; assert one session started; assert origin's base tip is unchanged"
+          }
+        },
+        {
+          "id": "REQ-1.6",
+          "pattern": "unwanted",
+          "condition": "the result's `outcome` is `complete` or `complete_with_open_items` and the work branch is not checked out, the working tree is not clean, origin's work branch is not at `HEAD`, or the package has a task `pending` or `in_progress`",
+          "action": "stop the step at the first of those checks that fails, in the order branch, clean tree, pushed, tasks, without a review and without merging",
+          "contract": "exit code 1; `result.stopped.reason` is `not on the work branch`, `working tree not clean`, `work branch not pushed` or `tasks still open`, the first that holds in that order; origin's base branch is unchanged",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, extend TestLoop_StopsAtTheFirstLandingCheckThatFails with the implement plans and their reasons {a complete result left on main with an untracked file -> not on the work branch; an untracked file and an unpushed commit -> working tree not clean; an unpushed commit and task 2 pending -> work branch not pushed; task 2 pending -> tasks still open}: assert code == 1 and stopped.reason == the expected reason; assert one session started"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-2",
+      "title": "Review the work branch, and rework it until the review is clean",
+      "rationale": "The session that wrote the code does not grade it: a fresh session reviews the branch against the spec, and the implementer answers every binding finding before anything is merged.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-2.1",
+          "pattern": "event_driven",
+          "condition": "the implementing session's result is `complete` or `complete_with_open_items` and every check of REQ-1.6 holds",
+          "action": "start the review session with the prompt `/af-impl <dir> --review --base <base> --findings <run dir>/<step>-review-<R>.json --result <run dir>/<step>-review-<R>-result.json --run-result <run dir>/<step>-result.json`, with R from 1",
+          "contract": "the second session's argv holds that prompt with R = 1, started on the work branch's tip",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a test that a complete package is reviewed before it lands: run specrun --max 1 with a complete implement plan and a clean review plan; s = f.starts(t); assert len(s) == 2; assert s[1].Argv holds the review prompt with base 'main' and R = 1; assert s[1].Head is the implement session's pushed tip"
+          }
+        },
+        {
+          "id": "REQ-2.2",
+          "pattern": "event_driven",
+          "condition": "a review's result has the outcome `findings`",
+          "action": "check out the work branch at origin's tip, write the review's binding findings alone, in the review's order, to `<run dir>/<step>-rework-<R>-findings.json`, start `/af-impl <dir> --rework <that file> --base <base> --unattended --result <run dir>/<step>-rework-<R>.json`, and review again with R + 1",
+          "contract": "the rework's findings file holds exactly the findings whose `binding` is true, in the review's order; the rework's argv holds that prompt; the next review's files carry R + 1",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "a review plan whose first review writes the findings {f3 binding about REQ-1.2, f2 not binding about README.md, f1 binding about PATH-1} and outcome findings, and whose second review is clean; a rework plan that commits a fix, pushes and writes outcome reworked"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go, a test that binding findings go to a rework and then to a second review: run specrun --max 1; s = f.starts(t); assert the kinds are implement, review, rework, review; assert s[2].Argv holds '/af-impl .specs/01_a --rework <run dir>/0001-implement-01_a-rework-1-findings.json --base main --unattended --result <run dir>/0001-implement-01_a-rework-1.json'; assert the findings file holds [f3, f1] in that order; assert s[3].Argv names review-2"
+          }
+        },
+        {
+          "id": "REQ-2.3",
+          "pattern": "unwanted",
+          "condition": "a review still has the outcome `findings` after `--rework-rounds` reworks, or a rework's outcome is `rework_failed`",
+          "action": "stop the step without merging",
+          "contract": "exit 1; `result.stopped.reason` is `review unresolved`; `result.stopped.findings` lists, with its `id`, its `criterion` where it has one, and its `text`, each binding finding of the last review, or for `rework_failed` each finding whose reply is `failed`, or, when the last finding came from a merge that conflicted or a merged tree that failed its checks, that finding, whose id is `conflict-<R>` or `gate-<R>`; and no other; `result.stopped.branch` is `specrun/NN_name`; origin's base branch is unchanged and origin keeps the work branch",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a table where the reviews that find write, in turn, R1 {f1 binding about REQ-1.1, f2 not binding about README.md, f3 binding about REQ-1.2}, R2 {f4 binding about REQ-1.3}, R3 {f5 binding about PATH-1, f6 not binding}: {--rework-rounds 2 with three such reviews: kinds implement, review, rework, review, rework, review, stopped.findings [f5]; --rework-rounds 1 with two: implement, review, rework, review, [f4]; --rework-rounds 0 with one: implement, review, [f1, f3]; --rework-rounds 2 and a first rework whose result is rework_failed with replies f1 fixed and f3 failed: implement, review, rework, [f3]}: assert code == 1; assert stopped.reason == 'review unresolved', stopped.findings == the expected ids each with its criterion and text, and stopped.branch == 'specrun/01_a'; assert the session kinds; assert origin's base tip unchanged and origin has specrun/01_a at the last pushed tip; and for the --rework-rounds 0 row assert the ledger line holds outcome stopped, review_rounds 1, binding_findings [2], rework_rounds 0 and two sessions"
+          }
+        },
+        {
+          "id": "REQ-2.4",
+          "pattern": "unwanted",
+          "condition": "a review session ends with `HEAD` moved, another branch checked out or the working tree not clean, or with its result file missing, not valid, or a refusal",
+          "action": "stop the step without a rework and without merging",
+          "contract": "exit code 1; `result.stopped.reason` is `review changed the repository`, `no review result`, `invalid review result` naming the first failing JSON pointer, or `review <outcome>: <reason>` for a refusal",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a table over the review plan {commits a file; checks out main; leaves an untracked file; writes no result; writes a result with outcome 'done'; writes each of refused_open_tasks, refused_branch, refused_dirty and refused_package with reason 'r'}: run specrun; assert code == 1 and stopped.reason == the expected reason; assert two sessions started and origin's base tip is unchanged"
+          }
+        },
+        {
+          "id": "REQ-2.5",
+          "pattern": "unwanted",
+          "condition": "a rework's result is missing or not valid, is `push_failed` or a refusal, or is `reworked` or `nothing_changed` while the work branch is not checked out, the tree is not clean or origin's work branch is not at `HEAD`",
+          "action": "stop the step without another review and without merging",
+          "contract": "exit code 1; `result.stopped.reason` is `no rework result`, `invalid rework result` naming the pointer, `rework <outcome>: <reason>`, `not on the work branch`, `working tree not clean` or `work branch not pushed`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a table over the first rework's plan {writes push_failed with reason 'remote rejected'; writes refused_open_tasks with reason 'task 2 is pending'; writes no result; writes a result whose outcome is 'finished' -> invalid rework result naming '/outcome'; writes reworked but leaves an untracked file; writes nothing_changed but leaves an untracked file; writes reworked with a commit it does not push; writes nothing_changed with a commit it does not push; writes reworked and checks out main with a clean tree; writes nothing_changed and checks out main}: run specrun --max 1 with a first review finding f1; assert code 1 and stopped.reason as expected; assert the kinds are implement, review, rework; assert origin's base tip unchanged"
+          }
+        },
+        {
+          "id": "REQ-2.6",
+          "pattern": "unwanted",
+          "condition": "`--rework-rounds` or `SPECRUN_REWORK_ROUNDS` is not a whole number from 0 to 5",
+          "action": "refuse the run before any step",
+          "contract": "exit code 2 and a usage error naming `--rework-rounds` and the range 0 to 5; no session is started",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in internal/specrun/flags_test.go, a table over {--rework-rounds -1; 6; 'two'; SPECRUN_REWORK_ROUNDS=6}: assert the parse fails with a message naming --rework-rounds and 0 to 5; and over {0; 5; absent -> 2; SPECRUN_REWORK_ROUNDS=4 -> 4; --rework-rounds 3 with SPECRUN_REWORK_ROUNDS=4 -> 3}: assert the value"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-3",
+      "title": "Land the work branch without a model",
+      "rationale": "Merging, gating, pushing and cleaning up are mechanical, so a program does them the same way every time and no session spends calls on them.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-3.1",
+          "pattern": "event_driven",
+          "condition": "a review's result is `clean`",
+          "action": "check out the base branch, pull it with `--ff-only`, merge the work branch with `--no-ff`, run `speca <dir> --gate full` and then `speca --verify-evidence --all` on the merged tree, push the base branch, and delete `specrun/NN_name` on origin and locally",
+          "contract": "origin's base tip is a merge commit whose second parent is the work branch's tip, whose subject is `Merge NN_name: <title>`, whose body holds the result's `summary` and the line `Reviews: <R>, binding findings: [<counts>]`, the binding count of each review in order, separated by `, `, and whose `AF-Run:` trailer holds the result's `run` object; both speca calls ran with `HEAD` at that merge commit; no branch `specrun/NN_name` remains on origin or locally; the ledger line's outcome is `landed`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a test that a clean review lands the branch: run specrun --max 1 with a complete implement plan whose result's run object is R and summary S, and a clean review; with a commit adding OTHER.md pushed to origin's main by another clone while the implementing session runs: assert code == 0; c = origin's base tip; assert the parents of c are that OTHER.md commit and the work branch tip, and that --gate full ran once; assert its subject is 'Merge 01_a: ' + the result's package.title, that its body holds S and 'Reviews: 1, binding findings: [0]', and that readTrailer gives R; assert git ls-remote origin has no specrun/01_a and git branch has none; assert the fake speca's calls are --gate full then --verify-evidence --all, each with the HEAD it recorded equal to c"
+          }
+        },
+        {
+          "id": "REQ-3.2",
+          "pattern": "unwanted",
+          "condition": "the merge of the work branch conflicts",
+          "action": "abort the merge, check out the work branch at origin's tip, send a rework one binding finding of source `conflict` that names each conflicting path, count it as a round of `--rework-rounds`, and review the branch again after the rework",
+          "contract": "the base branch is at the commit it had before the merge, with a clean tree; the rework's findings file holds one finding with `source` `conflict`, `binding` true, and the conflicting paths in its `text`",
+          "check": {
+            "kind": "integration",
+            "setup": [
+              "origin's base branch gains a commit changing README.md after the work branch was created, and the work branch changes the same line"
+            ],
+            "pseudocode": "in internal/specrun/loop_test.go, a test that a conflict goes back to a rework: with a rework plan that rebases the work branch onto origin/main, resolving README.md, and pushes it with --force-with-lease, as af-impl's rework does, and a second clean review: run specrun --max 1; assert the session kinds are implement, review, rework, review; assert the rework started on specrun/01_a; assert the rework's findings file is [{source conflict, binding true, text naming README.md}]; assert code == 0 and the merge landed; and with --rework-rounds 0: assert code 1 and stopped.reason 'review unresolved' naming the conflict finding; and with --rework-rounds 0 assert stopped.findings is [{id conflict-1, text naming README.md}]"
+          }
+        },
+        {
+          "id": "REQ-3.3",
+          "pattern": "unwanted",
+          "condition": "on the merged tree the full gate's verdict is not `pass`, or the evidence check's verdict is `fail`, or `not_run` while a package requires evidence",
+          "action": "reset the base branch to the commit it had before the merge, check out the work branch at origin's tip, send a rework one binding finding of source `gate` whose `output` holds the failing command's `tail`, the evidence check's faults one per line, or the reason a check did not run, count it as a round, and review again after the rework",
+          "contract": "the merge commit is on no branch of origin and not on the local base branch; the rework's findings file holds one finding with `source` `gate`, `binding` true and the failure in `output`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a table over the fake speca answering {--gate full fail with tail 'FAIL TestX'; --gate full not_run with reason 'linter not found'; --verify-evidence --all fail naming ./a:TestY and ./b:TestZ -> output holding each on a line of its own; --verify-evidence --all not_run while a package requires evidence}: with --rework-rounds 1, a rework and a clean second review, and the fake speca answering pass from the second merge on: run specrun --max 1; assert the rework's findings file is [{source gate, binding true, output holding the tail or the reason}]; assert the kinds end rework, review and the package landed; and with --rework-rounds 0: assert code 1, stopped.reason 'review unresolved', origin's base tip unchanged and the local base at that tip; and with --rework-rounds 0 stopped.findings is [{id gate-1, text naming the check}]"
+          }
+        },
+        {
+          "id": "REQ-3.4",
+          "pattern": "unwanted",
+          "condition": "origin refuses the push of the base branch",
+          "action": "reset the base branch to origin's, merge again, run the full gate and the evidence check again on the new merged tree, and push once more; stop the step when origin refuses the second push",
+          "contract": "after one refusal the package lands on origin's new base tip, gated again on that merge; after two, exit code 1, `result.stopped.reason` `push failed` with git's message, and the local base branch at origin's tip",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, a test where the fake speca, on its first --gate full call, pushes from a second clone a commit adding OTHER.md to origin's main, so that specrun's push of main is refused as not a fast-forward: assert code == 0; assert origin's base tip is a merge commit whose first parent is the OTHER.md commit and whose second is the work branch tip; assert the fake speca's calls hold --gate full twice and --verify-evidence --all twice, the second of each with HEAD at the landed merge; and with a pre-receive hook on origin that refuses every update of refs/heads/main: assert code 1, stopped.reason starts 'push failed', and git rev-parse main == origin's tip"
+          }
+        },
+        {
+          "id": "REQ-3.5",
+          "pattern": "unwanted",
+          "condition": "the work branch cannot be deleted on origin after the base branch was pushed",
+          "action": "record the package landed and warn",
+          "contract": "a low warning `work_branch_kept` naming the branch; exit code 0 when no later step stops; the ledger line's outcome is `landed`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, with a pre-receive hook that refuses deleting refs/heads/specrun/*: run specrun --max 1; assert code == 0; assert the envelope has the warning work_branch_kept naming specrun/01_a; assert the ledger line's outcome is landed"
+          }
+        },
+        {
+          "id": "REQ-3.6",
+          "pattern": "unwanted",
+          "condition": "the package has a task `dropped` and no task `done`, or has a task `dropped` and its result's `open_items` is empty",
+          "action": "stop the step before merging",
+          "contract": "exit code 1; `result.stopped.reason` is `no task done` or `tasks dropped with no open item`, `result.stopped.detail` names the dropped tasks; origin's base branch is unchanged",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/loop_test.go, extend TestLoop_HoldsALandingToTheTasksItDropped so the implement plan writes complete results: {every task dropped -> no task done; task 2 dropped and open_items [] -> tasks dropped with no open item; task 2 dropped and an untested item in open_items -> lands}: assert code and stopped.reason as expected, stopped.detail naming task 2; assert origin's base tip unchanged for the two stops"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-4",
+      "title": "Open an issue for every open item",
+      "rationale": "Under --no-merge the session opens no issue; what it left open is in its result, and a landing that does not file it loses it.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-4.1",
+          "pattern": "event_driven",
+          "condition": "the base branch is pushed and the implementing result and the rework results hold `open_items`",
+          "action": "open one issue per open item, the items of every result taken once by title, titled `NN_name: <title>`, labelled `af:<kind>` and `af:from-NN`, with `af:severity-<severity>` for a defect and `af:awaits-<MM>` for an awaits item, its body the item's `missing`, `why`, `ids`, `evidence`, `adr` where it has one and `closes`, and the merge commit",
+          "contract": "the forge holds one open issue per distinct title with exactly those labels, and its body names each of those members and the merge commit's hash",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/issues_test.go (new), a test that the open items of a landing become issues: the implement result holds {an untested item; a defect of severity correctness; an awaits item for 03}, and, over two rework rounds, the first rework result holds the same untested item again and a deviation with its adr and the second an awaits item for 04: run specrun --max 1; assert f.forge holds five issues; for each assert the title '01_a: ' + title, the labels exactly, and that the body holds missing, why, each id, the evidence, closes, the adr for the deviation, and the merge commit hash"
+          }
+        },
+        {
+          "id": "REQ-4.2",
+          "pattern": "event_driven",
+          "condition": "an issue with the item's title exists on the forge",
+          "action": "open no second issue for that item, and open one for an item whose only issue with that title is closed or lacks `af:from-NN`",
+          "contract": "an item is skipped only when an open issue with its title carries `af:from-NN`; the forge then holds one open issue per item with both",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/issues_test.go, a table over the issue already on the forge for the untested item's title {open, labelled af:untested and af:from-01 -> not opened again; closed, with the same labels -> opened; open, labelled af:untested only -> opened}: run specrun --max 1; assert the count of open issues with that title and af:from-01 is 1"
+          }
+        },
+        {
+          "id": "REQ-4.3",
+          "pattern": "unwanted",
+          "condition": "the forge refuses to create an issue",
+          "action": "stop the loop at stage `forge` after the ledger line is written with the outcome `landed`, keep the items still owed in the state's `owed_issues`, and open them at the next start before choosing a step",
+          "contract": "exit code 1 with `error.stage` `forge`; the state's `owed_issues` lists each item not yet opened with its package; the next start opens each of them once and then chooses the next package",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/issues_test.go, with a forge that fails the second CreateIssue: run specrun --max 2: assert code == 1, stage forge, the ledger line landed, and state.owed_issues holding the second and third items with package 01_a; let the forge succeed and run again: assert each owed item has one issue, state.owed_issues is empty, and the next package's session started after the last CreateIssue"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-5",
+      "title": "Take up an interrupted step at its phase",
+      "rationale": "A step now runs several sessions and a landing; a crash in the middle must neither redo a finished review nor merge twice.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-5.1",
+          "pattern": "event_driven",
+          "condition": "specrun starts and its state's running implement step records a `phase` (`implement`, `review`, `rework`, `land` or `issues`), a `round` and its result `files`",
+          "action": "continue the step at that phase and round, running the phase that was running again from its start; for `implement` and `review` on the work branch taken up as REQ-1.2 and REQ-1.3 say, and for `rework` on origin's work tip, the local branch reset to it, since a rework that rebases leaves the two diverged until it pushes",
+          "contract": "the first session started is the recorded phase's, with the recorded round's file names; a phase recorded as done is not run again",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/state_test.go, a table over the running step recorded with {phase review, round 2, files of the implement result and review 1; phase rework, round 1, files of the implement result and review 1, with the local work branch rebased and diverged from origin's; phase implement, round 0, with the local work branch one commit ahead of origin's; phase issues, with origin's main holding the merge of work_tip and one open item owed}: write the state and the files, run specrun --max 1; assert the kind of f.starts(t)[0] and the round its file names carry are the recorded ones, and that it started on specrun/01_a at the expected tip (the local one for the implement row, origin's for the rework row); for the issues row assert no session started and the item's issue was opened; assert no earlier phase's session started; assert the package landed"
+          }
+        },
+        {
+          "id": "REQ-5.2",
+          "pattern": "event_driven",
+          "condition": "the state records the phase `land` with the work branch's tip it merges, `work_tip`",
+          "action": "merge nothing again and go on with the issues when origin's base holds a merge commit whose second parent is the recorded `work_tip`, and otherwise reset the local base branch to origin's and land again",
+          "contract": "a landed merge is not made twice, an unpushed one is not pushed unchecked, and the owed issues are opened",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/state_test.go, a table: {origin's main holds a merge of work_tip and the work branch is deleted -> origin's base tip unchanged, the result's open item opened, no session; origin's main holds that merge and a later commit on top -> the same; the local main holds an unpushed merge of work_tip and origin's does not -> the local main reset, merged again, gated and pushed once}: write the state at phase land with work_tip and an implement result holding one open item; run specrun --max 1; assert the row's end state and that f.starts(t) holds no session for 01_a"
+          }
+        }
+      ]
+    },
+    {
+      "id": "REQ-6",
+      "title": "Measure what each session of a step spent",
+      "rationale": "Whether the review pays for itself, and how much of a session is bookkeeping, can only be judged from numbers kept for every step.",
+      "system": "specrun",
+      "criteria": [
+        {
+          "id": "REQ-6.1",
+          "pattern": "event_driven",
+          "condition": "an implement step ends, landed or stopped",
+          "action": "write its ledger line with `review_rounds`, `binding_findings` (the binding count of each review, in order), `rework_rounds`, and `sessions`: per session its `kind` (`implement`, `review` or `rework`), its `minutes`, its `tool_calls` and the counts `speca`, `specr`, `git` and `issue` of the calls that ran each, read from the session's stream file after it ended",
+          "contract": "the line validates against specification/schemas/specrun-ledger.v1.json and holds those members with the values the sessions' streams give, a subagent's calls counted with its session",
+          "check": {
+            "same_as": "PATH-1"
+          }
+        },
+        {
+          "id": "REQ-6.2",
+          "pattern": "ubiquitous",
+          "action": "count a call toward `speca`, `specr`, `git` or `issue` when it is a Bash call whose command runs that program as a command word: at the start of the command or after `;`, `&&`, `||`, `|` or `(`, by its name or by a path ending in `/<name>`, and count one call toward each program it runs",
+          "check": {
+            "kind": "unit",
+            "pseudocode": "in internal/specrun/ledger_test.go, a table over commands and their counts: {'speca 01' -> speca; 'cd x && git status' -> git; 'go test ./... | tee log' -> none; '/usr/local/bin/speca 01 --gate task' -> speca; 'echo speca' -> none; 'git log; speca 01; issue --create' -> git, speca, issue; 'specr 01' -> specr only; 'grep git README.md' -> none; '(git fetch)' -> git; 'a || git stash' -> git; './specaX 01' -> none; 'git add -A && git commit -m x' -> git 1; 'cat x | speca 01' -> speca; 'git diff | specr 01' -> git, specr}: assert the counts"
+          }
+        },
+        {
+          "id": "REQ-6.3",
+          "pattern": "event_driven",
+          "condition": "the operator runs `specrun --ledger`",
+          "action": "print a column `REVIEWS` holding each implement step's review rounds, empty for other steps and for lines written before it",
+          "contract": "the table's header holds `REVIEWS` and an implement line reviewed twice shows `2`",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/ledger_test.go, extend TestLedger_PrintsTheLedgerAsATable with a line of review_rounds 2 and a repair line and a line without review_rounds: assert the header holds REVIEWS, the implement line shows 2 and the other two an empty cell"
+          }
+        },
+        {
+          "id": "REQ-6.4",
+          "pattern": "unwanted",
+          "condition": "a session's stream file cannot be read when the step's ledger line is written",
+          "action": "leave that session's `tool_calls` and counts out of the line and warn",
+          "contract": "a low warning `session_unmeasured` naming the stream file; the line keeps the session's `kind` and `minutes` and still validates",
+          "check": {
+            "kind": "integration",
+            "pseudocode": "in internal/specrun/ledger_test.go, a test where the review plan's last action deletes its own stream file, <run dir>/0001-implement-01_a-review-1.jsonl: run specrun --max 1; assert the warning session_unmeasured naming that file; assert sessions[1] has kind and minutes and none of tool_calls, speca, specr, git and issue; assert the line validates"
+          }
+        }
+      ]
+    }
+  ],
+  "execution_paths": [
+    {
+      "id": "PATH-1",
+      "title": "The operator lands a package whose binding finding was reworked, with its open item filed",
+      "steps": [
+        {
+          "actor": "operator",
+          "action": "runs specrun in a repository with one open package"
+        },
+        {
+          "actor": "specrun",
+          "action": "creates specrun/NN_name and starts the implementing session with --no-merge --external-review"
+        },
+        {
+          "actor": "session",
+          "action": "implements the package, pushes the work branch and writes a result complete_with_open_items holding one untested item"
+        },
+        {
+          "actor": "specrun",
+          "action": "starts the review, whose result has one binding finding, and sends it to a rework session"
+        },
+        {
+          "actor": "session",
+          "action": "fixes the finding, pushes the work branch and writes a reworked result"
+        },
+        {
+          "actor": "specrun",
+          "action": "starts a second review, which is clean, and merges the work branch into the base branch"
+        },
+        {
+          "actor": "speca",
+          "action": "answers pass to the full gate and the evidence check on the merged tree"
+        },
+        {
+          "actor": "specrun",
+          "action": "pushes the base branch, deletes the work branch, opens the issue of the untested item and writes the ledger line"
+        }
+      ],
+      "smoke": {
+        "real_components": [
+          "specrun's runOn, the whole of Main but for the host, run with the fixture's host",
+          "git and the fixture's origin repository",
+          "the published af-impl result schema",
+          "the in-memory forge the fixture gives specrun"
+        ],
+        "setup": [
+          "the fixture repository with one pending package, the fake claude playing implement, review, rework and review in turn, each printing tool_use events in the shape of testdata/stream-sample.jsonl: implement Bash 'speca .specs/01_a --task 1 --state in_progress', Bash 'go test ./... && git commit -m x', Read, and in a subagent event Edit and Bash 'git status'; review Bash 'specr 01 --markdown-file /tmp/x.md' and Read; rework Bash 'git push'; the fake speca answering pass; a fixture clock that advances one minute at each reading"
+        ],
+        "end_state": [
+          "origin's base tip is a merge commit of the work branch's last tip, holding the rework's commit, with an AF-Run trailer and the body line Reviews: 2, binding findings: [1, 0]",
+          "origin has no branch specrun/NN_name",
+          "the forge holds one open issue titled after the untested item, labelled af:untested and af:from-NN",
+          "the ledger line holds outcome landed, review_rounds 2, binding_findings [1, 0], rework_rounds 1, and sessions: implement with tool_calls 5, speca 1, git 2, specr 0, issue 0; review with tool_calls 2, specr 1; rework with git 1; review; each session's minutes the minutes between the clock's readings at its start and end",
+          "the line validates against specification/schemas/specrun-ledger.v1.json"
+        ],
+        "pseudocode": "in internal/specrun/main_test.go, extend TestMain_FilesTheIssuesAndTheTrailerOfALandedPackage so its package goes through implement, review with one binding finding, rework and a clean review: run it once through runMain; assert code == 0; assert the end state; this is the one test of the whole round trip and of the session measures, which the loop and ledger tests do not repeat"
+      }
+    }
+  ],
+  "external_apis": [
+    {
+      "package": "github.com/agent-fox-dev/aflib",
+      "version": "v0.11.0",
+      "verified": true,
+      "symbols": [
+        {
+          "name": "Client.CreateIssue",
+          "import_path": "github.com/agent-fox-dev/aflib/issuex",
+          "signature": "CreateIssue(ctx context.Context, repo Repo, req CreateIssueRequest) (Issue, error)"
+        },
+        {
+          "name": "Client.ListIssues",
+          "import_path": "github.com/agent-fox-dev/aflib/issuex",
+          "signature": "ListIssues(ctx context.Context, repo Repo, filter IssueFilter, page Page) (List[Issue], error)"
+        },
+        {
+          "name": "CreateIssueRequest",
+          "import_path": "github.com/agent-fox-dev/aflib/issuex",
+          "signature": "type CreateIssueRequest struct { Title string; Body string; Labels []string; Assignees []string }"
+        }
+      ]
+    },
+    {
+      "package": "github.com/santhosh-tekuri/jsonschema/v6",
+      "version": "v6.0.3",
+      "verified": true,
+      "symbols": [
+        {
+          "name": "Compiler.Compile",
+          "import_path": "github.com/santhosh-tekuri/jsonschema/v6",
+          "signature": "func (c *Compiler) Compile(loc string) (*Schema, error)"
+        },
+        {
+          "name": "Schema.Validate",
+          "import_path": "github.com/santhosh-tekuri/jsonschema/v6",
+          "signature": "func (sch *Schema) Validate(v any) error"
+        }
+      ]
+    }
+  ]
+}

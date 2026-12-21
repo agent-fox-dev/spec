@@ -40,7 +40,7 @@ specrun implements spec packages with nobody watching, and what it lands must do
 
 `af-impl <package> --review --base <branch> --findings <file> --result <file>` reviews the work branch that is checked out against the package, in a session that did not write it. It changes nothing: the branch, `HEAD`, the tree and the forge are as they were when it ends.
 
-It reads the package's whole render, the diff from `origin/<base>`, the commits' criterion-to-test lines, the result file of the implementing run when the caller names it, and the tests. For every criterion of a done task and every path of the integration task it answers the implementation (`implemented`, `partial`, `missing`, `different`) and the test (`asserts_contract`, `weaker`, `tautological`, `no_assertions`, `missing`), each with `file:line`. Of the criteria ADR 40's rubric reads (every `unwanted` criterion, every `same_as` check, and all others in a package of at most 20 criteria, else 20 chosen with a recorded seed) it asks the rubric's eight questions of the test the branch wrote, and names a counterexample, 1 to 300 characters, for each finding.
+It reads the package's whole render, the diff from `origin/<base>`, the commits' criterion-to-test lines, the result file of the implementing run when the caller names it, and the tests. For every criterion of a done task and every path of the integration task it answers the implementation (`implemented`, `partial`, `missing`, `different`) and the test (`asserts_contract`, `weaker`, `tautological`, `no_assertions`, `missing`), each with `file:line`. Of the criteria ADR 40's rubric reads (every `unwanted` criterion, every `same_as` check, and all others when there are at most 20 of them, else the 20 whose sha256 of `<head>:<criterion id>` sorts first, so the same commit gets the same choice) it asks the rubric's eight questions of the test the branch wrote, and names a counterexample, 1 to 300 characters, for each finding.
 
 A departure from a criterion that the implementing run declared as a deviation, with its ADR, is not a finding; one it did not declare is. An open item the implementing run declared is not raised again, unless the reviewer shows it could have been fixed in this package; then it is a finding.
 
@@ -50,11 +50,11 @@ Every finding about a criterion or a path is written with `binding: true`; a fin
 
 ### af-impl leaves the review and the landing to its caller
 
-`af-impl <package> --no-merge --external-review` runs as `--no-merge` does, but its conformance pass leaves out the Review step: it still writes the documentation, checks the package's own files, runs the clean-environment gate and fixes what those find. The result says `"review": "external"`. Without the argument the conformance pass is as it is today.
+`af-impl <package> --no-merge --external-review` runs as `--no-merge` does, but its conformance pass leaves to the caller the Review step's answers for every criterion and its test; everything else stays: the answer for every survey decision, the search for documentation the code contradicts, the documentation, the package check, the clean-environment gate and the fixes. The result says `"review": "external"`. Without the argument the conformance pass is as it is today.
 
 `--external-review` without `--no-merge` is refused, said in the session: `--external-review needs --no-merge`, with nothing changed.
 
-### Flow: Flow: specrun implements, reviews and reworks a package on a work branch
+### Flow: specrun implements, reviews and reworks a package on a work branch
 
 The operator runs `specrun`; it syncs the base branch as today and chooses the next package; it creates the work branch `specrun/<NN_name>` from the base branch's tip, or checks it out where it exists locally or on origin; it starts `claude -p "/af-impl <dir> --no-merge --external-review --unattended --result <run dir>/<step>-result.json"`; the session implements the tasks and pushes the branch; `specrun` reads the result.
 
@@ -64,7 +64,7 @@ Then `specrun` starts the review, `/af-impl <dir> --review --base <base> --findi
 
 `--rework-rounds N`, 0 to 5, default 2, bounds the reworks of one package. When a review after the last rework still has a binding finding, or a rework ends `rework_failed` or answers a binding finding `failed`, the step stops with `review unresolved`: `result.stopped` names each finding (id, criterion, text) and the pushed work branch, and nothing is merged. A value outside 0 to 5 is a usage error, exit 2.
 
-### Flow: Flow: specrun lands the work branch
+### Flow: specrun lands the work branch
 
 After a clean review `specrun` checks out the base branch, pulls it with `--ff-only`, and merges the work branch with `--no-ff`. The merge commit's subject is `Merge <NN_name>: <title>`; its body is the result's `summary`, the review rounds and their binding finding counts, and an `AF-Run:` trailer holding the result's `run` object, which `specrun` reads afterwards as it reads one today.
 
@@ -94,15 +94,16 @@ A task already `in_progress` with a start commit is answered as it stands, with 
 
 ### speca closes a task and commits it
 
-`speca <package> --task N --finish --message <file>` closes a task that is `in_progress` and has a start commit. In order:
+`speca <package> --task N --finish --message <file>` closes a task that is `in_progress` and has a start commit. In order, the cheap checks before the gate:
 
-1. It runs the task gate, `--gate task --base <start commit>`. A verdict that is not `pass` refuses at stage `gate`, with the gate's answer in `result.gate`.
-2. It checks that, since the start commit, the package's directory changed in `progress.json` alone. Another changed file refuses at stage `spec_changed`, naming each.
-3. It refuses at stage `nothing_changed` when no file outside the package changed.
-4. It records the task `done` as `--state done` does, its evidence included; that call's refusals pass through.
-5. It commits every change of the work tree as one commit: the message file's text, then the trailer `Spec: <NN_name>, task <N>`. A message file that is missing, empty or over 64 KiB refuses at stage `message` before the gate runs.
+1. It reads the message file. One that is missing, empty, over 64 KiB or inside the work tree refuses at stage `message`.
+2. It refuses at stage `nothing_changed` when no file outside the package changed since the start commit, committed or not.
+3. It checks that, since the start commit, the package's directory changed in `progress.json` and under `red/` alone. Another changed file refuses at stage `spec_changed`, naming each.
+4. It runs the task gate, `--gate task --base <start commit>`. A verdict that is not `pass` refuses at stage `gate`, with the gate's answer in `result.gate`.
+5. It records the task `done` as `--state done` does, its evidence included; that call's refusals pass through.
+6. It commits every change of the work tree as one commit: the message file's text, with the trailer `Spec: <NN_name>, task <N>` added to its trailer block.
 
-A commit that git refuses (a hook, no identity) moves the task back to `in_progress`, refuses at stage `commit` with git's message, and leaves the work uncommitted. Every refusal leaves the task `in_progress` and commits nothing. `result` names the commit, the gate's verdict and the task's next ready task. `--dry-run` runs steps 1 to 3 and says what it would commit, writing nothing.
+A commit that git refuses (a hook, no identity) puts `progress.json` back as it was, refuses at stage `commit` with git's message, and leaves the work uncommitted. Every refusal leaves the task `in_progress` and commits nothing. `result` names the commit, the gate's verdict and the task's next ready task. `--dry-run` runs steps 1 to 4 and says what it would commit, writing nothing.
 
 af-impl's §5 uses `--begin` and `--finish` in place of the claim, the render, the record, the package check and the commit; a task that has no start commit (claimed before this change) is closed as today.
 

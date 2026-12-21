@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/progress.v3.json",
+  "spec_id": "42",
+  "spec_name": "af_impl_review",
+  "schema_version": 3,
+  "updated_at": "",
+  "activation": {
+    "profile": "lite",
+    "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
+    "contract_hash": {
+      "requirements.json": "741bb5a014b982b06a9179a4fdf581491bf9fe411819c343d1877c4943cd18d3",
+      "tasks.json": "249642b13e60e25a3f8dbbb4b9efcfb000975c553cf15cd25a2c94db892c7ef0"
+    }
+  },
+  "tasks": [
+    {
+      "id": 1,
+      "state": "pending"
+    },
+    {
+      "id": 2,
+      "state": "pending"
+    }
+  ]
+}

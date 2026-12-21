@@ -1,0 +1,41 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/progress.v3.json",
+  "spec_id": "43",
+  "spec_name": "specrun_lands_branch",
+  "schema_version": 3,
+  "updated_at": "",
+  "activation": {
+    "profile": "full",
+    "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
+    "contract_hash": {
+      "requirements.json": "075114b0a461509dd6949bc2197962e5bcba8af542f33b1c55f76f27d4eaa4e6",
+      "tasks.json": "a8a89270a5fc6317808fc3e462984cf105b965c7abdd88013b64d10aa38eaa11"
+    }
+  },
+  "tasks": [
+    {
+      "id": 1,
+      "state": "pending"
+    },
+    {
+      "id": 2,
+      "state": "pending"
+    },
+    {
+      "id": 3,
+      "state": "pending"
+    },
+    {
+      "id": 4,
+      "state": "pending"
+    },
+    {
+      "id": 5,
+      "state": "pending"
+    },
+    {
+      "id": 6,
+      "state": "pending"
+    }
+  ]
+}

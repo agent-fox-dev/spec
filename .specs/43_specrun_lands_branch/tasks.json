@@ -1,0 +1,198 @@
+{
+  "$schema": "https://agent-fox.dev/schemas/tasks.v3.json",
+  "spec_id": "43",
+  "spec_name": "specrun_lands_branch",
+  "schema_version": 3,
+  "test_commands": {
+    "all_tests": "make test",
+    "linter": "make lint",
+    "spec_tests": "go test ./internal/specrun/... ./specification/schemas/... -count=1"
+  },
+  "dependencies": [
+    {
+      "spec": "42",
+      "reason": "the review mode, --external-review and the review result's schema the loop reads"
+    },
+    {
+      "spec": "31",
+      "reason": "the rework mode and its findings and result files the loop writes and reads"
+    },
+    {
+      "spec": "30",
+      "reason": "the --no-merge mode, its result file and the open items it carries in place of issues"
+    },
+    {
+      "spec": "24",
+      "reason": "the repair sessions and their queue, which follow a landing unchanged"
+    },
+    {
+      "spec": "22",
+      "reason": "the label scheme, the label rules and the stop on a serious defect that follow the landing"
+    },
+    {
+      "spec": "20",
+      "reason": "the loop, its state, its ledger and the landing checks this package moves into specrun"
+    }
+  ],
+  "tasks": [
+    {
+      "id": 1,
+      "title": "Implement on a work branch, review once and land a clean branch",
+      "criteria": [
+        "REQ-1",
+        "REQ-2.1",
+        "REQ-2.4",
+        "REQ-3.1",
+        "REQ-3.5",
+        "REQ-3.6"
+      ],
+      "steps": [
+        "Teach the fake claude the af-impl modes of a step: it records the mode and the checked-out branch with each start; implement, review and rework plans are counted apart, as the reconcile plans are; it writes the result its plan gives to the path after --result and the findings to the path after --findings; it can commit and push on the checked-out branch; a review start with no plan writes a clean review result",
+        "Make the fake speca answer by its arguments: --gate full answers pass and --verify-evidence --all answers as today unless a test sets either, and every call records the HEAD it ran on",
+        "Give helpers_test.go a plan helper for a package that lands, one implement session that marks its tasks done, pushes the work branch and writes a complete result, and switch every test whose implement session merges into main itself to it; repair plans keep merging, as af-impl --repair does",
+        "Write the tests of the task's criteria in loop_test.go, and confirm they fail",
+        "Add a Go file to specification/schemas that embeds the published JSON Schemas, and validate every result specrun reads against the file the controller page publishes",
+        "Name each session's files after its step and phase: <step> for the implement session, <step>-review-<R> and <step>-rework-<R>, each with .jsonl, .stderr and .log, so that no session overwrites another's",
+        "Before the implement session, create or take up specrun/NN_name as REQ-1.1 to REQ-1.3 say, and start the session with --no-merge --external-review --unattended --result",
+        "Read the result and check the repository in the order of REQ-1.4 to REQ-1.6; a session that ended in an error of its own stops with that error at stage session, as today; then check the dropped tasks against the result's open_items, before any merge",
+        "Start the review session with --review, --base, --findings, --result and --run-result; check the repository is as it was and read its result as REQ-2.4 says",
+        "On a clean review, check out the base, pull it --ff-only and merge the work branch --no-ff with the subject Merge NN_name: <title>, the title the result's package.title gives,, a body of the result's summary and the line Reviews: <R>, binding findings: [<counts>], and the AF-Run trailer holding the result's run object; run speca --gate full and speca --verify-evidence --all on the merged tree; push the base and delete the work branch, warning work_branch_kept when origin refuses",
+        "Make the explanation of a stopped step name specrun/NN_name and say that running specrun again continues the step, in place of the feature branch and af-impl's own merge; make the base watch's warning say that specrun cannot land on a rewritten base, in place of the session's merge"
+      ],
+      "touches": [
+        "internal/specrun/testdata/fakeclaude/main.go",
+        "internal/specrun/helpers_test.go",
+        "internal/specrun/loop_test.go",
+        "internal/specrun/labels_test.go",
+        "internal/specrun/reconcile_test.go",
+        "internal/specrun/main_test.go",
+        "internal/specrun/session_test.go",
+        "internal/specrun/state_test.go",
+        "internal/specrun/diagnose_test.go",
+        "internal/specrun/stop_test.go",
+        "internal/specrun/versions_test.go",
+        "internal/specrun/repair_test.go",
+        "internal/specrun/specrun.go",
+        "internal/specrun/session.go",
+        "internal/specrun/land.go",
+        "internal/specrun/result.go",
+        "internal/specrun/review.go",
+        "internal/specrun/trailer.go",
+        "internal/specrun/diagnose.go",
+        "specification/schemas/schemas.go"
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Rework within the round limit, and send conflicts, red merged trees and refused pushes back",
+      "criteria": [
+        "REQ-2.2",
+        "REQ-2.3",
+        "REQ-2.5",
+        "REQ-2.6",
+        "REQ-3.2",
+        "REQ-3.3",
+        "REQ-3.4"
+      ],
+      "steps": [
+        "Write the tests of the task's criteria, the flag table in flags_test.go and the rounds in loop_test.go, with pre-receive hooks on the fixture's origin for the refused pushes, and confirm they fail",
+        "Add --rework-rounds, a whole number from 0 to 5, default 2, with SPECRUN_REWORK_ROUNDS under it, refused outside the range as a usage error, and record it as rework_rounds in run.json's settings and in specification/schemas/specrun-run.v1.json",
+        "On findings, check out the work branch at origin's tip, write the binding findings alone in the review's order, start the rework with --rework, --base, --unattended and --result, check its result and the repository as REQ-2.5 says, and review again with R + 1; after a rework, take origin's work tip whatever its history, since a conflict's rework rebases and force-pushes",
+        "Stop with review unresolved when a review outlasts --rework-rounds reworks, naming the last review's binding findings in result.stopped.findings, or when a rework ends rework_failed, naming the findings it replied failed to; name the work branch in result.stopped.branch; a conflict or gate finding carries the id conflict-<R> or gate-<R>, and names the stop when it was the last finding",
+        "On a merge conflict, abort the merge and send a rework one binding conflict finding naming the conflicting paths, as a round",
+        "On a full gate that does not pass or an evidence check that fails, or does not run while a package requires evidence, reset the base to its commit before the merge and send a rework one binding gate finding with the failing tail, the evidence check's faults one per line, or the reason as output, as a round",
+        "On a refused push, reset the base to origin's, merge again, run the full gate and the evidence check again, and push once more; a conflict or a failed check of that second merge goes to a rework as a first merge's does, counted as a round; stop with push failed on a second refusal, the local base reset to origin's"
+      ],
+      "touches": [
+        "internal/specrun/flags.go",
+        "internal/specrun/flags_test.go",
+        "internal/specrun/specrun.go",
+        "internal/specrun/review.go",
+        "internal/specrun/land.go",
+        "internal/specrun/loop_test.go",
+        "internal/specrun/helpers_test.go",
+        "internal/specrun/logdir.go",
+        "specification/schemas/specrun-run.v1.json"
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Open an issue for every open item of a landing",
+      "criteria": [
+        "REQ-4"
+      ],
+      "steps": [
+        "Give the fixture's memForge a CreateIssue that stores the issue so that ListIssues returns it, and a way to fail the Nth call of a method; write the tests of the criteria in a new internal/specrun/issues_test.go against it, and confirm they fail",
+        "After the push, gather the open items of the implementing result and of every rework result, each title once",
+        "Skip an item when an open issue with its title carries af:from-NN; open every other one with its title, labels and body as REQ-4.1 gives them",
+        "Then write the ledger line landed, and apply the label rules and the stop on a serious defect as today",
+        "When the forge refuses an issue, keep the items still owed in the state's owed_issues, each with its package, stop at stage forge after the ledger line, and open the owed items at the next start before choosing a step"
+      ],
+      "touches": [
+        "internal/specrun/issues.go",
+        "internal/specrun/issues_test.go",
+        "internal/specrun/forge.go",
+        "internal/specrun/state.go",
+        "internal/specrun/specrun.go",
+        "internal/specrun/helpers_test.go"
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Take up an interrupted step at its phase",
+      "criteria": [
+        "REQ-5"
+      ],
+      "steps": [
+        "Write the tests of the criteria in state_test.go, and confirm they fail",
+        "Give the state's running step the members phase (implement, review, rework, land or issues), round, files (result, review_result, findings and rework_result, each a path) and work_tip, the work branch's tip before the merge, and binding_findings and sessions so far, each session's measures appended when it ends, saved before each phase starts, so that a resumed step's merge body and ledger line hold every review and session of the step",
+        "At a start with such a step, run the recorded phase again from its start; for implement and review on the work branch taken up as REQ-1.2 and REQ-1.3 say, for rework on origin's work tip with the local branch reset to it; for issues, open the owed items without a session",
+        "At the phase land, go on with the issues when origin's base holds a merge commit whose second parent is work_tip; otherwise reset the local base to origin's and land again",
+        "Take up a running step with no phase as today, by checking the repository for its landing"
+      ],
+      "touches": [
+        "internal/specrun/state.go",
+        "internal/specrun/specrun.go",
+        "internal/specrun/state_test.go"
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Measure each session of a step and document the loop",
+      "criteria": [
+        "REQ-6"
+      ],
+      "steps": [
+        "Commit a few lines of a real claude stream-json stream as internal/specrun/testdata/stream-sample.jsonl: an assistant event with a Bash tool_use, one of a subagent (parent_tool_use_id set) and a result event; let the fake claude print tool_use events in that shape; write the tests of the criteria in ledger_test.go and extend PATH-1's test in main_test.go with the session measures, and confirm they fail",
+        "After each session ends, read its stream file and count its tool_use blocks, a subagent's included, and the Bash calls that run speca, specr, git or issue as a command word",
+        "Write review_rounds, binding_findings, rework_rounds and sessions into the implement line, leaving a session's counts out with the warning session_unmeasured when its stream file cannot be read, and add the members to specification/schemas/specrun-ledger.v1.json",
+        "Show the review rounds in a REVIEWS column of specrun --ledger",
+        "Run make doc; rewrite The loop in docs/specrun.md for the work branch, the review and rework rounds, the landing and the issues; add --rework-rounds, SPECRUN_REWORK_ROUNDS, the warnings and the stop reasons there, in docs/cli.md and in docs/configuration.md; update docs/architecture.md; docs/api.md for the new public package specification/schemas; README.md's overview of specrun; docs/open-items.md, where specrun now opens a landing's issues; and docs/controller.md where it says specrun calls af-impl without the controller's arguments; record the decision in a new ADR under docs/adr/; commit docs/generated"
+      ],
+      "touches": [
+        "internal/specrun/testdata/fakeclaude/main.go",
+        "internal/specrun/testdata/stream-sample.jsonl",
+        "internal/specrun/ledger.go",
+        "internal/specrun/ledger_test.go",
+        "internal/specrun/session.go",
+        "specification/schemas/specrun-ledger.v1.json",
+        "docs/specrun.md",
+        "docs/cli.md",
+        "docs/configuration.md",
+        "docs/architecture.md",
+        "docs/adr",
+        "docs/generated",
+        "internal/specrun/specrun.go",
+        "internal/specrun/review.go",
+        "docs/controller.md",
+        "docs/api.md",
+        "README.md",
+        "docs/open-items.md",
+        "internal/specrun/main_test.go"
+      ],
+      "done_when": [
+        "`make check` passes"
+      ]
+    }
+  ]
+}
