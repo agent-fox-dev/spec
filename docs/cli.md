@@ -92,7 +92,7 @@ What the document says, the run uses:
 - **The intent is kept.** A PRD whose `## Intent` is not the document's intent
   text, verbatim (the empty lines around it aside), is turned back to the phase
   that wrote it (`intent_not_verbatim`), the PRD phase of every scope of a
-  split and an `--adversarial` revision alike. The package's `prd.md` keeps the
+  split and a PRD review's revision alike. The package's `prd.md` keeps the
   document's intent, and its `source` is the document's path.
 - **Files.** Every `file` ref of an item or a nested item that names a regular
   file of the repository is named to the PRD phase as a file to read first,
@@ -255,14 +255,15 @@ writes the dependencies comes after the requirements, so it could not repair it.
 A spec root that cannot be read for the check fails the run at stage
 `validate`, category `disk`.
 
-### The adversarial review (`--adversarial`)
+### The adversarial review
 
-With `--adversarial`, every PRD the run writes is reviewed before its package
-is generated. That happens after the PRD phase and `--name`, and before the
+Every PRD the run writes is reviewed before its package is generated, unless
+`--non-adversarial` is given ([ADR 43](adr/43-review-adversarially-by-default.md)).
+That happens after the PRD phase and `--name`, and before the
 package number is reserved. In a split it happens for each scope in turn, after
-the planned name replaces the model's. Without the flag none of it runs: the
-phases, prompts, result, summary, files and usage are those of a run without
-it.
+the planned name replaces the model's. With `--non-adversarial` none of it
+runs: the phases, prompts, result, summary, files and usage are those of a run
+without it.
 
 A **round** is one review and, when the review raised anything, one revision:
 
@@ -388,16 +389,17 @@ by `the review raised 1 critical, 2 minor; the round is not clean` or
 `the revision answered: 2 fixed, 1 contested`. Each one is also a
 `prd_review` or `prd_revision` entry in `usage.phases[]`.
 
-### The plan review (`--adversarial-plan`)
+### The plan review
 
-With `--adversarial-plan`, the plan of every package the run generates —
+The plan of every package the run generates —
 `requirements.json` and `tasks.json` — is reviewed after the tasks phase and
-before the architecture phase and the write, so
-`architecture.md` is written from the revised plan. It is independent of
-`--adversarial`: either, both or neither may be given, and a run with neither
-runs the phases it always ran. A dry run reviews the plan too and writes
-nothing. The `af-spec` skill runs the same review in a session, on request,
-with a fresh subagent as the reviewer ([ADR 21](adr/21-review-the-plan-in-a-session-with-a-fresh-subagent.md)).
+before the architecture phase and the write, unless `--non-adversarial` is
+given, so `architecture.md` is written from the revised plan. It runs apart
+from the PRD's review, and `--non-adversarial` turns both off: a run with it
+runs only the PRD, generation and architecture phases. A dry run reviews the
+plan too and writes nothing. The `af-spec` skill runs the same review in a
+session, by default and skipped with its own `--non-adversarial`, with a fresh
+subagent as the reviewer ([ADR 21](adr/21-review-the-plan-in-a-session-with-a-fresh-subagent.md)).
 
 Before the first round the plan is validated in memory against the schemas
 and C1 to C7. A plan that does not validate is not reviewed: a `high`
@@ -559,9 +561,8 @@ was left when its phase started.
 | `--no-activate` | off | leave a valid package in `draft` |
 | `--comment` | off | post the finished PRD back to the issue the input came from; needs an issue input and a forge token (`GITHUB_TOKEN`/`GH_TOKEN` or `GITLAB_TOKEN`). An invalid package's PRD is not posted |
 | `--max-parallel` | 3 | how many packages of a split are generated at once, beside the next scope's PRD phase; `1` writes the scopes one after another; less is a usage error |
-| `--adversarial` | off | review every PRD the run writes before its package is generated: a fresh agent looks for its flaws and another revises it to answer them (see [the adversarial review](#the-adversarial-review---adversarial)) |
-| `--adversarial-plan` | off | review the plan of every package the run generates — its requirements with their checks, and its tasks — after the tasks phase and before the architecture phase and the write: a fresh agent looks for its flaws against the Zero-Decision Rule and codebase grounding, and another revises it (see [the plan review](#the-plan-review---adversarial-plan)). Independent of `--adversarial` |
-| `--adversarial-rounds` | 1 | the most rounds of each review the run does, the PRD's and the plan's counted separately, 1 to 5; a review stops once two consecutive rounds raise nothing `critical` or `major`. With both reviews and `3`, a package may run up to twelve review and revision phases. A value outside 1 to 5 (an explicit `0` included), or the flag with neither `--adversarial` nor `--adversarial-plan`, is a usage error; a non-integer is refused by the flag parser |
+| `--non-adversarial` | off | skip both adversarial reviews, which every run otherwise does: the review of every PRD the run writes before its package is generated (see [the adversarial review](#the-adversarial-review)), and the review of the plan of every package — its requirements with their checks, and its tasks — after the tasks phase and before the architecture phase and the write (see [the plan review](#the-plan-review)). In each, a fresh agent looks for the flaws and another revises the artifact to answer them |
+| `--adversarial-rounds` | 1 | the most rounds of each review the run does, the PRD's and the plan's counted separately, 1 to 5; a review stops once two consecutive rounds raise nothing `critical` or `major`. With both reviews and `3`, a package may run up to twelve review and revision phases. A value outside 1 to 5 (an explicit `0` included), or the flag with `--non-adversarial`, is a usage error; a non-integer is refused by the flag parser |
 
 ### The model and the ceilings
 
@@ -575,7 +576,7 @@ was left when its phase started.
 | `--max-tokens` | 65536 | the output token cap of one model response in every phase. The model's thinking is spent from the same cap as its reply, so a phase on a high effort can use it up before it calls its submit tool; that fails as `no_result`, and this is the flag to raise. The model's own output ceiling still applies, so a larger value than it allows is lowered to it. Not `specr --max-tokens`, which is a render budget |
 | `--budget` | 5.00 | per-phase spend ceiling, in dollars |
 | `--phase-timeout` | none | wall-clock ceiling on one phase |
-| `--total-budget` | none | ceiling on the whole run, across every phase. No phase starts once the run has spent it, and a phase that starts may spend what is left of it at most, where that is less than `--budget`. A stop is an error at stage `budget` with `fix_hint.flag` `--total-budget`: a split keeps its plan and the packages already written, and the next run on the same input continues; an input that does not split writes no package. With `--adversarial` or `--adversarial-plan` it stops the review rounds rather than the run, and `architecture.md` is left out with an `architecture_not_written` warning. The spend counted is that of the phases that have finished, so packages generated at the same time (`--max-parallel`) can together exceed it |
+| `--total-budget` | none | ceiling on the whole run, across every phase. No phase starts once the run has spent it, and a phase that starts may spend what is left of it at most, where that is less than `--budget`. A stop is an error at stage `budget` with `fix_hint.flag` `--total-budget`: a split keeps its plan and the packages already written, and the next run on the same input continues; an input that does not split writes no package. Without `--non-adversarial` it stops the review rounds rather than the run, and `architecture.md` is left out with an `architecture_not_written` warning. The spend counted is that of the phases that have finished, so packages generated at the same time (`--max-parallel`) can together exceed it |
 | `--repo-map-tokens` | 6000 | token budget of the repository map (tracked files and their top-level declarations) in every phase's prompt; `0` disables it. A map that cannot be built is a `repo_map_build_failed` warning |
 | `--trust-project` | off | admit the repository's `AGENTS.md` and `CLAUDE.md` into every phase's system prompt. `.specs/steering.md` is always given to the phases |
 | `--context` | none | additional context, repeatable; each value is one paragraph of a labelled block shown beside the input |
@@ -595,7 +596,7 @@ that only read a file included. So the later phases run lower:
 `prd_review` and `prd_revision` run on the `prd` column: judging a PRD takes
 the judgment writing one does. A `--phase-model prd=…` does not move them;
 `--phase-model prd_review=…` does. They are listed in `model.phases`, the
-`--phase-model` help and `effort_clamped` whether or not `--adversarial` is on,
+`--phase-model` help and `effort_clamped` whether or not `--non-adversarial` is given,
 since those describe the resolved plan. `plan_review` and `plan_revision`
 run on the `requirements` column, which each tier names for them explicitly:
 judging a plan takes the judgment writing its requirements does.
@@ -651,13 +652,15 @@ detail) and `result.estimate`:
 ```
 
 `phases` is the PRD phase plus one per generation step, plus one with
-`--architecture`, plus two per allowed round with `--adversarial` and two more
-per allowed round with `--adversarial-plan`, for the next package; when a split is being resumed, that figure times the scopes still to
-write. `spec --preflight --adversarial --adversarial-rounds 3` therefore
-reports 9. A split a not-yet-written PRD calls for is the model's decision, so
+`--architecture`, plus two per allowed round for the PRD's review and two more
+per allowed round for the plan's, for the next package, unless
+`--non-adversarial` is given; when a split is being resumed, that figure times the scopes still to
+write. `spec --preflight` therefore reports 7,
+`spec --preflight --adversarial-rounds 3` reports 15 and
+`spec --preflight --non-adversarial` reports 3. A split a not-yet-written PRD calls for is the model's decision, so
 the package count is a lower bound; the review rounds can stop early, so their
-count is an upper bound. With `--adversarial`, `phase_models` lists
-`prd_review` and `prd_revision` right after `prd`; with `--adversarial-plan`,
+count is an upper bound. Unless `--non-adversarial` is given, `phase_models` lists
+`prd_review` and `prd_revision` right after `prd`, and
 `plan_review` and `plan_revision` right after `tasks`.
 
 ## The output
@@ -691,12 +694,12 @@ count is an upper bound. With `--adversarial`, `phase_models` lists
 `ok` is the one field a caller has to read: true only when the whole job was
 done, never beside a non-zero `exit_code` or an `error`. `status` is derived
 from the exit code. `summary` is one sentence of at most 200 characters, with a
-clause counting high-severity warnings on a success. With `--adversarial` it
-also counts the reviews of every package, after the open questions:
+clause counting high-severity warnings on a success. Unless
+`--non-adversarial` is given it also counts the reviews of every package, after the open questions:
 `spec: wrote .specs/07_widget_cache; 2 open questions; review: 2 rounds, 9 findings (1 steering), 7 fixed`
 (`review: 1 round, 0 findings` when nothing was found; the parenthesis counts
 the findings with the rubric `steering`, and is left out when there are none).
-With `--adversarial-plan` a clause counts the plan reviews the same way, after
+A clause counts the plan reviews the same way, after
 it: `plan review: 2 rounds, 5 findings, 4 fixed`.
 
 `usage.input_tokens` is net of the prompt cache; the cache figures are what
@@ -804,7 +807,7 @@ which is derived, is not counted), and:
 - `open_questions` — the decisions made under uncertainty
 - `relevant_files` — the files the PRD phase pointed the later phases at
 - `comment_url` — the PRD comment, under `--comment`
-- `review` — with `--adversarial`: `rounds_run`, `rounds_allowed`,
+- `review` — the PRD's review: `rounds_run`, `rounds_allowed`,
   `stop_reason`, the six totals `findings_count`, `fixed_count`,
   `contested_count`, `escalated_count`, `declined_count` and
   `unanswered_count` (derived from the rounds, the first the sum of the other
@@ -814,8 +817,8 @@ which is derived, is not counted), and:
   `contested`, `escalated`, `declined` or `unanswered` — with the fields that
   answer carries: `reason` and `counter_evidence` for a contest; `question`,
   `options`, `decision` and `reason` for an escalation; `reason` for a decline;
-  none for `fixed` or `unanswered`. Absent without `--adversarial`
-- `plan_review` — with `--adversarial-plan`: the plan's review, in the same
+  none for `fixed` or `unanswered`. Absent with `--non-adversarial`
+- `plan_review` — the plan's review, in the same
   shape as `review`, its findings' `rubric` being `zero_decision`,
   `grounding`, `steering` or `discrimination`, and a `discrimination` finding
   carrying `counterexample`. A round has `dropped`, the findings it dropped
@@ -823,8 +826,8 @@ which is derived, is not counted), and:
   `discrimination_seed`, the seed the rubric's 20 criteria were chosen with,
   and `discrimination_critical_unresolved_count`, the critical
   `discrimination` findings answered `escalated` or `unanswered`. Each of
-  these is left out when it is 0 or absent. Absent without
-  `--adversarial-plan`, and from a package whose plan did not validate and so
+  these is left out when it is 0 or absent. Absent with
+  `--non-adversarial`, and from a package whose plan did not validate and so
   was not reviewed
 
 When the input was more than one spec's worth of work: `follow_on_specs` (the

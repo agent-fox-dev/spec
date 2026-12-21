@@ -151,7 +151,9 @@ package`.
 
 `--number`, `--no-activate` and `--defect` combine with `--unattended` and
 with each other: `--defect --number 62 --no-activate` writes a `lite`
-draft numbered 62 and names the call that activates it.
+draft numbered 62 and names the call that activates it. `--non-adversarial`
+combines with all of them, in either mode: it skips the plan's review
+([review.md](review.md)), so `escalated` is `[]`.
 
 `--number` and `--no-activate` also work in a watched run, for a person
 who has the same two needs. There a refusal is said in the session, nothing

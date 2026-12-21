@@ -31,7 +31,7 @@ var Tiers = []ModelTier{TierSimple, TierStandard, TierAdvanced}
 const (
 	PhasePRD = "prd"
 	// PhasePRDReview and PhasePRDRevision are the adversarial review of a
-	// PRD and its answer (--adversarial). No tier lists them, so they run on
+	// PRD and its answer (off with --non-adversarial). No tier lists them, so they run on
 	// the tier's base entry: the PRD phase's model and effort.
 	PhasePRDReview    = "prd_review"
 	PhasePRDRevision  = "prd_revision"

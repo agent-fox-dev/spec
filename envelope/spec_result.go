@@ -80,11 +80,11 @@ type Package struct {
 	RelevantFiles []RelevantFile `json:"relevant_files,omitempty"`
 
 	// Review is how the PRD was reviewed and revised before the package was
-	// generated from it. It is present exactly when the run had
-	// --adversarial on.
+	// generated from it. It is present exactly when the run reviewed the PRD:
+	// always, unless --non-adversarial was given.
 	Review *Review `json:"review,omitempty"`
 	// PlanReview is how the plan was reviewed and revised before the package
-	// was written, with --adversarial-plan; absent without it.
+	// was written; absent with --non-adversarial.
 	PlanReview *Review `json:"plan_review,omitempty"`
 
 	// Detail records which view of this result was emitted: "summary" or

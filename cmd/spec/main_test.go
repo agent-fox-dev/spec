@@ -79,7 +79,8 @@ func TestHelp_NamesTheSiblingsAndSaysADryRunWritesNoFiles(t *testing.T) {
 // Every one of spec's flags, and the shared values the shell resolved, reach
 // the options both the run and --preflight are built from.
 func TestFlags_ReachTheRunsOptions(t *testing.T) {
-	defaults := specgen.Options{Activate: true, MaxParallel: specgen.DefaultMaxParallel, AdversarialRounds: 1}
+	defaults := specgen.Options{Activate: true, MaxParallel: specgen.DefaultMaxParallel,
+		Adversarial: true, AdversarialPlan: true, AdversarialRounds: 1}
 	input := cli.Input{Kind: cli.KindText, Origin: "argument", Body: "an idea"}
 	for _, tc := range []struct {
 		name   string
@@ -88,16 +89,12 @@ func TestFlags_ReachTheRunsOptions(t *testing.T) {
 		want   func(o *specgen.Options)
 	}{
 		{"defaults", nil, cli.Common{}, func(*specgen.Options) {}},
-		{"--adversarial alone reviews one round", []string{"--adversarial"}, cli.Common{},
-			func(o *specgen.Options) { o.Adversarial = true }},
-		{"--adversarial-rounds sets the rounds", []string{"--adversarial", "--adversarial-rounds", "3"}, cli.Common{},
-			func(o *specgen.Options) { o.Adversarial, o.AdversarialRounds = true, 3 }},
-		{"--adversarial-plan alone", []string{"--adversarial-plan"}, cli.Common{},
-			func(o *specgen.Options) { o.AdversarialPlan = true }},
-		{"--adversarial-rounds with the plan review alone", []string{"--adversarial-plan", "--adversarial-rounds", "5"}, cli.Common{},
-			func(o *specgen.Options) { o.AdversarialPlan, o.AdversarialRounds = true, 5 }},
-		{"--adversarial-rounds with both reviews", []string{"--adversarial", "--adversarial-plan", "--adversarial-rounds", "1"}, cli.Common{},
-			func(o *specgen.Options) { o.Adversarial, o.AdversarialPlan, o.AdversarialRounds = true, true, 1 }},
+		{"--non-adversarial turns both reviews off", []string{"--non-adversarial"}, cli.Common{},
+			func(o *specgen.Options) { o.Adversarial, o.AdversarialPlan = false, false }},
+		{"--adversarial-rounds sets the rounds", []string{"--adversarial-rounds", "3"}, cli.Common{},
+			func(o *specgen.Options) { o.AdversarialRounds = 3 }},
+		{"--adversarial-rounds 1 given explicitly", []string{"--adversarial-rounds", "1"}, cli.Common{},
+			func(*specgen.Options) {}},
 		{"every other flag",
 			[]string{"--specs-dir", "specs", "--name", "my_spec", "--architecture", "--no-activate", "--comment", "--max-parallel", "2"},
 			cli.Common{},
@@ -174,13 +171,12 @@ func TestUsageErrors_AreRefusedBeforeAnythingRuns(t *testing.T) {
 	}{
 		{"--max-parallel below one", []string{"--max-parallel", "0"}, issue, "--max-parallel must be at least 1"},
 		{"--name that is not a spec name", []string{"--name", "Not-A-Name"}, issue, "must match"},
-		{"--adversarial-rounds without either review", []string{"--adversarial-rounds", "2"}, issue, "--adversarial-rounds 2 was given without --adversarial or --adversarial-plan"},
-		{"--adversarial-rounds 0 with the plan review", []string{"--adversarial-plan", "--adversarial-rounds", "0"}, issue, "1 to 5"},
-		{"--adversarial-rounds 0", []string{"--adversarial", "--adversarial-rounds", "0"}, issue, "1 to 5"},
-		{"--adversarial-rounds 6", []string{"--adversarial", "--adversarial-rounds", "6"}, issue, "1 to 5"},
-		{"--adversarial-rounds -1", []string{"--adversarial", "--adversarial-rounds", "-1"}, issue, "1 to 5"},
-		{"--adversarial-rounds abc", []string{"--adversarial", "--adversarial-rounds", "abc"}, issue, "invalid value"},
-		{"--adversarial-rounds 1.5", []string{"--adversarial", "--adversarial-rounds", "1.5"}, issue, "invalid value"},
+		{"--adversarial-rounds with --non-adversarial", []string{"--non-adversarial", "--adversarial-rounds", "2"}, issue, "--adversarial-rounds 2 was given with --non-adversarial"},
+		{"--adversarial-rounds 0", []string{"--adversarial-rounds", "0"}, issue, "1 to 5"},
+		{"--adversarial-rounds 6", []string{"--adversarial-rounds", "6"}, issue, "1 to 5"},
+		{"--adversarial-rounds -1", []string{"--adversarial-rounds", "-1"}, issue, "1 to 5"},
+		{"--adversarial-rounds abc", []string{"--adversarial-rounds", "abc"}, issue, "invalid value"},
+		{"--adversarial-rounds 1.5", []string{"--adversarial-rounds", "1.5"}, issue, "invalid value"},
 		{"--comment on an input that is no issue", []string{"--comment"}, idea, "--comment posts the PRD back"},
 	} {
 		for _, preflight := range []bool{false, true} {
@@ -354,7 +350,8 @@ func TestPreflight_ReportsTheChecklistAndWritesNothing(t *testing.T) {
 	if list, ok := res["preflight"].([]any); !ok || len(list) == 0 {
 		t.Errorf("the default view dropped result.preflight: %v", res)
 	}
-	if est, ok := res["estimate"].(map[string]any); !ok || est["phases"] != float64(3) {
+	// The three generating phases, and a round of each review by default.
+	if est, ok := res["estimate"].(map[string]any); !ok || est["phases"] != float64(3+2+2) {
 		t.Errorf("estimate = %v", res["estimate"])
 	}
 	if _, ok := env["usage"]; ok {
@@ -537,7 +534,7 @@ func TestSpec_WritesAValidPackageFromAnIdea(t *testing.T) {
 	t.Cleanup(cli.SetProvider(model))
 
 	dir := goRepo(t)
-	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full",
+	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "--non-adversarial",
 		"--phase-model", "tasks=claude-haiku-4-5:low", "build the test feature")
 	if code != cli.ExitOK || !env.OK || env.Result == nil {
 		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
@@ -635,7 +632,7 @@ func TestSpec_WritesAPackageFromAReadyDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code, env, stderr := runSpec(t, "--dir", ".", "--repo-map-tokens", "0", "--detail", "full", path)
+	code, env, stderr := runSpec(t, "--dir", ".", "--repo-map-tokens", "0", "--detail", "full", "--non-adversarial", path)
 	if code != cli.ExitOK || !env.OK || env.Result == nil {
 		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
 	}
@@ -688,7 +685,7 @@ func intentOf(t *testing.T, body string) string {
 	return strings.TrimSpace(m[1])
 }
 
-// With --adversarial the PRD is reviewed, revised, reviewed clean, and the
+// By default the PRD is reviewed, revised, reviewed clean, and the
 // package generated from the revision, through the real command, agent loop,
 // review tools and validation.
 func TestAdversarial_GeneratesThePackageFromTheRevisedPRD(t *testing.T) {
@@ -707,16 +704,18 @@ func TestAdversarial_GeneratesThePackageFromTheRevisedPRD(t *testing.T) {
 		submit("r2", "submit_prd_review", map[string]any{"findings": []any{}}),
 	}
 	turns = append(turns, generation(t, artifacts)...)
+	// Two clean rounds of the plan's review converge within the two allowed.
+	turns = append(turns, cleanReview("submit_plan_review"), cleanReview("submit_plan_review"))
 	t.Cleanup(cli.SetProvider(faux.New(turns...)))
 
 	dir := goRepo(t)
 	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full",
-		"--adversarial", "--adversarial-rounds", "2", "build the test feature")
+		"--adversarial-rounds", "2", "build the test feature")
 	if code != cli.ExitOK || env.Result == nil {
 		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
 	}
 	if got := strings.Join(phaseNames(env), ","); got !=
-		"prd,prd_review,prd_revision,prd_review,generate:requirements,generate:tasks" {
+		"prd,prd_review,prd_revision,prd_review,generate:requirements,generate:tasks,plan_review,plan_review" {
 		t.Errorf("phases = %v", got)
 	}
 	r := env.Result
@@ -751,11 +750,12 @@ func TestAdversarial_AReviewStoppedByTheBudgetKeepsThePackage(t *testing.T) {
 		expensive,
 	}
 	turns = append(turns, generation(t, artifacts)...)
+	turns = append(turns, cleanReview("submit_plan_review"))
 	t.Cleanup(cli.SetProvider(faux.New(turns...)))
 
 	dir := goRepo(t)
 	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full",
-		"--budget", "1", "--adversarial", "build the test feature")
+		"--budget", "1", "build the test feature")
 	if code != cli.ExitOK || env.Result == nil {
 		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
 	}
@@ -822,7 +822,7 @@ func runAgainstSteering(t *testing.T, steering string) (envelope.SpecEnvelope, s
 	if err := os.WriteFile(filepath.Join(dir, ".specs", "steering.md"), []byte(steering), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "build the test feature")
+	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "--non-adversarial", "build the test feature")
 	if code != cli.ExitOK || env.Result == nil || !env.Result.Validation.Valid {
 		t.Fatalf("code %d: %+v\n%s", code, env.Error, stderr)
 	}
@@ -909,15 +909,17 @@ func revisionAnswer(id, disposition string, fields map[string]any) map[string]an
 	return a
 }
 
-// adversarialRun runs spec end to end on the scripted model with the review,
-// and returns the result and the model.
+// adversarialRun runs spec end to end on the scripted model with the PRD's
+// review, and clean reviews of the plan, and returns the result and the model.
 func adversarialRun(t *testing.T, dir string, rounds string, review ...faux.Turn) (envelope.SpecEnvelope, *faux.Provider) {
 	t.Helper()
 	body, artifacts := fixture(t)
 	turns := append([]faux.Turn{submit("p1", "submit_prd", map[string]any{"spec_name": "test_feature", "title": "Test Feature", "body": body})}, review...)
-	model := faux.New(append(turns, generation(t, artifacts)...)...)
+	// Two clean rounds of the plan's review converge, whatever the limit.
+	turns = append(append(turns, generation(t, artifacts)...), cleanReview("submit_plan_review"), cleanReview("submit_plan_review"))
+	model := faux.New(turns...)
 	t.Cleanup(cli.SetProvider(model))
-	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "--adversarial", "--adversarial-rounds", rounds,
+	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "--adversarial-rounds", rounds,
 		"build the test feature")
 	if code != cli.ExitOK || env.Result == nil || !env.Result.Validation.Valid {
 		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
@@ -950,7 +952,7 @@ func TestAdversarial_TwoConsecutiveCleanRoundsConverge(t *testing.T) {
 		t.Errorf("clean = %v; want false, true, true", got)
 	}
 	if got := strings.Join(phaseNames(env), ","); got !=
-		"prd,prd_review,prd_revision,prd_review,prd_revision,prd_review,generate:requirements,generate:tasks" {
+		"prd,prd_review,prd_revision,prd_review,prd_revision,prd_review,generate:requirements,generate:tasks,plan_review,plan_review" {
 		t.Errorf("phases = %v; want no revision for the third round", got)
 	}
 	if !strings.Contains(env.Summary, "review: 3 rounds, 2 findings, 2 fixed") {
@@ -1067,7 +1069,8 @@ func TestAdversarialPlan_GroundsAPathThatIsNotThere(t *testing.T) {
 	revised := planArtifacts(t, artifacts)
 	task2 := revised["tasks"]["tasks"].([]any)[1].(map[string]any)
 	task2["touches"] = []any{"go.mod"}
-	turns := []faux.Turn{submit("p1", "submit_prd", map[string]any{"spec_name": "test_feature", "title": "Test Feature", "body": body})}
+	turns := []faux.Turn{submit("p1", "submit_prd", map[string]any{"spec_name": "test_feature", "title": "Test Feature", "body": body}),
+		cleanReview("submit_prd_review")}
 	turns = append(turns, generation(t, artifacts)...)
 	turns = append(turns,
 		submit("r1", "submit_plan_review", map[string]any{"findings": []any{map[string]any{
@@ -1082,7 +1085,7 @@ func TestAdversarialPlan_GroundsAPathThatIsNotThere(t *testing.T) {
 	t.Cleanup(cli.SetProvider(model))
 
 	dir := goRepo(t)
-	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "--adversarial-plan", "build the test feature")
+	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "build the test feature")
 	if code != cli.ExitOK || env.Result == nil || !env.Result.Validation.Valid {
 		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
 	}
@@ -1193,6 +1196,7 @@ func TestAdversarialPlan_ASplitReviewsEachScopesPlan(t *testing.T) {
 		for _, step := range afspec.GenerationSteps {
 			m.routes["submit_"+string(step)+"|"+s] = faux.New(submit("g"+id+string(step), "submit_"+string(step), relabelled(artifacts[step], id)))
 		}
+		m.routes["submit_prd_review|"+s] = faux.New(cleanReview("submit_prd_review"))
 		m.routes["submit_plan_review|"+s] = faux.New(submit("r"+id, "submit_plan_review", map[string]any{"findings": []any{}}))
 	}
 	var prdCalls atomic.Int32
@@ -1214,9 +1218,14 @@ func TestAdversarialPlan_ASplitReviewsEachScopesPlan(t *testing.T) {
 	t.Cleanup(cli.SetProvider(m))
 
 	dir := goRepo(t)
-	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "--adversarial-plan", "build the widgets")
+	code, env, stderr := runSpec(t, "--dir", dir, "--repo-map-tokens", "0", "--detail", "full", "build the widgets")
 	if code != cli.ExitOK || env.Result == nil {
 		t.Fatalf("code = %d: %+v\n%s", code, env.Error, stderr)
+	}
+	for _, w := range env.Warnings {
+		if w.Code == envelope.WarnPRDReviewIncomplete {
+			t.Errorf("a PRD review did not finish: %s", w.Message)
+		}
 	}
 	pkgs := append([]envelope.Package{env.Result.Package}, env.Result.FollowOnSpecs...)
 	if len(pkgs) != 3 {
@@ -1232,21 +1241,21 @@ func TestAdversarialPlan_ASplitReviewsEachScopesPlan(t *testing.T) {
 	}
 }
 
-// A preflight prices the plan review — two phases per allowed round — and
-// names its phases' models, without a model call.
+// A preflight prices both reviews — two phases per allowed round each — and
+// names their phases' models, without a model call.
 func TestPreflight_PricesThePlanReview(t *testing.T) {
 	cleanEnv(t)
 	t.Setenv("ANTHROPIC_API_KEY", "test-key")
 	model := faux.New()
 	t.Cleanup(cli.SetProvider(model))
 	dir := goRepo(t)
-	code, env := runSpecRaw(t, "--preflight", "--dir", dir, "--adversarial-plan", "--adversarial-rounds", "3", idea)
+	code, env := runSpecRaw(t, "--preflight", "--dir", dir, "--adversarial-rounds", "3", idea)
 	if code != cli.ExitOK {
 		t.Fatalf("code = %d: %v", code, env)
 	}
 	res, _ := env["result"].(map[string]any)
-	if est, ok := res["estimate"].(map[string]any); !ok || est["phases"] != float64(3+6) {
-		t.Errorf("estimate = %v; want the three generating phases and six for the plan review", res["estimate"])
+	if est, ok := res["estimate"].(map[string]any); !ok || est["phases"] != float64(3+6+6) {
+		t.Errorf("estimate = %v; want the three generating phases and six for each review", res["estimate"])
 	}
 	detail := ""
 	for _, c := range res["preflight"].([]any) {
@@ -1254,7 +1263,8 @@ func TestPreflight_PricesThePlanReview(t *testing.T) {
 			detail, _ = check["detail"].(string)
 		}
 	}
-	for _, want := range []string{"requirements claude-sonnet-5-5/high", "plan_review claude-sonnet-5-5/high", "plan_revision claude-sonnet-5-5/high"} {
+	for _, want := range []string{"requirements claude-sonnet-5-5/high", "prd_review ", "prd_revision ",
+		"plan_review claude-sonnet-5-5/high", "plan_revision claude-sonnet-5-5/high"} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("phase_models %q lacks %q", detail, want)
 		}

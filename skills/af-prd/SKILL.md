@@ -263,8 +263,8 @@ decision, an intent, ids that resolve.
   on a branch of its own, as the repository's instructions say.
 
 Do not run `spec` itself unless the person asks: it is an unattended model
-run that costs money, and they may want to read the PRD first or add
-`--architecture` or `--adversarial`.
+run that costs money, and they may want to read the PRD first, add
+`--architecture`, or skip the adversarial reviews with `--non-adversarial`.
 
 ## Never
 
@@ -306,7 +306,7 @@ run that costs money, and they may want to read the PRD first or add
   ```sh
   spec .specs/prd/NN-name.prd.json                  # generate the package
   spec .specs/prd/NN-name.prd.json --architecture   # and its architecture.md
-  spec .specs/prd/NN-name.prd.json --adversarial    # review the PRD adversarially first
+  spec .specs/prd/NN-name.prd.json --non-adversarial  # skip the reviews of the PRD and the plan
   speca <NN>                                        # then: the package's state and verdict
   {{invoke af-impl}} <NN>                           # and implement it
   ```

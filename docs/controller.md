@@ -27,14 +27,16 @@ and [`skills/af-impl/references/rework.md`](../skills/af-impl/references/rework.
 | `--no-activate` | | Leaves a package that validates in `draft`; the report and the result's `activate_with` name the call that activates it, `speca <NN> --status active`. |
 | `--defect` | `--unattended` | The input describes a fault in existing behaviour: the run writes a `lite` package of exactly one requirement, at most 8 criteria and at most 2 tasks, and writes no test and changes no source file. |
 | `--findings <file>` | `--unattended`, a draft package as input | Revises the draft from the findings in `<file>` (below) and answers each one. |
+| `--non-adversarial` | | Skips the adversarial review of the plan by a fresh subagent, which every run otherwise does before activation; the result's `escalated` is then `[]`. |
 
 `--number`, `--no-activate` and `--defect` combine with `--unattended` and
 with each other. `--number` and `--no-activate` also work in a watched run,
 where a refusal is said in the session and no result file is written.
 `--defect` and `--findings` belong to the unattended mode: given without
 `--unattended`, the skill says `<argument> needs --unattended` and does
-nothing.
-`af-spec` run without any of these arguments behaves as it always has.
+nothing. `--non-adversarial` works with every argument, in either mode.
+`af-spec` run without any of these arguments writes the package in a watched
+session and reviews its plan before activating it.
 
 The input of an unattended run is a path to a text file holding the idea, a
 path to a PRD, a path to a PRD document (`NN-name.prd.json`), or a draft

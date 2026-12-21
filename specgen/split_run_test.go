@@ -610,7 +610,7 @@ func TestRun_APackageFailingDuringTheNextPRDStopsTheSplit(t *testing.T) {
 // resumes.
 func TestRun_ASplitStopsBetweenScopesAtTheTotalBudget(t *testing.T) {
 	for _, adversarial := range []bool{false, true} {
-		t.Run(map[bool]string{false: "plain", true: "with --adversarial"}[adversarial], func(t *testing.T) {
+		t.Run(map[bool]string{false: "plain", true: "with Adversarial"}[adversarial], func(t *testing.T) {
 			ws := newWorkspace(t)
 			a := splitAuthor(t)
 			a.artifactCost = map[afspec.GenerationStep]float64{afspec.StepTasks: 0.30}

@@ -1,9 +1,9 @@
 # The review
 
-What `af-spec` §9 runs when the person asks for a review: an adversarial
-review of the plan by a fresh subagent, then your answer to every finding.
-It is the session's form of `spec --adversarial-plan`, held to the same
-rubrics and the same four answers.
+What `af-spec` §9 runs on every run unless `--non-adversarial` is given: an
+adversarial review of the plan by a fresh subagent, then your answer to every
+finding. It is the session's form of `spec`'s plan review, which `spec` also
+runs by default, held to the same rubrics and the same four answers.
 
 ## Why a fresh subagent
 
