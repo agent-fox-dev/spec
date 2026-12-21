@@ -130,7 +130,7 @@ Each step is **implement the next package**:
 The loop ends with exit code 0 when no package is open (`all_done`), or once
 `--max` packages have landed in this run. When packages are open and none can
 start, because each waits on a dependency that is not finished or does not
-load, it stops with exit code 1 at stage `waiting`, and `result.waiting` gives
+load, or is superseded by an active or sealed package and not yet retired, it stops with exit code 1 at stage `waiting`, and `result.waiting` gives
 each package's reason as `speca --next` words it; when the dependencies form a
 cycle it stops at stage `graph`, naming the cycle. A working tree that is not
 clean, a base branch that cannot be checked out or pulled, and a missing `git`

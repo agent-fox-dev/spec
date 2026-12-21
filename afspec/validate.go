@@ -1265,9 +1265,10 @@ func firstDifferingLine(want, got []byte) (int, bool) {
 // dependency exists, the dependency graph is acyclic, and each dependency edge
 // between two packages that have execution paths is reflected by a shared
 // actor in their paths (error). A dependency on a package with a higher
-// number is a warning (ADR 29). A criterion amends only a criterion of a
-// package it depends on, or of one of the archived packages, which only that
-// rule reads (error).
+// number is a warning (ADR 29), and so is a package that an active or sealed
+// package supersedes and that was not retired. A criterion amends only a
+// criterion of a package it depends on, or of one of the archived packages,
+// which only that rule reads (error).
 //
 // The v2 glossary comparison is gone with the glossary; the v1 external-API
 // signature and return-contract comparisons were gone before it.
@@ -1296,6 +1297,7 @@ func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec)
 	}
 
 	warnings = append(warnings, dependencyOrderRule(specs, specByID)...)
+	warnings = append(warnings, supersededRule(specs)...)
 
 	moreErrs, moreWarns := handoffRules(specs, specByID, graph)
 	errors, warnings = append(errors, moreErrs...), append(warnings, moreWarns...)
@@ -1370,6 +1372,35 @@ func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec)
 	}
 
 	return ValidationResult{Valid: len(errors) == 0, Errors: errors, Warnings: warnings}
+}
+
+// CheckSupersededNotRetired is the check of the warning that a package an
+// active or sealed package supersedes is still under the spec root, not
+// retired.
+const CheckSupersededNotRetired = "cross_spec_superseded_not_retired"
+
+// supersededRule warns about each package that an active or sealed package
+// names in its supersedes and that was not retired: its status is not
+// superseded or archived. It is a warning of the old package, whose status is
+// what needs changing, on prd.md. Nothing chooses such a package to be
+// implemented, so it is never an error.
+func supersededRule(specs []*Spec) []ValidationEntry {
+	var warns []ValidationEntry
+	replacers := supersededBy(specs)
+	for _, s := range specs {
+		by := replacers[s.SpecID]
+		if by == nil || by == s || s.Status == string(PrdFrontmatterV3JsonStatusSuperseded) ||
+			s.Status == string(PrdFrontmatterV3JsonStatusArchived) {
+			continue
+		}
+		warns = append(warns, ValidationEntry{
+			Category: "integrity", Check: CheckSupersededNotRetired,
+			Artifact: "prd.md", EntityID: s.SpecID,
+			Message: fmt.Sprintf("spec %s (%s) supersedes spec %s, which is still %s; retire it with %s",
+				by.SpecID, by.Status, s.SpecID, s.Status, retireCalls(s.SpecID, s.Status, by.SpecID)),
+		})
+	}
+	return warns
 }
 
 // CheckDependencyOrder is the check of the warning that a package depends on

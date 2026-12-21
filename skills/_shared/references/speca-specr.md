@@ -229,7 +229,10 @@ The rules across packages are: a dependency on a package that does not exist,
 a dependency cycle, and a dependency whose execution paths share no actor with
 this package's. A dependency on a package with a higher number is the warning
 `cross_spec_dependency_order`: the numbers are the order the packages are
-implemented in, so a dependency names an earlier package.
+implemented in, so a dependency names an earlier package. A package that an
+active or sealed package supersedes and that was not retired is the warning
+`cross_spec_superseded_not_retired`, and `speca --next` never chooses it; the
+warning names the calls that retire it, which are the owner's to make.
 
 A rule that fails is a defect in the spec, and the spec is not the
 implementer's to edit.

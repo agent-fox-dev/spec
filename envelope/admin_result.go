@@ -69,8 +69,8 @@ type AdminResult struct {
 type WaitingInfo struct {
 	SpecDir string   `json:"spec_dir" description:"the package directory, relative to --dir when inside it, absolute otherwise; runnable as the input of specr and speca"`
 	SpecID  string   `json:"spec_id,omitempty" description:"the spec id, from the PRD frontmatter; absent when the package did not load"`
-	WaitsOn []string `json:"waits_on,omitempty" description:"the spec ids of its dependencies that are not finished, or that no package under the spec root or archive/ has, in the order its tasks.json names them; absent when it waits on nothing but itself (it does not load, or is in another format version)"`
-	Reason  string   `json:"reason" description:"why it cannot start, in words: the dependencies it waits on, or that it does not load, or that it is in another format version"`
+	WaitsOn []string `json:"waits_on,omitempty" description:"the spec ids of its dependencies that are not finished, or that no package under the spec root or archive/ has, in the order its tasks.json names them; absent when it waits on nothing but itself (it does not load, is in another format version, or is superseded)"`
+	Reason  string   `json:"reason" description:"why it cannot start, in words: the dependencies it waits on, or the package that supersedes it and the calls that retire it, or that it does not load, or that it is in another format version"`
 }
 
 // MigratedInfo is one entry of AdminResult.Migrated: a package, and what the

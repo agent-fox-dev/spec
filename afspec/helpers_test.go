@@ -603,6 +603,25 @@ func pkgAt(t *testing.T, root, dirName, id string, state TaskState, deps ...stri
 	return dir
 }
 
+// replaces sets the status of the package in dir and the spec ids its PRD
+// says it supersedes, if any.
+func replaces(t *testing.T, dir, status string, ids ...string) {
+	t.Helper()
+	prd := filepath.Join(dir, "prd.md")
+	b, err := os.ReadFile(prd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := `status: "` + status + `"`
+	if len(ids) > 0 {
+		line += "\nsupersedes: [\"" + strings.Join(ids, `", "`) + "\"]"
+	}
+	text := strings.Replace(string(b), `status: "draft"`, line, 1)
+	if err := os.WriteFile(prd, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // rawProgress rewrites progress.json of the package in dir through edit, as
 // JSON, so that a test can write a value the artifact's types do not hold;
 // edit is given the list of task entries.

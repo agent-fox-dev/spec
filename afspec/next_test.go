@@ -42,6 +42,23 @@ func TestChooseNext_ChoosesTheFirstOpenPackageWhoseDependenciesAreFinished(t *te
 			pkgAt(t, root, "01_a", "01", TaskStateDone)
 			pkgAt(t, root, "02_b", "02", TaskStateDropped)
 		}, "", nil, true},
+		"a package an active package supersedes": {func(root string) {
+			pkgAt(t, root, "01_a", "01", TaskStatePending)
+			replaces(t, pkgAt(t, root, "02_b", "02", TaskStatePending), "active", "01")
+		}, "02_b", []string{"01_a"}, false},
+		"a package a sealed package supersedes": {func(root string) {
+			pkgAt(t, root, "01_a", "01", TaskStatePending)
+			replaces(t, pkgAt(t, root, "02_b", "02", TaskStateDone), "sealed", "01")
+			pkgAt(t, root, "03_c", "03", TaskStatePending, "02")
+		}, "03_c", []string{"01_a"}, false},
+		"only a superseded package left": {func(root string) {
+			pkgAt(t, root, "01_a", "01", TaskStatePending)
+			replaces(t, pkgAt(t, root, "02_b", "02", TaskStateDone), "sealed", "01")
+		}, "", []string{"01_a"}, false},
+		"a draft supersedes nothing yet": {func(root string) {
+			pkgAt(t, root, "01_a", "01", TaskStatePending)
+			replaces(t, pkgAt(t, root, "02_b", "02", TaskStatePending), "draft", "01")
+		}, "01_a", nil, false},
 		"a package that does not load": {func(root string) {
 			pkgAt(t, root, "01_a", "01", TaskStateDone)
 			copyDir(t, "testdata/malformed_json", filepath.Join(root, "02_bad"))
@@ -94,6 +111,37 @@ func TestChooseNext_SaysWhatAPackageWaitsOn(t *testing.T) {
 		if !strings.Contains(w.Reason, part) {
 			t.Errorf("reason %q does not say %q", w.Reason, part)
 		}
+	}
+}
+
+// A package that an active or sealed package supersedes waits for the calls
+// that retire it, as its own status allows them.
+func TestChooseNext_SaysHowToRetireASupersededPackage(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		calls  string
+	}{
+		{"draft", "speca 01_a --status archived"},
+		{"active", "speca 01_a --status sealed --force, then speca 01_a --status superseded --by 02"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			root := t.TempDir()
+			replaces(t, pkgAt(t, root, "01_a", "01", TaskStatePending), tc.status)
+			replaces(t, pkgAt(t, root, "02_b", "02", TaskStateDone), "sealed", "01")
+			c, err := ChooseNext(root, short)
+			if err != nil || len(c.Waiting) != 1 {
+				t.Fatalf("ChooseNext = %+v, %v", c, err)
+			}
+			w := c.Waiting[0]
+			if w.SpecID != "01" || w.WaitsOn != nil {
+				t.Errorf("waiting %+v; want 01 waiting on no dependency", w)
+			}
+			for _, part := range []string{"02_b (sealed) supersedes it", tc.calls} {
+				if !strings.Contains(w.Reason, part) {
+					t.Errorf("reason %q does not say %q", w.Reason, part)
+				}
+			}
+		})
 	}
 }
 

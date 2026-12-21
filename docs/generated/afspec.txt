@@ -79,6 +79,11 @@ const CheckDependencyOrder = "cross_spec_dependency_order"
     CheckDependencyOrder is the check of the warning that a package depends on
     one with a higher number.
 
+const CheckSupersededNotRetired = "cross_spec_superseded_not_retired"
+    CheckSupersededNotRetired is the check of the warning that a package
+    an active or sealed package supersedes is still under the spec root,
+    not retired.
+
 const DefaultSpecDirName = ".specs"
     DefaultSpecDirName is where spec packages live under the repository root.
 
@@ -900,11 +905,14 @@ func ChooseNext(specsDir string, display func(string) string) (NextChoice, error
     specsDir. They are ordered by the dependencies their tasks.json declare,
     ties broken by number, so that a package comes after every package it
     depends on; the next is the first in that order that is open (draft or
-    active, with a task pending or in progress) and whose every dependency
-    is finished (sealed, superseded or archived, with no task open, or under
-    archive/). display shows a package directory in the reasons and the result;
-    nil shows it as it is. A cycle among the packages is a *CycleError, and a
-    spec root that cannot be read a *SpecRootError.
+    active, with a task pending or in progress, and named in the supersedes of
+    no active or sealed package) and whose every dependency is finished (sealed,
+    superseded or archived, with no task open, or under archive/). A package
+    that an active or sealed package supersedes is never chosen: it waits for
+    the call that retires it, since implementing it would build again what its
+    replacement built. display shows a package directory in the reasons and the
+    result; nil shows it as it is. A cycle among the packages is a *CycleError,
+    and a spec root that cannot be read a *SpecRootError.
 
 type NextPackage struct {
 	Dir  string
@@ -1771,9 +1779,10 @@ func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec)
     dependency exists, the dependency graph is acyclic, and each dependency
     edge between two packages that have execution paths is reflected by a shared
     actor in their paths (error). A dependency on a package with a higher number
-    is a warning (ADR 29). A criterion amends only a criterion of a package it
-    depends on, or of one of the archived packages, which only that rule reads
-    (error).
+    is a warning (ADR 29), and so is a package that an active or sealed package
+    supersedes and that was not retired. A criterion amends only a criterion of
+    a package it depends on, or of one of the archived packages, which only that
+    rule reads (error).
 
     The v2 glossary comparison is gone with the glossary; the v1 external-API
     signature and return-contract comparisons were gone before it.

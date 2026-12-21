@@ -76,9 +76,12 @@ func (e *SpecRootError) Unwrap() error { return e.Err }
 // specsDir. They are ordered by the dependencies their tasks.json declare,
 // ties broken by number, so that a package comes after every package it
 // depends on; the next is the first in that order that is open (draft or
-// active, with a task pending or in progress) and whose every dependency is
-// finished (sealed, superseded or archived, with no task open, or under
-// archive/). display shows a package directory in the reasons and the
+// active, with a task pending or in progress, and named in the supersedes of
+// no active or sealed package) and whose every dependency is finished
+// (sealed, superseded or archived, with no task open, or under archive/). A
+// package that an active or sealed package supersedes is never chosen: it
+// waits for the call that retires it, since implementing it would build
+// again what its replacement built. display shows a package directory in the reasons and the
 // result; nil shows it as it is. A cycle among the packages is a *CycleError,
 // and a spec root that cannot be read a *SpecRootError.
 func ChooseNext(specsDir string, display func(string) string) (NextChoice, error) {
@@ -101,6 +104,23 @@ func ChooseNext(specsDir string, display func(string) string) (NextChoice, error
 			g.byID[spec.SpecID] = append(g.byID[spec.SpecID], i)
 		}
 		g.nodes = append(g.nodes, n)
+	}
+	var loaded []*Spec
+	for _, n := range g.nodes {
+		if n.spec != nil {
+			loaded = append(loaded, n.spec)
+		}
+	}
+	replacers := supersededBy(loaded)
+	for _, n := range g.nodes {
+		if n.spec != nil {
+			if by := replacers[n.spec.SpecID]; by != nil && by != n.spec {
+				n.replacedBy = by
+				for _, j := range g.byID[by.SpecID] {
+					n.replacedByDir = g.nodes[j].dir
+				}
+			}
+		}
 	}
 	order, cycle := g.order()
 	if cycle != nil {
@@ -225,6 +245,11 @@ type nextNode struct {
 	spec      *Spec // nil when the package did not load
 	loadError string
 	deps      []string
+	// replacedBy is the active or sealed package that names this one in its
+	// supersedes, and replacedByDir its directory; nil and empty when none
+	// does.
+	replacedBy    *Spec
+	replacedByDir string
 }
 
 // finished reports whether nothing is left to implement in the package. A
@@ -236,7 +261,40 @@ func (n *nextNode) finished() bool {
 
 // open reports whether the package is one to implement.
 func (n *nextNode) open() bool {
-	return n.spec != nil && !endsWork(n.spec.Status) && !n.spec.IsLegacy() && len(n.spec.OpenTasks()) > 0
+	return n.spec != nil && n.replacedBy == nil && !endsWork(n.spec.Status) && !n.spec.IsLegacy() && len(n.spec.OpenTasks()) > 0
+}
+
+// supersededBy maps the spec id of each package that an active or sealed
+// package among specs names in its supersedes to the first such package. A
+// draft supersedes nothing yet: its intent may still change.
+func supersededBy(specs []*Spec) map[string]*Spec {
+	out := map[string]*Spec{}
+	for _, s := range specs {
+		if s.Status != string(PrdFrontmatterV3JsonStatusActive) && s.Status != string(PrdFrontmatterV3JsonStatusSealed) {
+			continue
+		}
+		for _, id := range s.Supersedes {
+			if _, ok := out[id]; !ok && id != s.SpecID {
+				out[id] = s
+			}
+		}
+	}
+	return out
+}
+
+// retireCalls are the calls that retire the package at dir, whose status is
+// status, in favour of the one with the spec id by, as the lifecycle allows
+// them: a draft can only be archived, an active package is sealed first (by
+// force, since its tasks are open), and a sealed one is superseded.
+func retireCalls(dir, status, by string) string {
+	supersede := fmt.Sprintf("speca %s --status superseded --by %s", dir, by)
+	switch status {
+	case string(PrdFrontmatterV3JsonStatusDraft):
+		return fmt.Sprintf("speca %s --status archived", dir)
+	case string(PrdFrontmatterV3JsonStatusActive):
+		return fmt.Sprintf("speca %s --status sealed --force, then %s", dir, supersede)
+	}
+	return supersede
 }
 
 // nextGraph is the packages under the spec root and the dependencies between
@@ -350,6 +408,11 @@ func (g *nextGraph) waiting(i int) (WaitingPackage, bool) {
 		return w, false
 	}
 	w.SpecID = n.spec.SpecID
+	if by := n.replacedBy; by != nil {
+		w.Reason = fmt.Sprintf("%s (%s) supersedes it, so implementing it would build again what that package built; "+
+			"retire it with %s", n.replacedByDir, by.Status, retireCalls(n.dir, n.spec.Status, by.SpecID))
+		return w, true
+	}
 	if n.spec.IsLegacy() {
 		w.Reason = fmt.Sprintf("it is format version %d, whose tasks speca does not read; speca %s --migrate converts a version 2 package",
 			n.spec.SchemaVersion, n.dir)

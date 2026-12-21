@@ -260,6 +260,13 @@ spec root as it is then, before it activates the package. Of what that finds it 
   one for each of its dependencies on a package with a higher number, since
   the numbers are the order the packages are implemented in
   ([ADR 29](adr/29-number-packages-in-implementation-order.md));
+- the `cross_spec_superseded_not_retired` warning tagged with it, on
+  `prd.md`: an active or sealed package names it in its `supersedes`, and its
+  own status is still `draft`, `active` or `sealed`. The message names the
+  calls that retire it, as the lifecycle allows them: `--status archived` for
+  a draft; `--status sealed --force`, then `--status superseded --by <id>`, for
+  an active package; `--status superseded --by <id>` for a sealed one
+  ([ADR 44](adr/44-never-choose-a-superseded-package-as-the-next.md));
 - the dependency cycle, which names no package, when the package has an edge
   in the graph — one from it or to it — since a package with no edge cannot be
   on a cycle.
@@ -397,13 +404,18 @@ The packages under the spec root are put in **dependency order**: each after
 every package it depends on, and of the packages that could come next, the
 first in number order. `next_spec` is the first open package in that order
 whose every dependency is finished. So the next package is not always the
-lowest-numbered open one: `01` that depends on `03` comes after `03`.
+lowest-numbered open one: `01` that depends on `03` comes after `03`. A package
+that an active or sealed package names in its `supersedes` is never the next:
+implementing it would build again what its replacement built. It is listed in
+`waiting` until it is retired, with the calls that retire it
+([ADR 44](adr/44-never-choose-a-superseded-package-as-the-next.md)). A draft's
+`supersedes` does not count yet.
 
 | Field | Meaning |
 |---|---|
 | `next_spec` | the package to implement now, as an entry of `--list` (`spec_dir`, `spec_id`, `spec_name`, `title`, `status`, `valid`, `task_counts`, `next_task`); absent when there is none. It is chosen whether or not it validates: `valid` is there to say |
 | `all_done` | `true` when nothing is left to implement: no package under the spec root is open, and every one of them loads as version 3. Always written. `false` with no `next_spec` means every open package waits on something |
-| `waiting` | in number order, every package under the spec root that is open but has a dependency that is not finished, every one that does not load, and every one in another format version that is not finished, each with `spec_dir`, `spec_id` (absent when it did not load), `waits_on` (the ids of its dependencies that are not finished, in the order its `tasks.json` names them) and `reason`, which says of each such id whether its package is open or missing from the spec root and `archive/` altogether. `[]` when there are none |
+| `waiting` | in number order, every package under the spec root that is open but has a dependency that is not finished, every one that an active or sealed package supersedes, every one that does not load, and every one in another format version that is not finished, each with `spec_dir`, `spec_id` (absent when it did not load), `waits_on` (the ids of its dependencies that are not finished, in the order its `tasks.json` names them) and `reason`, which says of each such id whether its package is open or missing from the spec root and `archive/` altogether, or names the package that supersedes it and the calls that retire it. `[]` when there are none |
 
 There are three outcomes, all exit 0: a `next_spec`; `all_done` true; or
 neither, and `waiting` says what holds every open package. A package that does
