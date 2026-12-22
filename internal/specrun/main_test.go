@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -117,16 +119,31 @@ func TestMain_TakesUpAStalledPackageWhenStartedAgain(t *testing.T) {
 	}
 }
 
-// A package lands with one labelled issue, one unlabelled, and a trailer:
-// specrun has created the scheme, leaves the labelled issue alone, makes the
-// unlabelled one a deviation with a comment, and files the trailer's counts
-// in the ledger.
+// A package lands with one labelled issue, one unlabelled, and a trailer,
+// after a review whose binding finding a rework fixed and a second, clean
+// review: specrun has created the scheme, leaves the labelled issue alone,
+// makes the unlabelled one a deviation with a comment, merges the work
+// branch's last tip and deletes it, opens the issue of the result's open
+// item, and files the trailer's counts, the review rounds and what each
+// session spent in the ledger.
 func TestMain_FilesTheIssuesAndTheTrailerOfALandedPackage(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
+	f.stubClock(time.Minute)
 	labelled := f.forge.add("01_a: a minor slip", "open", "af:defect", "af:severity-minor", "af:from-01")
 	bare := f.forge.add("01_a: no caller", "open")
-	f.plan(t, landWith(t, `{"gate":{"full":{"runs":3,"seconds":412.5,"reused":1},"task":{"runs":9,"seconds":95,"reused":0},"baseline_full_seconds":130.2,"last_full_seconds":141},"open_items":{"opened":{"defect:minor":1,"deviation":1},"closed":{},"passed_on":{},"reclassified":{}}}`))
+	bash := func(command string, subagent bool) map[string]any {
+		return map[string]any{"name": "Bash", "command": command, "subagent": subagent}
+	}
+	implement := landWith(t, `{"gate":{"full":{"runs":3,"seconds":412.5,"reused":1},"task":{"runs":9,"seconds":95,"reused":0},"baseline_full_seconds":130.2,"last_full_seconds":141},"open_items":{"opened":{"defect:minor":1,"deviation":1},"closed":{},"passed_on":{},"reclassified":{}}}`)
+	maps.Copy(implement["writes"].(map[string]any), withOpenItems(untestedItem("an untested branch")))
+	implement["tools"] = []any{bash("speca .specs/01_a --task 1 --state in_progress", false), bash("go test ./... && git commit -m x", false),
+		map[string]any{"name": "Read"}, map[string]any{"name": "Edit", "subagent": true}, bash("git status", true)}
+	finds := reviewing(reviewFinding("f1", true, "REQ-1.1"))
+	finds["tools"] = []any{bash("specr 01 --markdown-file /tmp/x.md", false), map[string]any{"name": "Read"}}
+	rework := reworking(map[string]any{}, "commit", "push")
+	rework["tools"] = []any{bash("git push", false)}
+	f.plans(t, map[string]any{"runs": []any{implement}, "review": []any{finds, reviewing()}, "rework": []any{rework}})
 	if _, code, stderr := runMain(t, "--max", "1"); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr)
 	}
@@ -148,12 +165,46 @@ func TestMain_FilesTheIssuesAndTheTrailerOfALandedPackage(t *testing.T) {
 	if c := f.forge.comments[bare]; len(c) != 1 || !strings.Contains(c[0], "incomplete-labels") || !strings.Contains(c[0], base) {
 		t.Errorf("comments %q", c)
 	}
+
+	merge := f.originTip(t, "main")
+	parents := strings.Fields(git(t, f.origin, "log", "-1", "--format=%P", merge))
+	body := git(t, f.origin, "log", "-1", "--format=%B", merge)
+	if len(parents) != 2 || git(t, f.origin, "log", "-1", "--format=%s", parents[1]) != "work on .specs/01_a" {
+		t.Errorf("origin's main is %s with parents %v; want the merge of the rework's commit", merge, parents)
+	}
+	if !strings.Contains(body, "AF-Run: {") || !strings.Contains(body, "Reviews: 2, binding findings: [1, 0]") {
+		t.Errorf("the merge commit's message:\n%s", body)
+	}
+	if b := git(t, f.origin, "branch", "--list", "specrun/01_a"); b != "" {
+		t.Errorf("origin keeps %s", b)
+	}
+	var filed []string
+	for _, is := range f.forge.issues {
+		if is.Title == "01_a: an untested branch" && is.State == "open" {
+			filed = append(filed, strings.Join(f.forge.labelsOf(is.Number), ","))
+		}
+	}
+	if len(filed) != 1 || !strings.Contains(filed[0], "af:untested") || !strings.Contains(filed[0], "af:from-01") {
+		t.Errorf("the open item's issues, by labels: %v; want one, af:untested and af:from-01", filed)
+	}
+
 	l := f.ledgerLines(t)[0]
 	gate, _ := l["gate"].(map[string]any)
 	full, _ := gate["full"].(map[string]any)
 	if l["outcome"] != "landed" || full["runs"] != 3.0 || l["open_items"] == nil {
 		t.Errorf("ledger line %v", l)
 	}
+	if l["review_rounds"] != 2.0 || fmt.Sprint(l["binding_findings"]) != "[1 0]" || l["rework_rounds"] != 1.0 {
+		t.Errorf("review_rounds %v, binding_findings %v, rework_rounds %v; want 2, [1 0], 1", l["review_rounds"], l["binding_findings"], l["rework_rounds"])
+	}
+	counted := func(kind string, calls, speca, specr, git, issue float64) map[string]any {
+		return map[string]any{"kind": kind, "minutes": 1.0, "tool_calls": calls, "speca": speca, "specr": specr, "git": git, "issue": issue}
+	}
+	want := []any{counted("implement", 5, 1, 0, 2, 0), counted("review", 2, 0, 1, 0, 0), counted("rework", 1, 0, 0, 1, 0), counted("review", 0, 0, 0, 0, 0)}
+	if !reflect.DeepEqual(l["sessions"], want) {
+		t.Errorf("sessions %v;\nwant %v", l["sessions"], want)
+	}
+	matchesLedger(t, l)
 }
 
 // A package lands with a data-loss defect and an item awaiting a package

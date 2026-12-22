@@ -753,6 +753,14 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),
 		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
 		ClaudeSessionID: st.sessionID, ResumedFrom: resumedFrom}
+	reviews, reworks := len(st.binding), st.reworks
+	line.ReviewRounds, line.BindingFindings, line.ReworkRounds = &reviews, st.binding, &reworks
+	line.Sessions = r.measured(st)
+	if run := r.state.Running; run != nil {
+		// Counted in this line, the sessions are in no later one.
+		run.Sessions = nil
+		r.saveState()
+	}
 	line.withEvidence(check)
 	short := ""
 	var labelErr, issuesErr error

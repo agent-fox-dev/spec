@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/agent-fox-dev/aflib/envelope"
 	"github.com/agent-fox-dev/spec/afspec"
 )
 
@@ -64,6 +66,10 @@ type pkgStep struct {
 	unresolved []finding
 	// reworkItems are the open items of each rework the step took.
 	reworkItems [][]openItem
+	// sessions are the step's sessions no ledger line has counted, and
+	// reworks the reworks it has run.
+	sessions []sessionRecord
+	reworks  int
 }
 
 // newPkgStep is the step that implements the package in dir, named name.
@@ -77,7 +83,7 @@ func (r *run) newPkgStep(dir, name string) *pkgStep {
 // its earlier phases gave. A step whose implementing result can no longer be
 // read is taken up from its start: af-impl finds its finished tasks done.
 func (st *pkgStep) takeUp(run *runningStep) {
-	st.since = run.Head
+	st.since, st.sessions, st.reworks = run.Head, run.Sessions, run.ReworkRounds
 	if run.Phase == phaseImplement || run.Files == nil {
 		return
 	}
@@ -95,6 +101,41 @@ func (st *pkgStep) takeUp(run *runningStep) {
 		}
 		st.back = back
 	}
+}
+
+// stepSession runs a session of the step, of the kind, and records it with
+// its minutes by the clock, at once, so that a run cut short loses none.
+func (r *run) stepSession(st *pkgStep, kind, name, prompt string) (outcome, string) {
+	if kind == phaseRework {
+		st.reworks++
+	}
+	start := r.host.now().UTC().Truncate(time.Second)
+	o, reason := r.runSession(name, prompt)
+	end := r.host.now().UTC().Truncate(time.Second)
+	st.sessions = append(st.sessions, sessionRecord{Kind: kind, Stream: filepath.Join(r.runDir, name+".jsonl"), Minutes: end.Sub(start).Minutes()})
+	if run := r.state.Running; run != nil {
+		run.Sessions, run.ReworkRounds = st.sessions, st.reworks
+		r.saveState()
+	}
+	return o, reason
+}
+
+// measured are the ledger's measures of the step's sessions, each read from
+// its stream; a stream that cannot be read leaves its session's counts out,
+// with a warning.
+func (r *run) measured(st *pkgStep) []sessionLine {
+	lines := make([]sessionLine, len(st.sessions))
+	for i, s := range st.sessions {
+		lines[i] = sessionLine{Kind: s.Kind, Minutes: s.Minutes}
+		c, err := measureStream(s.Stream)
+		if err != nil {
+			r.warn(warnSessionUnmeasured, envelope.SeverityLow, "ledger",
+				fmt.Sprintf("the stream %s of %s's %s session could not be read: %v; its ledger line has no tool calls for it", s.Stream, st.subject, s.Kind, err))
+			continue
+		}
+		lines[i].ToolCalls, lines[i].Speca, lines[i].Specr, lines[i].Git, lines[i].Issue = &c.ToolCalls, &c.Speca, &c.Specr, &c.Git, &c.Issue
+	}
+	return lines
 }
 
 // enter records the phase the step begins, with what it needs to be taken
@@ -320,7 +361,7 @@ func (r *run) reworkPhase(st *pkgStep, round int, findings []finding) ([]finding
 	st.findingsPath, st.reworkResult = file, result
 	r.enter(st, phaseRework)
 	prompt := fmt.Sprintf("/af-impl %s --rework %s --base %s --unattended --result %s", st.dir, file, r.base, result)
-	o, reason := r.runSession(name, prompt)
+	o, reason := r.stepSession(st, phaseRework, name, prompt)
 	if reason != "" {
 		return nil, reason
 	}
@@ -415,7 +456,7 @@ func (r *run) remoteTip(branch string) (string, error) {
 // effect.
 func (r *run) implementPhase(st *pkgStep) (reason, detail string) {
 	prompt := fmt.Sprintf("/af-impl %s --no-merge --external-review --unattended --result %s", st.dir, st.resultPath)
-	o, reason := r.runSession(st.name, prompt)
+	o, reason := r.stepSession(st, phaseImplement, st.name, prompt)
 	st.sessionID = o.sessionID
 	if reason != "" {
 		return reason, ""
@@ -499,7 +540,7 @@ func (r *run) reviewPhase(st *pkgStep, round int) (*implResult, string) {
 	before, _ := worktreeOf(r.root)
 	prompt := fmt.Sprintf("/af-impl %s --review --base %s --findings %s --result %s --run-result %s",
 		st.dir, r.base, findings, result, st.resultPath)
-	o, reason := r.runSession(name, prompt)
+	o, reason := r.stepSession(st, phaseReview, name, prompt)
 	if reason != "" {
 		return nil, reason
 	}

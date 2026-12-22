@@ -77,12 +77,25 @@ type runningStep struct {
 	// branch's tip the landing merges; BindingFindings is the binding count
 	// of each review so far, and ReworkItems the open items of each rework.
 	// A step written by a specrun that records no phase has none of them.
-	Phase           string       `json:"phase,omitempty"`
-	Round           int          `json:"round,omitempty"`
-	Files           *stepFiles   `json:"files,omitempty"`
-	WorkTip         string       `json:"work_tip,omitempty"`
-	BindingFindings []int        `json:"binding_findings,omitempty"`
-	ReworkItems     [][]openItem `json:"rework_items,omitempty"`
+	// Sessions are the step's sessions no ledger line has counted yet,
+	// and ReworkRounds the reworks the step has run.
+	Sessions        []sessionRecord `json:"sessions,omitempty"`
+	ReworkRounds    int             `json:"rework_rounds,omitempty"`
+	Phase           string          `json:"phase,omitempty"`
+	Round           int             `json:"round,omitempty"`
+	Files           *stepFiles      `json:"files,omitempty"`
+	WorkTip         string          `json:"work_tip,omitempty"`
+	BindingFindings []int           `json:"binding_findings,omitempty"`
+	ReworkItems     [][]openItem    `json:"rework_items,omitempty"`
+}
+
+// sessionRecord is a session of an implement step: its kind (implement,
+// review or rework), the file its stream went to, and its minutes by the
+// clock.
+type sessionRecord struct {
+	Kind    string  `json:"kind"`
+	Stream  string  `json:"stream"`
+	Minutes float64 `json:"minutes"`
 }
 
 // stepFiles are the result files of an implement step: the implementing

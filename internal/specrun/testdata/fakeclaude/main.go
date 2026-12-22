@@ -21,6 +21,9 @@ import (
 // trailer is the paragraph the merge commit of this start ends with.
 var trailer string
 
+// stream is the file specrun saves the session's stream to.
+var stream string
+
 // script is one plan per start; a start past the last uses the last. The
 // implementing sessions of a package follow the runs, and its review and
 // rework sessions, the reconcile and the repair sessions follow plans of
@@ -82,6 +85,33 @@ type run struct {
 	// Findings are what a review finds, written at the path after
 	// --findings when there is at least one; its result counts them.
 	Findings []map[string]any `json:"findings"`
+	// Tools are tool calls the session prints after its events, in the
+	// shape of testdata/stream-sample.jsonl.
+	Tools []tool `json:"tools"`
+}
+
+// tool is a tool call of a session: the tool, the command of a Bash call,
+// and whether a subagent made it.
+type tool struct {
+	Name     string `json:"name"`
+	Command  string `json:"command"`
+	Subagent bool   `json:"subagent"`
+}
+
+// printTool prints the call as the n-th tool_use event of the session.
+func printTool(n int, t tool) {
+	input := map[string]any{}
+	if t.Command != "" {
+		input["command"] = t.Command
+	}
+	event := map[string]any{"type": "assistant", "parent_tool_use_id": nil, "session_id": "fake",
+		"message": map[string]any{"id": fmt.Sprintf("msg_fake%d", n), "type": "message", "role": "assistant", "model": "fake",
+			"content": []any{map[string]any{"type": "tool_use", "id": fmt.Sprintf("toolu_fake%d", n), "name": t.Name, "input": input}}}}
+	if t.Subagent {
+		event["parent_tool_use_id"], event["agent_id"] = "toolu_fake_agent", "fake_agent"
+	}
+	b, _ := json.Marshal(event)
+	fmt.Println(string(b))
 }
 
 // record is one line of the record file: the start's command line, where it
@@ -158,12 +188,20 @@ func main() {
 		time.Sleep(time.Duration(r.EventGapMS) * time.Millisecond)
 		fmt.Printf(`{"type":"assistant","n":%d}`+"\n", i+1)
 	}
+	for i, t := range r.Tools {
+		printTool(i+1, t)
+	}
 	fields := strings.Fields(prompt)
 	specDir := ""
 	if len(fields) > 1 {
 		specDir = fields[1]
 	}
 	trailer = r.Trailer
+	if result := after(fields, "--result"); result != "" {
+		// specrun saves the stream of the session named for its result
+		// beside it: <name>-result.json, <name>.jsonl.
+		stream = strings.TrimSuffix(result, "-result.json") + ".jsonl"
+	}
 	for _, a := range r.Actions {
 		act(a, specDir)
 	}
@@ -338,6 +376,8 @@ func act(action, specDir string) {
 		branch = "feature/" + spec.SpecID + "-" + spec.SpecName
 	}
 	switch action {
+	case "delete_stream":
+		_ = os.Remove(stream)
 	case "branch":
 		git("switch", "-q", "-c", branch)
 	case "checkout":

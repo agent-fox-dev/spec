@@ -819,6 +819,13 @@ func TestLoop_StopsWhenFindingsOutlastTheReworkRounds(t *testing.T) {
 			if tip := f.originTip(t, "specrun/01_a"); tip != reviews[len(reviews)-1].Head {
 				t.Errorf("origin's specrun/01_a is at %s; want the last reviewed tip %s", tip, reviews[len(reviews)-1].Head)
 			}
+			if tc.rounds == "0" {
+				l := f.ledgerLines(t)[0]
+				sessions, _ := l["sessions"].([]any)
+				if l["outcome"] != "stopped" || l["review_rounds"] != 1.0 || fmt.Sprint(l["binding_findings"]) != "[2]" || l["rework_rounds"] != 0.0 || len(sessions) != 2 {
+					t.Errorf("ledger line %v; want stopped, review_rounds 1, binding_findings [2], rework_rounds 0 and two sessions", l)
+				}
+			}
 		})
 	}
 }

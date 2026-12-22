@@ -10,7 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"text/tabwriter"
+
+	"github.com/agent-fox-dev/aflib/envelope"
 )
 
 // The outcomes of a step.
@@ -59,6 +62,32 @@ type ledgerLine struct {
 	Adopted *int `json:"adopted,omitempty"`
 	Closed  *int `json:"closed,omitempty"`
 	Settled *int `json:"settled,omitempty"`
+	// ReviewRounds, BindingFindings and ReworkRounds are, for an implement
+	// step, its reviews, the binding findings of each in order, and its
+	// reworks; Sessions what each of its sessions spent. Lines written
+	// before them have none.
+	ReviewRounds    *int          `json:"review_rounds,omitempty"`
+	BindingFindings []int         `json:"binding_findings,omitempty"`
+	ReworkRounds    *int          `json:"rework_rounds,omitempty"`
+	Sessions        []sessionLine `json:"sessions,omitempty"`
+}
+
+// warnSessionUnmeasured is raised for a session whose stream could not be
+// read when its step's ledger line was written.
+const warnSessionUnmeasured envelope.WarnCode = "session_unmeasured"
+
+// sessionLine is what one session of an implement step spent: its kind and
+// minutes, and, read from its stream, its tool calls and the Bash calls that
+// ran each counted program; the counts are absent when the stream could not
+// be read.
+type sessionLine struct {
+	Kind      string  `json:"kind"`
+	Minutes   float64 `json:"minutes"`
+	ToolCalls *int    `json:"tool_calls,omitempty"`
+	Speca     *int    `json:"speca,omitempty"`
+	Specr     *int    `json:"specr,omitempty"`
+	Git       *int    `json:"git,omitempty"`
+	Issue     *int    `json:"issue,omitempty"`
 }
 
 // flakyTest is a test that did not pass and then passed when run again
@@ -170,13 +199,17 @@ func printLedger(w io.Writer, dir, runID string) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "STEP\tRUN\tKIND\tSUBJECT\tSTARTED\tMINUTES\tOUTCOME")
+	fmt.Fprintln(tw, "STEP\tRUN\tKIND\tSUBJECT\tSTARTED\tMINUTES\tOUTCOME\tREVIEWS")
 	for _, i := range rows {
 		l, run := lines[i], lines[i].RunID
 		if run == "" {
 			run = "-"
 		}
-		fmt.Fprintf(tw, "%04d\t%s\t%s\t%s\t%s\t%.1f\t%s\n", i+1, run, l.Kind, l.Subject, l.StartedAt, l.WallMinutes, l.Outcome)
+		reviews := ""
+		if l.ReviewRounds != nil {
+			reviews = strconv.Itoa(*l.ReviewRounds)
+		}
+		fmt.Fprintf(tw, "%04d\t%s\t%s\t%s\t%s\t%.1f\t%s\t%s\n", i+1, run, l.Kind, l.Subject, l.StartedAt, l.WallMinutes, l.Outcome, reviews)
 	}
 	return tw.Flush()
 }

@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/agent-fox-dev/aflib/envelope"
 )
 
 // Every step adds one ledger line with the run that wrote it, its kind,
@@ -43,9 +46,11 @@ func TestLedger_HasOneLinePerStep(t *testing.T) {
 			t.Fatalf("line %d times: %v %v", i+1, err1, err2)
 		}
 		// The clock moves a minute each time it is read, and a step reads it
-		// at its start and at its end.
-		if got := l["wall_minutes"].(float64); got != end.Sub(start).Minutes() || got != 1 {
-			t.Errorf("line %d wall_minutes %v; want the clock's 1 minute", i+1, got)
+		// at its start and at its end, and at the start and end of each of
+		// its sessions.
+		sessions, _ := l["sessions"].([]any)
+		if got, want := l["wall_minutes"].(float64), float64(1+2*len(sessions)); got != end.Sub(start).Minutes() || got != want {
+			t.Errorf("line %d wall_minutes %v; want the clock's %v minutes", i+1, got, want)
 		}
 	}
 	if lines[0]["kind"] != "implement" || lines[0]["subject"] != "01_a" || lines[2]["subject"] != "02_b" {
@@ -127,8 +132,10 @@ func TestLedger_PrintsTheLedgerAsATable(t *testing.T) {
 	line := func(run, subject, outcome string) string {
 		return `{"run_id":"` + run + `","kind":"implement","subject":"` + subject + `","started_at":"2026-11-12T08:00:00Z","ended_at":"2026-11-12T08:12:00Z","wall_minutes":12,"outcome":"` + outcome + `"}` + "\n"
 	}
+	reviewed := strings.Replace(line("20261112T090000Z-bbbb", "03_c", "landed"), `"outcome"`, `"review_rounds":2,"outcome"`, 1)
+	repair := `{"run_id":"20261112T090000Z-bbbb","kind":"repair","subject":"7","started_at":"2026-11-12T09:30:00Z","ended_at":"2026-11-12T09:40:00Z","wall_minutes":10,"outcome":"fixed"}` + "\n"
 	writeFile(t, filepath.Join(f.logDir(), "ledger.jsonl"),
-		line("", "01_a", "landed")+"not json\n"+line("20261112T080000Z-aaaa", "02_b", "stopped")+line("20261112T090000Z-bbbb", "02_b", "stalled"))
+		line("", "01_a", "landed")+"not json\n"+line("20261112T080000Z-aaaa", "02_b", "stopped")+line("20261112T090000Z-bbbb", "02_b", "stalled")+reviewed+repair)
 	table := func(argv ...string) []string {
 		t.Helper()
 		stdout.Reset()
@@ -138,9 +145,14 @@ func TestLedger_PrintsTheLedgerAsATable(t *testing.T) {
 		return strings.Split(strings.TrimSpace(stdout.String()), "\n")
 	}
 	rows := table("--ledger")
-	if len(rows) != 4 || !strings.Contains(rows[0], "RUN") || !strings.Contains(rows[0], "OUTCOME") ||
+	if len(rows) != 6 || !strings.Contains(rows[0], "RUN") || !strings.Contains(rows[0], "OUTCOME") ||
 		!strings.Contains(rows[1], "0001  -") || !strings.Contains(rows[3], "20261112T090000Z-bbbb") || !strings.Contains(rows[3], "stalled") {
 		t.Errorf("table:\n%s", stdout.String())
+	}
+	// REVIEWS is the last column: an empty cell leaves the outcome last.
+	last := func(row string) string { f := strings.Fields(row); return f[len(f)-1] }
+	if len(rows) == 6 && (last(rows[0]) != "REVIEWS" || last(rows[4]) != "2" || last(rows[1]) != "landed" || last(rows[5]) != "fixed") {
+		t.Errorf("the REVIEWS column:\n%s", stdout.String())
 	}
 	if rows := table("--ledger", "--run", "20261112T080000Z-aaaa"); len(rows) != 2 || !strings.HasPrefix(rows[1], "0002") || !strings.Contains(rows[1], "stopped") {
 		t.Errorf("one run's table:\n%s", stdout.String())
@@ -304,4 +316,94 @@ func TestLedger_ReadsALedgerNamedForTheDirectoryAlone(t *testing.T) {
 	if !exists(old) || exists(f.logDir()) {
 		t.Error("--ledger moved the log directory; it writes nothing")
 	}
+}
+
+// A Bash call counts toward each of speca, specr, git and issue it runs as
+// a command word: at the start of the command or after ;, &&, ||, | or (, by
+// its name or by a path ending in it, once however often it runs there.
+func TestLedger_CountsTheProgramsACommandRuns(t *testing.T) {
+	for command, want := range map[string][]string{
+		"speca 01":                            {"speca"},
+		"cd x && git status":                  {"git"},
+		"go test ./... | tee log":             nil,
+		"/usr/local/bin/speca 01 --gate task": {"speca"},
+		"echo speca":                          nil,
+		"git log; speca 01; issue --create":   {"git", "issue", "speca"},
+		"specr 01":                            {"specr"},
+		"grep git README.md":                  nil,
+		"(git fetch)":                         {"git"},
+		"a || git stash":                      {"git"},
+		"./specaX 01":                         nil,
+		"git add -A && git commit -m x":       {"git"},
+		"cat x | speca 01":                    {"speca"},
+		"git diff | specr 01":                 {"git", "specr"},
+	} {
+		if got := slices.Sorted(slices.Values(programsRun(command))); !slices.Equal(got, want) {
+			t.Errorf("%q runs %v; want %v", command, got, want)
+		}
+	}
+}
+
+// streamSample is a few lines of a real claude stream, by an absolute path,
+// since tests change the working directory.
+var streamSample, _ = filepath.Abs(filepath.Join("testdata", "stream-sample.jsonl"))
+
+// A session is measured from its stream: every tool_use block, a
+// subagent's included, and the Bash calls of each program counted.
+func TestLedger_MeasuresASessionFromItsStream(t *testing.T) {
+	got, err := measureStream(streamSample)
+	if want := (sessionCounts{ToolCalls: 3, Speca: 1, Git: 1}); err != nil || got != want {
+		t.Errorf("the sample measures %+v, error %v; want %+v", got, err, want)
+	}
+}
+
+// matchesLedger fails the test when the ledger line does not validate
+// against the published schema.
+func matchesLedger(t *testing.T, line map[string]any) {
+	t.Helper()
+	s, err := jsonschema.NewCompiler().Compile(filepath.Join(schemaDir, "specrun-ledger.v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(line)
+	v, _ := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err := s.Validate(v); err != nil {
+		t.Errorf("the ledger line does not validate: %v\n%s", err, b)
+	}
+}
+
+// A session whose stream cannot be read when the step's line is written
+// keeps its kind and minutes in the line, without counts, and a warning
+// names the stream.
+func TestLedger_LeavesOutTheCountsOfAStreamItCannotRead(t *testing.T) {
+	f := newFixture(t)
+	f.addPackage(t, "01_a", "01", "pending")
+	review := reviewing()
+	review["actions"] = []string{"delete_stream"}
+	f.plans(t, map[string]any{"runs": []any{land(0)}, "review": []any{review}})
+	env, code, stderr := runMain(t, "--max", "1")
+	if code != 0 {
+		t.Fatalf("code %d, error %+v\n%s", code, env.Error, stderr)
+	}
+	l := f.ledgerLines(t)[0]
+	stream := filepath.Join(f.logDir(), "runs", fmt.Sprint(l["run_id"]), "0001-implement-01_a-review-1.jsonl")
+	if !slices.ContainsFunc(env.Warnings, func(w envelope.Warning) bool {
+		return w.Code == "session_unmeasured" && w.Severity == envelope.SeverityLow && strings.Contains(w.Message, stream)
+	}) {
+		t.Errorf("warnings %+v; want session_unmeasured naming %s", env.Warnings, stream)
+	}
+	sessions, _ := l["sessions"].([]any)
+	if len(sessions) != 2 {
+		t.Fatalf("sessions %v; want the implementing session and the review", l["sessions"])
+	}
+	review = sessions[1].(map[string]any)
+	if _, ok := review["minutes"]; !ok || review["kind"] != "review" {
+		t.Errorf("the review's measure %v; want its kind and minutes", review)
+	}
+	for _, k := range []string{"tool_calls", "speca", "specr", "git", "issue"} {
+		if _, ok := review[k]; ok {
+			t.Errorf("the review's measure %v holds %s; want no counts", review, k)
+		}
+	}
+	matchesLedger(t, l)
 }
