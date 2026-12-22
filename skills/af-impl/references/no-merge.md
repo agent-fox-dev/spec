@@ -212,9 +212,9 @@ and pushed, as for a second failed attempt.
 
 ## The result file
 
-`--result <file>` is taken with `--no-merge`. Given without it (or
-`--rework`), the skill says `--result needs --unattended, --no-merge or
---rework` and does nothing.
+`--result <file>` is taken with `--no-merge`, `--rework` or `--review`.
+Given without them, the skill says `--result needs --no-merge, --rework or
+--review` and does nothing ([modes.md](modes.md)).
 
 The run writes the document once, as the last thing it does, after a
 refusal too, at the path given, outside the repository's working tree when

@@ -2,21 +2,21 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agent-fox.dev/schemas/af-impl-result.v1.json",
   "title": "af-impl result",
-  "description": "Schema for the result file an af-impl --no-merge or --rework run writes at the path --result names: one JSON document, written once as the last thing the run does, refusals included, that says how the run ended, what it produced and what it left open. A --no-merge run reports its tasks; a --rework run reports one reply per finding instead. A caller reads this file and nothing else of the session.",
+  "description": "Schema for the result file an af-impl --no-merge, --rework or --review run writes at the path --result names: one JSON document, written once as the last thing the run does, refusals included, that says how the run ended, what it produced and what it left open. A --no-merge run reports its tasks; a --rework run reports one reply per finding instead; a --review run reports how many findings it wrote and how many criteria it asked its discrimination questions of. A caller reads this file and nothing else of the session.",
   "type": "object",
   "properties": {
     "skill": { "type": "string", "const": "af-impl", "description": "The skill that wrote the file." },
-    "mode": { "type": "string", "enum": ["no_merge", "rework"], "description": "The mode the skill ran in: no_merge for --no-merge, which implements a package; rework for --rework, which answers findings on a package whose tasks are all done. Each outcome belongs to its mode: a rework ends with push_failed, the four refusals or an outcome of a rework alone, and a --no-merge run with none of the latter. A rework carries no tasks, deviations, summary, run or parked, and a --no-merge run no replies." },
+    "mode": { "type": "string", "enum": ["no_merge", "rework", "review"], "description": "The mode the skill ran in: no_merge for --no-merge, which implements a package; rework for --rework, which answers findings on a package whose tasks are all done; review for --review, which reviews a finished, pushed branch against its package and changes nothing. Each outcome belongs to its mode: a rework ends with push_failed, the four refusals or an outcome of a rework alone, a --no-merge run with none of the latter, and a review with clean, findings, refused_open_tasks, refused_branch, refused_dirty or refused_package. A rework carries no tasks, deviations, summary, run or parked, a --no-merge run no replies, and a review none of these, no open_items and no gate; base, findings and discrimination are a review's alone." },
     "outcome": {
       "type": "string",
-      "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package", "reworked", "nothing_changed", "rework_failed", "refused_findings", "refused_open_tasks"],
-      "description": "How the run ended. complete: every task is done or dropped, the full gate and, where the package requires evidence, the evidence check passed on the branch tip, nothing is left open, and the branch is pushed. complete_with_open_items: the same, with at least one open item. parked: a task failed twice and was committed as a wip: commit, which is pushed. gate_failed: every task is done and the full gate or the evidence check on the tip is not landable; the branch is pushed. push_failed: the work is committed and the push was refused. refused_branch: the checked-out branch is the base branch. refused_dependency: a dependency is neither sealed nor has its last task done. refused_dirty: the working tree has uncommitted changes. refused_package: a required file is missing, or the package does not resolve, does not validate, is neither draft nor active, has drifted, names a linter or all_tests the project does not have, or refuses the first task move; or the survey found it cannot be implemented as written. A refusal changes nothing. push_failed and the four refusals are outcomes of a rework too; the outcomes of a rework alone: reworked: at least one finding is fixed and none failed, the full gate passed on the tip, and the branch is pushed. nothing_changed: no finding is fixed and none failed; nothing is pushed. rework_failed: a finding failed, or the full gate on the tip is not landable, which gate then holds; nothing is pushed. refused_findings: the findings file is missing, is not an array of findings of the published shape, is empty or repeats an id. refused_open_tasks: a task of the package is pending or in_progress, and af-impl <package> --no-merge finishes it."
+      "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package", "reworked", "nothing_changed", "rework_failed", "refused_findings", "refused_open_tasks", "clean", "findings"],
+      "description": "How the run ended. complete: every task is done or dropped, the full gate and, where the package requires evidence, the evidence check passed on the branch tip, nothing is left open, and the branch is pushed. complete_with_open_items: the same, with at least one open item. parked: a task failed twice and was committed as a wip: commit, which is pushed. gate_failed: every task is done and the full gate or the evidence check on the tip is not landable; the branch is pushed. push_failed: the work is committed and the push was refused. refused_branch: the checked-out branch is the base branch. refused_dependency: a dependency is neither sealed nor has its last task done. refused_dirty: the working tree has uncommitted changes. refused_package: a required file is missing, or the package does not resolve, does not validate, is neither draft nor active, has drifted, names a linter or all_tests the project does not have, or refuses the first task move; or the survey found it cannot be implemented as written. A refusal changes nothing. push_failed and the four refusals are outcomes of a rework too; the outcomes of a rework alone: reworked: at least one finding is fixed and none failed, the full gate passed on the tip, and the branch is pushed. nothing_changed: no finding is fixed and none failed; nothing is pushed. rework_failed: a finding failed, or the full gate on the tip is not landable, which gate then holds; nothing is pushed. refused_findings: the findings file is missing, is not an array of findings of the published shape, is empty or repeats an id. refused_open_tasks: a task of the package is pending or in_progress, and af-impl <package> --no-merge finishes it. The outcomes of a review: clean: no binding finding; the findings file holds the findings that do not bind, or is not written. findings: at least one binding finding, written to the findings file. A review refuses with refused_open_tasks, refused_branch (HEAD is the base branch or detached, or origin's branch is not at HEAD), refused_dirty or refused_package, and changes nothing in any case."
     },
     "reason": { "type": "string", "minLength": 1, "description": "Why the run refused, or git's message for a refused push. Required for every refused_ outcome and for push_failed." },
     "package": { "$ref": "#/$defs/package" },
     "branch": { "type": "string", "minLength": 1, "description": "The branch that was checked out, which the run committed to and pushed; the run creates and switches to none." },
-    "head": { "type": "string", "minLength": 1, "description": "The commit the branch's HEAD is at when the run ends, in full hex." },
-    "pushed": { "type": "boolean", "description": "Whether the branch's head is on origin: true for complete, complete_with_open_items, parked, gate_failed and reworked, false for push_failed. For nothing_changed and rework_failed it says what is true of the tip: false once the run made a local commit. A refusal pushes nothing of its own; the schema takes either value for it." },
+    "head": { "type": "string", "minLength": 1, "description": "The commit the branch's HEAD is at when the run ends, in full hex; for a review, the commit reviewed." },
+    "pushed": { "type": "boolean", "description": "Whether the branch's head is on origin: true for complete, complete_with_open_items, parked, gate_failed and reworked, false for push_failed. For nothing_changed and rework_failed it says what is true of the tip: false once the run made a local commit. A refusal pushes nothing of its own; the schema takes either value for it. For a review, whether origin's branch is at the commit reviewed: true for clean and findings, since a review refuses a branch origin does not have at HEAD." },
     "tasks": {
       "type": "array",
       "items": { "$ref": "#/$defs/task" },
@@ -41,7 +41,10 @@
     "summary": { "type": "string", "minLength": 1, "description": "The record a merge commit would have held, in Markdown. Required for complete, complete_with_open_items and gate_failed; a rework carries none." },
     "run": { "$ref": "#/$defs/run" },
     "parked": { "$ref": "#/$defs/parked" },
-    "gate": { "$ref": "#/$defs/gate" }
+    "gate": { "$ref": "#/$defs/gate" },
+    "base": { "type": "string", "minLength": 1, "description": "The base branch the review read the diff from, origin/<base>. Required for clean and findings; a review's alone." },
+    "findings": { "$ref": "#/$defs/finding_counts" },
+    "discrimination": { "$ref": "#/$defs/discrimination" }
   },
   "required": ["skill", "mode", "outcome", "branch", "head", "pushed"],
   "additionalProperties": false,
@@ -62,7 +65,10 @@
       "then": {
         "properties": {
           "outcome": { "enum": ["complete", "complete_with_open_items", "parked", "gate_failed", "push_failed", "refused_branch", "refused_dependency", "refused_dirty", "refused_package"] },
-          "replies": false
+          "replies": false,
+          "base": false,
+          "findings": false,
+          "discrimination": false
         }
       }
     },
@@ -75,9 +81,40 @@
           "deviations": false,
           "summary": false,
           "run": false,
-          "parked": false
+          "parked": false,
+          "base": false,
+          "findings": false,
+          "discrimination": false
         }
       }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "review" } }, "required": ["mode"] },
+      "then": {
+        "properties": {
+          "outcome": { "enum": ["clean", "findings", "refused_open_tasks", "refused_branch", "refused_dirty", "refused_package"] },
+          "tasks": false,
+          "deviations": false,
+          "replies": false,
+          "summary": false,
+          "run": false,
+          "parked": false,
+          "open_items": false,
+          "gate": false
+        }
+      }
+    },
+    {
+      "if": { "properties": { "mode": { "const": "review" }, "outcome": { "enum": ["clean", "findings"] } }, "required": ["mode", "outcome"] },
+      "then": { "required": ["package", "base", "findings", "discrimination"] }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "clean" } }, "required": ["outcome"] },
+      "then": { "properties": { "findings": { "properties": { "binding": { "const": 0 } } } } }
+    },
+    {
+      "if": { "properties": { "outcome": { "const": "findings" } }, "required": ["outcome"] },
+      "then": { "properties": { "findings": { "properties": { "binding": { "minimum": 1 } } } } }
     },
     {
       "if": { "properties": { "mode": { "const": "rework" }, "outcome": { "enum": ["reworked", "nothing_changed", "rework_failed", "push_failed"] } }, "required": ["mode", "outcome"] },
@@ -139,6 +176,26 @@
     }
   ],
   "$defs": {
+    "finding_counts": {
+      "type": "object",
+      "description": "How many findings a review wrote: binding, about a criterion or a path, and other, about anything else. clean has no binding finding and findings at least one.",
+      "properties": {
+        "binding": { "type": "integer", "minimum": 0, "description": "The findings with binding true." },
+        "other": { "type": "integer", "minimum": 0, "description": "The findings with binding false." }
+      },
+      "required": ["binding", "other"],
+      "additionalProperties": false
+    },
+    "discrimination": {
+      "type": "object",
+      "description": "The criteria the review asked its discrimination questions of: of, the criteria of the package's done tasks, and read, how many of them it asked.",
+      "properties": {
+        "read": { "type": "integer", "minimum": 0, "description": "The criteria the questions were asked of." },
+        "of": { "type": "integer", "minimum": 0, "description": "The criteria of the package's done tasks." }
+      },
+      "required": ["read", "of"],
+      "additionalProperties": false
+    },
     "package": {
       "type": "object",
       "description": "The package the run implemented or reworked, or the one a refusal names. A package a --no-merge run got past its refusals with is draft or active; one a refusal names may hold any lifecycle status.",

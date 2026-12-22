@@ -3,7 +3,7 @@
   "spec_id": "42",
   "spec_name": "af_impl_review",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-22T02:00:51Z",
   "activation": {
     "profile": "lite",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -15,7 +15,354 @@
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplFindingsSchema_AcceptsAFindingsFile",
+              "failed": {
+                "at": "2026-12-22T01:57:33Z",
+                "tree": "cbbd510fe4883f6f8c29b2eeeefbc52a9de911d7",
+                "commit": "d69743ed7638b6dd534c187d707720cdccf0fc37",
+                "patch": "e2f97c4db4bcd938272466607db4f0ff66bc00edd6356d595396091c1617994b"
+              },
+              "passed": {
+                "at": "2026-12-22T02:00:51Z",
+                "tree": "911deb86bdf638ea8d91e2ba527d5e552ae22bf3"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "specification/schemas/af_impl_findings_test.go",
+              "red": "f599c16a59dea618a9b76ef80ef9935aec04fdb3f5ca313499eeacc963627001"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "no_red": "the schema refused every counterexample, as a member it did not name, and every path id, by its REQ-only pattern, before this task; the cases hold both refused once the schema takes a counterexample and a path",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplFindingsSchema_RefusesAFileThatIsNotFindings",
+              "passed": {
+                "at": "2026-12-22T02:00:51Z",
+                "tree": "911deb86bdf638ea8d91e2ba527d5e552ae22bf3"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "specification/schemas/af_impl_findings_test.go",
+              "red": "f599c16a59dea618a9b76ef80ef9935aec04fdb3f5ca313499eeacc963627001"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultAReviewWrites",
+              "failed": {
+                "at": "2026-12-22T01:57:33Z",
+                "tree": "cbbd510fe4883f6f8c29b2eeeefbc52a9de911d7",
+                "commit": "d69743ed7638b6dd534c187d707720cdccf0fc37",
+                "patch": "e2f97c4db4bcd938272466607db4f0ff66bc00edd6356d595396091c1617994b"
+              },
+              "passed": {
+                "at": "2026-12-22T02:00:51Z",
+                "tree": "911deb86bdf638ea8d91e2ba527d5e552ae22bf3"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "specification/schemas/af_impl_result_test.go",
+              "red": "83cca77a3233483a21544b8831fdbb2ee0182b875ba362d18fc895d0545c02ad"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_AcceptsEveryResultAReviewWrites",
+              "failed": {
+                "at": "2026-12-22T01:57:33Z",
+                "tree": "cbbd510fe4883f6f8c29b2eeeefbc52a9de911d7",
+                "commit": "d69743ed7638b6dd534c187d707720cdccf0fc37",
+                "patch": "e2f97c4db4bcd938272466607db4f0ff66bc00edd6356d595396091c1617994b"
+              },
+              "passed": {
+                "at": "2026-12-22T02:00:51Z",
+                "tree": "911deb86bdf638ea8d91e2ba527d5e552ae22bf3"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "specification/schemas/af_impl_result_test.go",
+              "red": "83cca77a3233483a21544b8831fdbb2ee0182b875ba362d18fc895d0545c02ad"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./specification/schemas:TestImplResultSchema_RefusesAReviewDocumentThatBreaksARule",
+              "failed": {
+                "at": "2026-12-22T01:57:33Z",
+                "tree": "cbbd510fe4883f6f8c29b2eeeefbc52a9de911d7",
+                "commit": "d69743ed7638b6dd534c187d707720cdccf0fc37",
+                "patch": "e2f97c4db4bcd938272466607db4f0ff66bc00edd6356d595396091c1617994b"
+              },
+              "passed": {
+                "at": "2026-12-22T02:00:51Z",
+                "tree": "911deb86bdf638ea8d91e2ba527d5e552ae22bf3"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "specification/schemas/af_impl_result_test.go",
+              "red": "83cca77a3233483a21544b8831fdbb2ee0182b875ba362d18fc895d0545c02ad"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "README.md",
+          "sha256": "e6337612c3ca43ee2936b2280c2f25b15996ee900db66361eed12b96f43a464b"
+        },
+        {
+          "path": "docs/adr/01-run-the-spec-command-on-the-agentkit-driver.md",
+          "sha256": "a5765f40cdf79e7d504a24cd62bd661d244a13200aaac239a5b0844dd50c1a3c"
+        },
+        {
+          "path": "docs/adr/02-choose-the-model-per-phase.md",
+          "sha256": "04dab50ac8324cc14b3e1a704752e3f9c8f3508ad18117339f9661e65019d242"
+        },
+        {
+          "path": "docs/adr/03-pipeline-the-scopes-of-a-split.md",
+          "sha256": "3e03df9154c9fc4b3fee2d84ebe94c0632a08420dc41284c26fb8c2f873071eb"
+        },
+        {
+          "path": "docs/adr/04-hand-on-what-a-phase-learned.md",
+          "sha256": "28f4143c02dc9ed0400a46739a51c625b756d016a32e9a350668c91b318fe89e"
+        },
+        {
+          "path": "docs/adr/05-render-a-package-with-its-own-command.md",
+          "sha256": "ec37279c4ec154c68c88f21f510bf944e5ac675386bfbd8a568dbcd787601ac6"
+        },
+        {
+          "path": "docs/adr/06-build-against-the-latest-agentkit-go.md",
+          "sha256": "8a08716af21d730fac6164259e8cdbad72889462c96a1109087fca13080403dc"
+        },
+        {
+          "path": "docs/adr/07-keep-the-builtin-tools-out-of-strict-mode.md",
+          "sha256": "6154c2d68a7f254a02131e5fa8920af2f13e75e6c4919fe5d77b0b64b909c6e3"
+        },
+        {
+          "path": "docs/adr/08-send-a-call-that-failed-mid-stream-again.md",
+          "sha256": "136adf0fa5beef938ba24e6c6ffc706083b5c1630d47c13e365b99a0820cc077"
+        },
+        {
+          "path": "docs/adr/09-review-the-prd-adversarially.md",
+          "sha256": "c72bd9f7a10b3025faf34a9e87af5f975f36e484bf904a232230d52c662a31bc"
+        },
+        {
+          "path": "docs/adr/10-report-and-change-the-state-of-a-package-with-its-own-command.md",
+          "sha256": "a5a981f7653aab016e3a626f86a68835a9e825574b9e4c69f9f5e0b2c01e94bb"
+        },
+        {
+          "path": "docs/adr/11-validate-a-package-against-the-spec-root.md",
+          "sha256": "92db8dd63b04976daa00b66982503706857d52b1d7b4bd9c42d8c2b4753a96b3"
+        },
+        {
+          "path": "docs/adr/12-render-the-skills-for-every-agent-from-one-source.md",
+          "sha256": "4855e23f84b76b25f1d4bc8f6bbdb1c55373ba8e328c2ba6c89fd7c7ed39a679"
+        },
+        {
+          "path": "docs/adr/13-pin-a-released-agentkit-go.md",
+          "sha256": "ed9c330692c75e34eef2b7087c941c060148237105e218017b42a53bed22ae86"
+        },
+        {
+          "path": "docs/adr/14-commit-the-rendered-package-beside-its-json.md",
+          "sha256": "ef5c1e1620cb478b2f07c628261416f470d8701d5bf38f699172838f6a0e4e76"
+        },
+        {
+          "path": "docs/adr/15-version-the-steering.md",
+          "sha256": "53f758732bcf45f5ec8e6749a549365ecccfa3ab8d90dfe75fcceb95c019833b"
+        },
+        {
+          "path": "docs/adr/16-triage-every-review-finding-four-ways.md",
+          "sha256": "18e4e156eacbf3bf0468080a013338450da442a59a8e8cf4940fb0217b8c259d"
+        },
+        {
+          "path": "docs/adr/17-review-the-plan-adversarially.md",
+          "sha256": "78202ce518ee6595799eb30e40f285af1ca9c85f5ebbdf0142194e4a4949732a"
+        },
+        {
+          "path": "docs/adr/18-allow-extension-keys-and-move-word-checks-out-of-the-validator.md",
+          "sha256": "d1313318a9a84f2c67daec379214a3b011f8be3686c02a244ffad5ee472d2b3e"
+        },
+        {
+          "path": "docs/adr/19-migrate-the-format-to-version-3.md",
+          "sha256": "4cb0891664f1921813403e74feaa9b6e0043913b17269d317ba8f099b6fec8d7"
+        },
+        {
+          "path": "docs/adr/20-report-the-authoring-hints-beside-the-verdict.md",
+          "sha256": "d245a5174ba0ae1681be8481e6c7a93a3346d68356d87272976a9d8e2d95df65"
+        },
+        {
+          "path": "docs/adr/21-review-the-plan-in-a-session-with-a-fresh-subagent.md",
+          "sha256": "6d7a90cd7f0a9d4e2ceb584aa417e0ea4de278181bd7fd54326c3b1dea854c85"
+        },
+        {
+          "path": "docs/adr/22-run-the-gate-with-speca.md",
+          "sha256": "ed988e688e9859d13164d8bb7e4f6672a2ed23b5083aa1353c2f8e1f187edb87"
+        },
+        {
+          "path": "docs/adr/23-drive-the-implementation-loop-with-specrun.md",
+          "sha256": "76f133bdf1d569fa7c0006341952dc2357be18207191aca0356785cc5f3e8428"
+        },
+        {
+          "path": "docs/adr/24-declare-handoffs-between-packages.md",
+          "sha256": "a4cf37944bed37997810e08403ee970982830c0a68d930a6d67cb480b18c9e5c"
+        },
+        {
+          "path": "docs/adr/25-group-specrun-logs-by-run.md",
+          "sha256": "bbe4995e7396ef18db482db3a0b03a19fa32f1a31b6ee791c01b3c9deca551c2"
+        },
+        {
+          "path": "docs/adr/26-close-a-task-on-evidence.md",
+          "sha256": "fd1cd1571de39f71f84a5f4739a35388c45e901c6a0ebcb3e116b7fe6dd02700"
+        },
+        {
+          "path": "docs/adr/27-diagnose-a-stopped-step-and-say-how-to-continue.md",
+          "sha256": "10a35c43b929b469266cbb25f66bacd474e27ccfd4213620b9c21f4993a0f73d"
+        },
+        {
+          "path": "docs/adr/28-size-a-package-by-the-time-it-takes-to-land.md",
+          "sha256": "02ad6f1a181f056730753c517d5db36c83ed50a47e0dbcb8f413c9bbf1569c62"
+        },
+        {
+          "path": "docs/adr/29-number-packages-in-implementation-order.md",
+          "sha256": "8acd566eb21f7aa27dc5c5d05511a4f0ac4656f9ccb26043a1fc782b8b0deb3b"
+        },
+        {
+          "path": "docs/adr/29-stop-the-loop-between-steps-on-an-interrupt.md",
+          "sha256": "0b0411a751915a17a231530f91c991751de3c1292f05448384497c4396a8f720"
+        },
+        {
+          "path": "docs/adr/30-write-the-documentation-once-and-fix-a-branchs-defects-before-it-lands.md",
+          "sha256": "0a2bf7d23c1e52ac6055abd39d08cdd8619fe505dc328971c240f6de3e1578e1"
+        },
+        {
+          "path": "docs/adr/31-stop-af-impl-at-the-pushed-branch.md",
+          "sha256": "43100679f3aac2233dba94b6f9fd3456d7f132bb66502b3fe95368297fbee770"
+        },
+        {
+          "path": "docs/adr/32-keep-prd-documents-in-a-package-and-a-command-of-their-own.md",
+          "sha256": "300a7ec211d8ac2f5944c7d50fbcf704ee1e140a8459b326e683738e04a6f27f"
+        },
+        {
+          "path": "docs/adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md",
+          "sha256": "141b2369ce1473651a144a2dbf132d3b2e8c3acaa24b0ca27ebebce7ebacd9f6"
+        },
+        {
+          "path": "docs/adr/34-take-a-prd-document-as-specs-input-and-its-split-as-advice.md",
+          "sha256": "18be9f978534e5c0fc2b72a19e7bdffbd6b49a27afccc534db60799a7bcb80e7"
+        },
+        {
+          "path": "docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md",
+          "sha256": "a9d31929577d4e11d68c76d29cd64dc69de8dd2c261f5c9852e613bc4b60f56f"
+        },
+        {
+          "path": "docs/adr/36-record-what-activation-fixed-in-the-progress-file.md",
+          "sha256": "92430fceadfdff062c3bdc77319bd0647d87365e6ca6fe3450ac762fa5bf19d1"
+        },
+        {
+          "path": "docs/adr/37-compare-the-progress-file-before-writing-it.md",
+          "sha256": "89b706f7cb59a6ba13b92e73ca6f0c57793d40881eaa02abfd44774c7c19039e"
+        },
+        {
+          "path": "docs/adr/38-put-back-a-save-that-fails-midway.md",
+          "sha256": "8cee6dd29d7a97e74e12dde333ae47ad01afdd993215406d59b74109f1096e7b"
+        },
+        {
+          "path": "docs/adr/39-key-specrun-state-by-the-repository-path.md",
+          "sha256": "d2e20ca7b854c3958fc04627657e0fc11a9ef610bb88fd445aaaec430c21571e"
+        },
+        {
+          "path": "docs/adr/40-ask-of-every-check-whether-a-wrong-implementation-passes-it.md",
+          "sha256": "b8909c3b37a9391b177ca029bb604c939114433f62e88579ff8e5dcd9b4e53ad"
+        },
+        {
+          "path": "docs/adr/41-check-the-evidence-of-every-package-at-a-landing.md",
+          "sha256": "b14ebe1d75ab25fadf34c819655ad5f4da7f353f9421dcacf21c3b00e749f82f"
+        },
+        {
+          "path": "docs/adr/42-record-the-checks-the-gate-cannot-run-where-they-run.md",
+          "sha256": "9f246b68dcba186a0ebcfb09086d74996c3a6ff640db2adaecb6f31f7c5d6e6b"
+        },
+        {
+          "path": "docs/adr/43-review-adversarially-by-default.md",
+          "sha256": "3b3593f2c5f6f7b8b3e0f68c6af45f77a559b2faca3584f4332aba077bccd4fa"
+        },
+        {
+          "path": "docs/adr/44-never-choose-a-superseded-package-as-the-next.md",
+          "sha256": "4e4d0d67fcbbaa449c34d0719fe6cfe934a7d22075dced54fab8fa1fecdff1fe"
+        },
+        {
+          "path": "docs/controller.md",
+          "sha256": "f9877fa814cbc1b8f0ada14c7fcdfd3b1cfb8ec2a07302a63578a494bd1cd6a5"
+        },
+        {
+          "path": "skills/_shared/references/discrimination.md",
+          "absent": true
+        },
+        {
+          "path": "skills/af-impl/SKILL.md",
+          "sha256": "4715133bc3856890fea9253ab3df12fd4c6d9d180bee07bb6feb6b014d149d1a"
+        },
+        {
+          "path": "skills/af-impl/references/modes.md",
+          "absent": true
+        },
+        {
+          "path": "skills/af-impl/references/no-merge.md",
+          "sha256": "569efa2f7656c7b58be93e9d6a87691135b5a8abcd662ff49c3149c69f5438b3"
+        },
+        {
+          "path": "skills/af-impl/references/review-branch.md",
+          "absent": true
+        },
+        {
+          "path": "skills/af-spec/references/review.md",
+          "sha256": "c8eac17f29b52904e0f85d91c0bbb6f749e3bad45de413070cff10e7766f3922"
+        },
+        {
+          "path": "specification/schemas/af-impl-findings.v1.json",
+          "sha256": "b9fabccd1f377ca1e56d09b6236c2892126fdb5a1c12a490a195ef6eaa95d1ff"
+        },
+        {
+          "path": "specification/schemas/af-impl-result.v1.json",
+          "sha256": "f91d6ca9cc63f38edd6d6052ba20aba8f2ab6eb29bc1fee50db5a8a4e8195351"
+        },
+        {
+          "path": "specification/schemas/af_impl_findings_test.go",
+          "sha256": "f599c16a59dea618a9b76ef80ef9935aec04fdb3f5ca313499eeacc963627001"
+        },
+        {
+          "path": "specification/schemas/af_impl_result_test.go",
+          "sha256": "83cca77a3233483a21544b8831fdbb2ee0182b875ba362d18fc895d0545c02ad"
+        }
+      ]
     },
     {
       "id": 2,

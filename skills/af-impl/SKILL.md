@@ -1,7 +1,7 @@
 ---
 name: af-impl
 description: Implement a version 3 specification package with the user watching. Reads the spec's three artefacts, surveys how they map onto the code, then implements the tasks in order on one branch, each claimed with speca, test-first, verified by the spec's own checks, and recorded done with speca before it is committed, and runs from the survey to the merge into the base branch on its own, without waiting to be told to continue. Opens an issue for every open item the merge leaves, linked both ways, with the issue command. Never edits the spec, and merges only on checks that pass on the merged tree.
-argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended | <package> --no-merge [--base <branch>] [--result <file>] | <package> --rework <findings file> [--base <branch>] [--result <file>]"
+argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended | <package> --no-merge [--base <branch>] [--result <file>] | <package> --rework <findings file> [--base <branch>] [--result <file>] | <package> --review [--base <branch>] --findings <file> --result <file> [--run-result <file>]"
 disable-model-invocation: false
 ---
 
@@ -82,21 +82,11 @@ Read [references/speca-specr.md](references/speca-specr.md) in full before the
 first call: the commands' fields, exit codes and output files, what a `speca`
 write does, and what to do without them.
 
-`--reconcile <adopt file> --report <report file>` and `--repair <issue>`
-implement no package: follow [references/reconcile.md](references/reconcile.md)
-or [references/repair.md](references/repair.md) instead. `--unattended`, after
-the package, runs each implement task in a subagent:
-[references/unattended.md](references/unattended.md). `--no-merge`, after the
-package, implements it on the checked-out branch and ends when that branch is
-pushed, with `--unattended` or without; `--base <branch>` names the base
-branch, a branch of origin, by default origin's default branch:
-[references/no-merge.md](references/no-merge.md). `--rework <findings file>`,
-after the package, changes its finished work in answer to findings; it
-implies all no-merge.md says of the work branch, the base, the forge and
-ending at the push, and takes `--base`, `--result` and `--unattended`:
-[references/rework.md](references/rework.md). `--result <file>` is taken
-with `--no-merge` or `--rework` only; otherwise say `--result needs
---unattended, --no-merge or --rework` and do nothing.
+Every argument beside the package (`--unattended`, `--no-merge`,
+`--rework`, `--review`, `--result` and the rest), and `--reconcile` and
+`--repair`, which implement no package, is in
+[references/modes.md](references/modes.md), with its usage errors: read it
+before going on whenever the skill was given one.
 
 The argument the skill was given is a path to a spec package, such as
 `.specs/16_indexed_code_search`. It may also be a bare id (`16`), a name, or a
