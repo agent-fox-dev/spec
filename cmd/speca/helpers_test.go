@@ -1131,6 +1131,51 @@ func (g *gateRepo) begin(t *testing.T, id string, flags ...string) *envelope.Adm
 	return env.Result
 }
 
+// messageFile writes a commit message file outside the repository and
+// returns its path.
+func messageFile(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "message")
+	writeFile(t, path, text)
+	return path
+}
+
+// finish closes task id of the package with --finish, the message file and
+// the flags after them.
+func (g *gateRepo) finish(t *testing.T, id, message string, flags ...string) (envelope.AdminEnvelope, int) {
+	t.Helper()
+	env, code, _ := run(t, append([]string{"--dir", g.root, "05", "--task", id, "--finish", "--message", message}, flags...)...)
+	return env, code
+}
+
+// committedEntry is the entry the progress.json of the commit HEAD holds for
+// the task with the given id, in the package at dir under root.
+func committedEntry(t *testing.T, root, dir string, id int) afspec.TaskProgress {
+	t.Helper()
+	rel, _ := filepath.Rel(root, filepath.Join(dir, afspec.ProgressFileName))
+	var p afspec.ProgressV3Json
+	if err := json.Unmarshal([]byte(git(t, root, "show", "HEAD:"+filepath.ToSlash(rel))), &p); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range p.Tasks {
+		if e.Id == id {
+			return e
+		}
+	}
+	t.Fatalf("the committed progress.json holds no task %d", id)
+	return afspec.TaskProgress{}
+}
+
+// passingScript writes a script that exits 0 and returns its path.
+func passingScript(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "pass")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // progressEntry is the entry progress.json holds for the task with the given
 // id, as written.
 func progressEntry(t *testing.T, dir string, id int) map[string]any {

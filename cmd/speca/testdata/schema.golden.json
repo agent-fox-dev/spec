@@ -59,6 +59,11 @@
         "default": "",
         "description": "the evidence form, with --task and one task id: run every test of this evidence file once and record, for a task in progress of a package that requires evidence, the run in which each test failed before the task is implemented; the file is {\"evidence\": [{\"covers\": <criterion id, or path id for the integration task>, \"tests\": [<identifier>...], \"no_red\": <reason, for an exemption>}]}, at most 1 MiB; a refusal is at stage evidence, and a state directory that cannot be written is a low evidence_log_not_written warning"
       },
+      "finish": {
+        "type": "boolean",
+        "default": false,
+        "description": "the finish form, with --task, one task id and --message: close a task --begin opened and commit it: check the message file, that a file outside the package changed since the task's started_from, that the package changed in progress.json and red/ alone, run the task gate from started_from, record the task done as --state done does, and commit every change of the work tree with the message and the trailer Spec: <NN_name>, task <N>"
+      },
       "force": {
         "type": "boolean",
         "default": false,
@@ -87,6 +92,11 @@
         "type": "string",
         "default": "",
         "description": "with --begin, write the task's scoped render to this file, the Markdown specr <package> --task N writes, before the task is opened; result.markdown_file is its absolute path"
+      },
+      "message": {
+        "type": "string",
+        "default": "",
+        "description": "with --finish, the file holding the commit's message, outside the work tree, at most 65536 bytes"
       },
       "migrate": {
         "type": "boolean",
@@ -1142,6 +1152,17 @@
           "resumed": {
             "type": "boolean",
             "description": "the begin form only: true when the task was in progress with a started_from already, so that --begin answered it as it stands and wrote nothing to the package"
+          },
+          "commit": {
+            "type": "string",
+            "description": "the finish form only: the commit --finish made, the new HEAD, holding every change of the work tree and the task done in progress.json"
+          },
+          "would_commit": {
+            "type": "array",
+            "description": "the finish form under --dry-run only: the paths the commit would hold, every path that differs from HEAD or is untracked, from the repository's top level",
+            "items": {
+              "type": "string"
+            }
           },
           "markdown_file": {
             "type": "string",

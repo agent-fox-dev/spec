@@ -43,6 +43,8 @@ type AdminResult struct {
 
 	Task         *TaskInfo `json:"task,omitempty" description:"the begin form only: the task --begin opened or resumed, with its state and its started_from"`
 	Resumed      bool      `json:"resumed,omitempty" description:"the begin form only: true when the task was in progress with a started_from already, so that --begin answered it as it stands and wrote nothing to the package"`
+	Commit       string    `json:"commit,omitempty" description:"the finish form only: the commit --finish made, the new HEAD, holding every change of the work tree and the task done in progress.json"`
+	WouldCommit  []string  `json:"would_commit,omitzero" description:"the finish form under --dry-run only: the paths the commit would hold, every path that differs from HEAD or is untracked, from the repository's top level"`
 	MarkdownFile string    `json:"markdown_file,omitempty" description:"the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"`
 
 	Changes     []Change `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`

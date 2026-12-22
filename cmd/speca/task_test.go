@@ -151,6 +151,8 @@ func TestTask_RefusesAPackageWhoseContractChanged(t *testing.T) {
 		{"--task", "1", "--state", "done", "--force"},
 		{"--task", "1", "--state", "done", "--dry-run"},
 		{"--task", "1", "--evidence", "MAP"},
+		{"--task", "1", "--begin"},
+		{"--task", "1", "--finish", "--message", "MSG"},
 		{"--status", "sealed"},
 		{"--status", "sealed", "--force"},
 	}
@@ -173,6 +175,9 @@ func TestTask_RefusesAPackageWhoseContractChanged(t *testing.T) {
 				before := treeBytes(t, dir)
 				argv := []string{"--dir", root, "03_a"}
 				for _, a := range call {
+					if a == "MSG" {
+						a = messageFile(t, "feat: a change\n")
+					}
 					if a == "MAP" {
 						a = filepath.Join(t.TempDir(), "map.json")
 						writeFile(t, a, `{"evidence":[{"covers":"REQ-1.1","tests":["T1"]}]}`)
@@ -1717,5 +1722,382 @@ func TestTask_BeginRefusesWhatItCannotOpen(t *testing.T) {
 				t.Errorf("the render %s was written", path)
 			}
 		})
+	}
+}
+
+// --finish closes a task on a passing gate with one commit of every change,
+// its message the file's text with the Spec trailer added to its trailer
+// block; in a package that requires evidence it records the passing runs the
+// close made.
+func TestTask_FinishClosesATaskWithACommit(t *testing.T) {
+	for name, tc := range map[string]struct{ message, want string }{
+		"a message without trailers": {"feat: add the widget\n\nREQ-1.1 -> TestWidget\n",
+			"feat: add the widget\n\nREQ-1.1 -> TestWidget\n\nSpec: 05_gate, task 1"},
+		"a message ending in a trailer": {"feat: add the widget\n\nREQ-1.1 -> TestWidget\n\nDeviation: {\"key\": \"D1\", \"reason\": \"r\"}\n",
+			"feat: add the widget\n\nREQ-1.1 -> TestWidget\n\nDeviation: {\"key\": \"D1\", \"reason\": \"r\"}\nSpec: 05_gate, task 1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newTaskRepo(t)
+			g.begin(t, "1")
+			writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+			old := git(t, g.root, "rev-parse", "HEAD")
+
+			env, code := g.finish(t, "1", messageFile(t, tc.message))
+			if code != cli.ExitOK || env.Result == nil {
+				t.Fatalf("code %d, error %+v", code, env.Error)
+			}
+			head := git(t, g.root, "rev-parse", "HEAD")
+			if parent := git(t, g.root, "rev-parse", "HEAD^"); parent != old {
+				t.Errorf("HEAD^ is %s; want the old HEAD %s", parent, old)
+			}
+			if got := git(t, g.root, "log", "-1", "--format=%B"); got != tc.want {
+				t.Errorf("the message is %q; want %q", got, tc.want)
+			}
+			trailers := git(t, g.root, "-c", "trailer.separators=:", "interpret-trailers", "--parse", filepath.Join(g.root, ".git", "COMMIT_EDITMSG"))
+			if !strings.HasSuffix(trailers, "Spec: 05_gate, task 1") || strings.Contains(tc.message, "Deviation") != strings.Contains(trailers, "Deviation:") {
+				t.Errorf("the trailers git reads are %q; want the file's, then the Spec trailer", trailers)
+			}
+			if e := committedEntry(t, g.root, g.dir, 1); e.State != "done" {
+				t.Errorf("the committed progress.json holds task 1 %s; want done", e.State)
+			}
+			if status := git(t, g.root, "status", "--porcelain"); status != "" {
+				t.Errorf("git status %q; want a clean tree", status)
+			}
+			if env.Result.Commit != head || env.Result.Gate == nil || env.Result.Gate.Verdict != "pass" {
+				t.Errorf("result.commit %q, gate %+v; want %s and a pass", env.Result.Commit, env.Result.Gate, head)
+			}
+		})
+	}
+
+	t.Run("a package that requires evidence", func(t *testing.T) {
+		r := newEvidenceRepoWith(t, true, nil, func(dir string) {
+			passingGate(t, dir)
+		}, "pending", "pending", "pending")
+		git(t, r.root, "add", "-A")
+		git(t, r.root, "commit", "-q", "-m", "activate")
+		if env, code, _ := run(t, "--dir", r.root, "05", "--task", "1", "--begin"); code != cli.ExitOK {
+			t.Fatalf("--begin: code %d, error %+v", code, env.Error)
+		}
+		r.recordAll(t)
+		r.answer(t, map[string]string{"T1": "pass", "T2": "pass", "T3": "pass"})
+
+		env, code, _ := run(t, "--dir", r.root, "05", "--task", "1", "--finish", "--message", messageFile(t, "feat: close on evidence\n"))
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		e := committedEntry(t, r.root, r.dir, 1)
+		if e.State != "done" || len(e.Evidence) != 3 {
+			t.Fatalf("the committed entry %+v; want task 1 done with its three entries", e)
+		}
+		for _, entry := range e.Evidence {
+			if tt := entry.Tests[0]; tt.Failed == nil || tt.Passed == nil {
+				t.Errorf("%s: %s recorded %+v; want its failing and its passing run", entry.Covers, tt.Test, tt)
+			}
+		}
+	})
+}
+
+// A gate from the task's start commit that does not pass refuses the close:
+// nothing is recorded or committed, and the gate's answer is in the result.
+func TestTask_FinishRefusesACloseWhoseGateDoesNotPass(t *testing.T) {
+	for name, tc := range map[string]struct {
+		linter, allTests string
+		verdict, says    string
+	}{
+		"the tests fail":          {"", "echo 'FAIL TestWidget'; exit 1", "fail", "FAIL TestWidget"},
+		"the linter fails":        {"exit 1", "", "fail", ""},
+		"the linter cannot start": {"MISSING", "", "not_run", "no-such-linter"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGateRepo(t)
+			linter := g.script(t, "linter", tc.linter)
+			if tc.linter == "MISSING" {
+				linter = "no-such-linter-anywhere"
+			}
+			g.setCommands(t, linter, g.script(t, "all_tests", tc.allTests))
+			activate(t, g.dir)
+			g.commit(t, "activate")
+			g.begin(t, "1")
+			writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+			head := git(t, g.root, "rev-parse", "HEAD")
+
+			env, code := g.finish(t, "1", messageFile(t, "feat: a change\n"))
+			e := env.Error
+			if code != cli.ExitFailed || e == nil || e.Stage != "gate" || e.Category != "evidence" {
+				t.Fatalf("code %d, error %+v; want exit 1 at stage gate, category evidence", code, e)
+			}
+			gate := env.Result.Gate
+			if gate == nil || gate.Verdict != tc.verdict || !strings.Contains(gateText(gate), tc.says) {
+				t.Errorf("result.gate %+v; want verdict %s naming %q", gate, tc.verdict, tc.says)
+			}
+			if progressEntry(t, g.dir, 1)["state"] != "in_progress" || git(t, g.root, "rev-parse", "HEAD") != head ||
+				!strings.Contains(git(t, g.root, "status", "--porcelain"), "widget.go") {
+				t.Errorf("the close changed the task, HEAD or the work")
+			}
+		})
+	}
+
+	t.Run("the gate runs from the start commit", func(t *testing.T) {
+		g := newGateRepo(t)
+		g.setAffected(t, afspec.AffectedTestsBase)
+		activate(t, g.dir)
+		g.commit(t, "activate")
+		started := g.begin(t, "1").Task.StartedFrom
+		writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
+		head := g.commit(t, "mid-task")
+		writeFile(t, filepath.Join(g.root, "b.go"), "package b\n")
+
+		if env, code := g.finish(t, "1", messageFile(t, "feat: a change\n")); code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		if args := g.affectedArgs(t); !strings.Contains(args, started) || strings.Contains(args, head) {
+			t.Errorf("affected_tests was given %q; want the start commit %s, not %s", args, started, head)
+		}
+	})
+}
+
+// passingGate gives the package in dir a linter and an all_tests command
+// that pass, keeping its other test commands.
+func passingGate(t *testing.T, dir string) {
+	t.Helper()
+	editJSON(t, filepath.Join(dir, afspec.TasksFileName), func(m map[string]any) {
+		tc := m["test_commands"].(map[string]any)
+		tc["linter"], tc["all_tests"] = passingScript(t), passingScript(t)
+	})
+}
+
+// gateText is what a gate says: each command's tail and the reason.
+func gateText(g *envelope.GateResult) string {
+	s := g.Reason
+	for _, c := range g.Commands {
+		if c.Tail != nil {
+			s += "\n" + *c.Tail
+		}
+	}
+	return s
+}
+
+// A close is refused when, since the task's start commit, a file of the
+// package other than progress.json and those under red/ changed, committed or
+// not; a patch under red/ is not such a change.
+func TestTask_FinishRefusesAChangeToTheSpec(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before func(g *gateRepo)
+		change func(g *gateRepo)
+		names  []string
+	}{
+		"requirements.json edited": {nil, func(g *gateRepo) { editCriterionAction(t, g.dir) }, []string{"requirements.json"}},
+		"tasks.json edited and committed": {nil, func(g *gateRepo) {
+			editTaskStep(t, g.dir)
+			g.commit(t, "an edit of the plan")
+		}, []string{"tasks.json"}},
+		"a new file in the package": {nil, func(g *gateRepo) { writeFile(t, filepath.Join(g.dir, "notes.md"), "notes\n") }, []string{"notes.md"}},
+		"prd.md and a new file": {nil, func(g *gateRepo) {
+			writeFile(t, filepath.Join(g.dir, "prd.md"), readFile(t, filepath.Join(g.dir, "prd.md"))+"\nOne more line.\n")
+			writeFile(t, filepath.Join(g.dir, "notes.md"), "notes\n")
+		}, []string{"prd.md", "notes.md"}},
+		"architecture.md deleted": {func(g *gateRepo) {
+			writeFile(t, filepath.Join(g.dir, "architecture.md"), "# Architecture\n")
+			g.commit(t, "an architecture")
+		}, func(g *gateRepo) {
+			if err := os.Remove(filepath.Join(g.dir, "architecture.md")); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"architecture.md"}},
+		"a patch under red/": {nil, func(g *gateRepo) {
+			mustMkdir(t, filepath.Join(g.dir, "red"))
+			writeFile(t, filepath.Join(g.dir, "red", "a.patch"), "diff\n")
+		}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newTaskRepo(t)
+			if tc.before != nil {
+				tc.before(g)
+			}
+			g.begin(t, "1")
+			writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+			tc.change(g)
+			head := git(t, g.root, "rev-parse", "HEAD")
+
+			env, code := g.finish(t, "1", messageFile(t, "feat: a change\n"))
+			if tc.names == nil {
+				if code != cli.ExitOK {
+					t.Fatalf("code %d, error %+v; want the close", code, env.Error)
+				}
+				return
+			}
+			e := env.Error
+			if code != cli.ExitFailed || e == nil || e.Stage != "spec_changed" || e.Category != "input" {
+				t.Fatalf("code %d, error %+v; want exit 1 at stage spec_changed, category input", code, e)
+			}
+			saysAll(t, []string{name}, e.Message, tc.names...)
+			if progressEntry(t, g.dir, 1)["state"] != "in_progress" || git(t, g.root, "rev-parse", "HEAD") != head {
+				t.Errorf("the close changed the task or HEAD")
+			}
+		})
+	}
+}
+
+// A close with no change outside the package since the start commit is
+// refused before the gate runs; a change committed mid-task is a change.
+func TestTask_FinishRefusesACloseThatChangedNothing(t *testing.T) {
+	g := newTaskRepo(t)
+	g.begin(t, "1")
+	env, code := g.finish(t, "1", messageFile(t, "feat: nothing\n"))
+	if e := env.Error; code != cli.ExitFailed || e == nil || e.Stage != "nothing_changed" || e.Category != "input" {
+		t.Fatalf("code %d, error %+v; want exit 1 at stage nothing_changed, category input", code, e)
+	}
+	if n := g.allTestsRuns(t); n != 0 {
+		t.Errorf("all_tests ran %d times; want none", n)
+	}
+	if progressEntry(t, g.dir, 1)["state"] != "in_progress" {
+		t.Errorf("task 1 changed state")
+	}
+
+	writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
+	g.commit(t, "the work, committed mid-task")
+	if env, code := g.finish(t, "1", messageFile(t, "feat: the close\n")); code != cli.ExitOK {
+		t.Fatalf("after a change committed mid-task: code %d, error %+v", code, env.Error)
+	}
+	if files := git(t, g.root, "show", "--name-only", "--format=", "HEAD"); files != ".specs/05_gate/progress.json" {
+		t.Errorf("the close committed %q; want progress.json alone", files)
+	}
+}
+
+// The message file is checked before the gate runs: one that is missing,
+// empty, over 65536 bytes or inside the work tree is refused, naming the
+// file and the fault; one of exactly 65536 bytes is taken.
+func TestTask_FinishRefusesAMessageItCannotCommit(t *testing.T) {
+	for name, tc := range map[string]struct {
+		file  func(g *gateRepo) string
+		fault string
+	}{
+		"absent":           {func(*gateRepo) string { return filepath.Join(t.TempDir(), "absent") }, "does not exist"},
+		"white space only": {func(*gateRepo) string { return messageFile(t, "  \n") }, "is empty"},
+		"too long":         {func(*gateRepo) string { return messageFile(t, strings.Repeat("x", 65537)) }, "65537 bytes"},
+		"inside the work tree": {func(g *gateRepo) string {
+			path := filepath.Join(g.root, "message")
+			writeFile(t, path, "feat: a change\n")
+			return path
+		}, "inside the work tree"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newTaskRepo(t)
+			g.begin(t, "1")
+			writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+			file := tc.file(g)
+
+			env, code := g.finish(t, "1", file)
+			e := env.Error
+			if code != cli.ExitFailed || e == nil || e.Stage != "message" || e.Category != "input" {
+				t.Fatalf("code %d, error %+v; want exit 1 at stage message, category input", code, e)
+			}
+			saysAll(t, []string{name}, e.Message, file, tc.fault)
+			if n := g.allTestsRuns(t); n != 0 {
+				t.Errorf("all_tests ran %d times; want none", n)
+			}
+		})
+	}
+
+	t.Run("exactly 65536 bytes", func(t *testing.T) {
+		g := newTaskRepo(t)
+		g.begin(t, "1")
+		writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+		if env, code := g.finish(t, "1", messageFile(t, "feat: "+strings.Repeat("x", 65536-6))); code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+	})
+}
+
+// A commit git refuses puts progress.json back as it was before the close,
+// the task in progress from its start commit, and leaves the work as it is.
+func TestTask_FinishUndoesTheCloseWhenGitRefusesTheCommit(t *testing.T) {
+	g := newTaskRepo(t)
+	hook := filepath.Join(g.root, ".git", "hooks", "pre-commit")
+	mustMkdir(t, filepath.Dir(hook))
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'blocked by hook'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	g.begin(t, "1")
+	writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+	before := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName))
+	head := git(t, g.root, "rev-parse", "HEAD")
+
+	env, code := g.finish(t, "1", messageFile(t, "feat: a change\n"))
+	if e := env.Error; code != cli.ExitFailed || e == nil || e.Stage != "commit" || e.Category != "disk" || !strings.Contains(e.Message, "blocked by hook") {
+		t.Fatalf("code %d, error %+v; want exit 1 at stage commit, category disk, with git's output", code, e)
+	}
+	if git(t, g.root, "rev-parse", "HEAD") != head {
+		t.Errorf("HEAD moved")
+	}
+	if after := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName)); after != before {
+		t.Errorf("progress.json is\n%s\nwant it as before the close\n%s", after, before)
+	}
+	if !strings.Contains(git(t, g.root, "status", "--porcelain"), "widget.go") {
+		t.Errorf("the work is gone from the working tree")
+	}
+}
+
+// --finish is refused on a task that is not in progress, or is in progress
+// without a start commit, and writes nothing.
+func TestTask_FinishRefusesATaskItDidNotOpen(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setup func(g *gateRepo)
+		says  string
+	}{
+		"pending": {func(*gateRepo) {}, ""},
+		"done, closed with --finish": {func(g *gateRepo) {
+			g.begin(t, "1")
+			writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
+			if env, code := g.finish(t, "1", messageFile(t, "feat: a\n")); code != cli.ExitOK {
+				t.Fatalf("the first close: code %d, error %+v", code, env.Error)
+			}
+		}, ""},
+		"claimed with --state in_progress": {func(g *gateRepo) {
+			succeeds(t, g.root, "05", "--task", "1", "--state", "in_progress")
+		}, "--state done"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newTaskRepo(t)
+			tc.setup(g)
+			writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+			before := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName))
+			head := git(t, g.root, "rev-parse", "HEAD")
+
+			env, code := g.finish(t, "1", messageFile(t, "feat: a change\n"))
+			e := env.Error
+			if code != cli.ExitFailed || e == nil || e.Stage != "task" || e.Category != "input" {
+				t.Fatalf("code %d, error %+v; want exit 1 at stage task, category input", code, e)
+			}
+			if tc.says != "" {
+				saysAll(t, []string{name}, e.Message, tc.says)
+			}
+			if git(t, g.root, "rev-parse", "HEAD") != head || readFile(t, filepath.Join(g.dir, afspec.ProgressFileName)) != before {
+				t.Errorf("the refused close changed HEAD or progress.json")
+			}
+		})
+	}
+}
+
+// In a package that requires evidence, a close whose evidence does not hold
+// is refused as --state done refuses it, and nothing is committed.
+func TestTask_FinishRefusesACloseWithoutItsEvidence(t *testing.T) {
+	r := newEvidenceRepoWith(t, true, nil, func(dir string) {
+		passingGate(t, dir)
+	}, "pending", "pending", "pending")
+	git(t, r.root, "add", "-A")
+	git(t, r.root, "commit", "-q", "-m", "activate")
+	if env, code, _ := run(t, "--dir", r.root, "05", "--task", "1", "--begin"); code != cli.ExitOK {
+		t.Fatalf("--begin: code %d, error %+v", code, env.Error)
+	}
+	writeFile(t, filepath.Join(r.root, "widget.go"), "package widget\n")
+	head := git(t, r.root, "rev-parse", "HEAD")
+
+	env, code, _ := run(t, "--dir", r.root, "05", "--task", "1", "--finish", "--message", messageFile(t, "feat: a change\n"))
+	if e := env.Error; code != cli.ExitFailed || e == nil || e.Stage != "evidence" {
+		t.Fatalf("code %d, error %+v; want exit 1 at stage evidence", code, e)
+	}
+	if git(t, r.root, "rev-parse", "HEAD") != head || progressEntry(t, r.dir, 1)["state"] != "in_progress" {
+		t.Errorf("the refused close moved HEAD or the task")
 	}
 }
