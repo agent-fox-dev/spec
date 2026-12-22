@@ -10,6 +10,18 @@
   },
   "dependencies": [
     {
+      "spec": "37",
+      "reason": "amends its stop on evidence that does not hold, or cannot be checked, which the landing's rework replaces"
+    },
+    {
+      "spec": "39",
+      "reason": "amends its stop on a failed check of every package's evidence, which the landing's rework replaces"
+    },
+    {
+      "spec": "40",
+      "reason": "amends the criterion whose recorded test the landing's rework renamed"
+    },
+    {
       "spec": "42",
       "reason": "the review mode, --external-review and the review result's schema the loop reads"
     },
