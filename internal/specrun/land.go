@@ -3,6 +3,7 @@ package specrun
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/agent-fox-dev/aflib/envelope"
 	"github.com/agent-fox-dev/spec/afspec"
 	specenvelope "github.com/agent-fox-dev/spec/envelope"
 )
@@ -19,7 +21,6 @@ import (
 const (
 	reasonNotOnBase = "not on the base branch"
 	reasonDirty     = "working tree not clean"
-	reasonHeadStill = "HEAD did not move"
 	reasonTasksOpen = "tasks still open"
 	// The two checks of a package's dropped tasks, made with the forge once
 	// the four above hold.
@@ -182,27 +183,6 @@ func firstLine(out string) string {
 	return ": " + line
 }
 
-// landed checks from the repository that the package in dir landed: the base
-// branch is checked out, the working tree is clean, HEAD is not before, and
-// the package has no task pending or in progress. It returns the first check
-// that fails, or "".
-func (r *run) landed(dir, before string) string {
-	w, err := worktreeOf(r.root)
-	switch {
-	case err != nil || w.branch != r.base:
-		return reasonNotOnBase
-	case !w.clean:
-		return reasonDirty
-	case w.head == "" || w.head == before:
-		return reasonHeadStill
-	}
-	spec, err := afspec.LoadSpec(dir)
-	if err != nil || len(spec.OpenTasks()) > 0 {
-		return reasonTasksOpen
-	}
-	return ""
-}
-
 // droppedTasks holds a package that passed the landing checks to what it
 // dropped: a dropped task is work the package does not do, so the package
 // lands only when at least one task is done and an open issue of the package
@@ -254,4 +234,145 @@ func countedTasks(ids []string) string {
 	default:
 		return "tasks " + strings.Join(ids[:len(ids)-1], ", ") + " and " + ids[len(ids)-1]
 	}
+}
+
+// The stops of a landing, by the words that name them.
+const (
+	reasonGateFailed  = "gate failed"
+	reasonGateNotRun  = "gate not run"
+	reasonMergeFailed = "merge failed"
+	reasonPushFailed  = "push failed"
+)
+
+// warnWorkBranchKept is raised for a landed package whose work branch could
+// not be deleted.
+const warnWorkBranchKept envelope.WarnCode = "work_branch_kept"
+
+// land merges the step's reviewed work branch into the up-to-date base
+// branch with --no-ff, runs the full gate and the check of every package's
+// evidence on the merged tree, pushes the base branch and deletes the work
+// branch, with no session: merging, gating and pushing are the same every
+// time. A merged tree that fails a check is taken off the base branch, which
+// was never pushed with it.
+func (r *run) land(st *pkgStep) (reason, detail string, check evidenceCheck) {
+	if _, err := gitOutput(r.root, "switch", "--quiet", r.base); err != nil {
+		return fmt.Sprintf("%s: the base branch %s could not be checked out: %v", reasonMergeFailed, r.base, err), "", check
+	}
+	if _, err := gitOutput(r.root, "pull", "--quiet", "--ff-only", "origin", r.base); err != nil {
+		// The work branch is where the step left the work.
+		_, _ = gitOutput(r.root, "switch", "--quiet", st.branch)
+		return fmt.Sprintf("%s: the base branch %s could not be brought up to date: %v", reasonMergeFailed, r.base, err), "", check
+	}
+	before, err := gitOutput(r.root, "rev-parse", "HEAD")
+	if err != nil {
+		return fmt.Sprintf("%s: %v", reasonMergeFailed, err), "", check
+	}
+	if _, err := gitOutput(r.root, append([]string{"merge", "--quiet", "--no-ff", "--cleanup=whitespace"}, r.mergeMessage(st)...)...); err != nil {
+		_, _ = gitOutput(r.root, "merge", "--abort")
+		return fmt.Sprintf("%s: %v", reasonMergeFailed, err), "", check
+	}
+	undo := func() { _, _ = gitOutput(r.root, "reset", "--quiet", "--hard", before) }
+	if reason, detail := r.gateFull(st.dir); reason != "" {
+		undo()
+		return reason, detail, check
+	}
+	if check = r.verifyEvidence(); check.reason != "" {
+		undo()
+		return check.reason, check.detail, check
+	}
+	if _, err := gitOutput(r.root, "push", "--quiet", "origin", r.base); err != nil {
+		undo()
+		return fmt.Sprintf("%s: %v", reasonPushFailed, err), "", check
+	}
+	r.deleteWorkBranch(st.branch)
+	return "", "", check
+}
+
+// mergeMessage is the merge's message and the branch it merges, as git
+// merge takes them: the subject names the package and its title; the body
+// holds the implementing session's summary and the review rounds, with each
+// round's binding findings; the AF-Run trailer holds its run object, which
+// the ledger reads back from the merge commit.
+func (r *run) mergeMessage(st *pkgStep) []string {
+	title := ""
+	if st.result.Package != nil {
+		title = st.result.Package.Title
+	}
+	counts := make([]string, len(st.binding))
+	for i, n := range st.binding {
+		counts[i] = fmt.Sprint(n)
+	}
+	body := strings.TrimSpace(st.result.Summary)
+	if body != "" {
+		body += "\n\n"
+	}
+	body += fmt.Sprintf("Reviews: %d, binding findings: [%s]", len(st.binding), strings.Join(counts, ", "))
+	args := []string{"-m", fmt.Sprintf("Merge %s: %s", st.subject, title), "-m", body}
+	var run bytes.Buffer
+	if json.Compact(&run, st.result.Run) == nil && run.Len() > 0 {
+		args = append(args, "-m", "AF-Run: "+run.String())
+	}
+	return append(args, st.branch)
+}
+
+// gateFull has speca run the package's full gate on the tree checked out:
+// "" when it passes, or the reason the landing stops with and the failing
+// command's tail or why the gate did not run.
+func (r *run) gateFull(specDir string) (reason, detail string) {
+	notRun := func(format string, args ...any) (string, string) {
+		return reasonGateNotRun, fmt.Sprintf(format, args...)
+	}
+	speca, err := r.host.lookPath("speca")
+	if err != nil {
+		return notRun("speca is not on the PATH: the full gate cannot be run")
+	}
+	limit := r.host.evidenceLimit
+	if limit <= 0 {
+		limit = defaultEvidenceLimit
+	}
+	ctx, cancel := context.WithTimeout(r.ctx, limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, speca, specDir, "--gate", "full")
+	cmd.Dir, cmd.Env = r.root, r.host.env
+	stdout, stderr := capped{left: maxVerifyOutput}, capped{left: maxVerifyOutput}
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = 5 * time.Second
+	isolateTree(cmd)
+	runErr := cmd.Run()
+	switch {
+	case r.ctx.Err() != nil:
+		return reasonInterrupted, ""
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return notRun("speca %s --gate full was still running after %s and was ended", specDir, limit)
+	}
+	env, decodeErr := specenvelope.DecodeSpeca(stdout.buf.Bytes())
+	if decodeErr != nil || env.Result == nil || env.Result.Gate == nil {
+		if runErr != nil {
+			return notRun("speca %s --gate full failed: %v%s", specDir, runErr, firstLine(stderr.buf.String()))
+		}
+		return notRun("the output of speca %s --gate full could not be read as an envelope with a gate", specDir)
+	}
+	gate := env.Result.Gate
+	switch gate.Verdict {
+	case specenvelope.GateVerdictPass:
+		return "", ""
+	case specenvelope.GateVerdictFail:
+		for _, c := range gate.Commands {
+			if c.Tail != nil {
+				return reasonGateFailed, fmt.Sprintf("%s: %s", c.Name, strings.TrimSpace(*c.Tail))
+			}
+		}
+		return reasonGateFailed, ""
+	}
+	return notRun("%s", gate.Reason)
+}
+
+// deleteWorkBranch deletes the landed work branch on origin and here. One
+// that origin keeps is a warning: the package landed all the same.
+func (r *run) deleteWorkBranch(branch string) {
+	if _, err := gitOutput(r.root, "push", "--quiet", "origin", "--delete", branch); err != nil {
+		r.warn(warnWorkBranchKept, envelope.SeverityLow, "land",
+			fmt.Sprintf("the work branch %s could not be deleted on origin, and is kept there: %v", branch, err))
+	}
+	_, _ = gitOutput(r.root, "branch", "--quiet", "-D", branch)
 }

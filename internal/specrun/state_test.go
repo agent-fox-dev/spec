@@ -20,7 +20,7 @@ func TestState_RecordsTheRunningStepAndThenTheDoneOne(t *testing.T) {
 	f.addPackage(t, "01_a", "01", "pending")
 	copied := filepath.Join(f.scratch, "state-copy.json")
 	f.setenv("SPECRUN_FAKE_STATE_COPY", copied)
-	f.plan(t, map[string]any{"events": 1, "actions": []string{"copy_state", "land"}})
+	f.plan(t, map[string]any{"events": 1, "actions": []string{"copy_state", "done", "push"}, "writes": map[string]any{}})
 	if _, code, stderr := runMain(t); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr)
 	}

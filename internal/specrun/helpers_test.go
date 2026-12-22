@@ -26,9 +26,9 @@ import (
 // an absolute path.
 var example, _ = filepath.Abs(filepath.Join("..", "..", "afspec", "testdata", "v3_example"))
 
-// schemas is the directory of the published JSON Schemas, by an absolute
+// schemaDir is the directory of the published JSON Schemas, by an absolute
 // path.
-var schemas, _ = filepath.Abs(filepath.Join("..", "..", "specification", "schemas"))
+var schemaDir, _ = filepath.Abs(filepath.Join("..", "..", "specification", "schemas"))
 
 // moduleDir is this package's directory, goCache the build cache of the go
 // tool and goModCache its module cache, all read before TestMain gives the
@@ -121,9 +121,14 @@ func TestMain(m *testing.M) {
 		_ = os.Setenv("HOME", home)
 		// No git a test starts runs maintenance or gc in the background:
 		// they cost processes and repositories this small never need them.
-		for k, v := range map[string]string{"GIT_CONFIG_COUNT": "2",
+		// specrun commits its merges with the identity the user's git
+		// configuration gives, which the empty HOME does not hold.
+		for k, v := range map[string]string{"GIT_CONFIG_COUNT": "5",
 			"GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
-			"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"} {
+			"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
+			"GIT_CONFIG_KEY_2": "user.name", "GIT_CONFIG_VALUE_2": "Specrun Test",
+			"GIT_CONFIG_KEY_3": "user.email", "GIT_CONFIG_VALUE_3": "specrun@example.com",
+			"GIT_CONFIG_KEY_4": "commit.gpgsign", "GIT_CONFIG_VALUE_4": "false"} {
 			_ = os.Setenv(k, v)
 		}
 		// A run that is given the process's own host by mistake finds no
@@ -339,14 +344,40 @@ func (f *fixture) commit(t *testing.T, message string) string {
 	return git(t, f.root, "rev-parse", "HEAD")
 }
 
-// plan writes the fake claude's plan, one entry per start.
+// plan writes the fake claude's plan, one entry per implementing start.
 func (f *fixture) plan(t *testing.T, runs ...map[string]any) {
 	t.Helper()
-	b, err := json.Marshal(map[string]any{"runs": runs})
+	f.plans(t, map[string]any{"runs": runs})
+}
+
+// plans writes the fake claude's whole script: the plans of each mode.
+func (f *fixture) plans(t *testing.T, script map[string]any) {
+	t.Helper()
+	b, err := json.Marshal(script)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, f.script, string(b))
+}
+
+// land is the plan of an implementing session that marks every task done,
+// pushes the work branch and writes a complete result, exiting with code.
+// The review that follows has no plan, and finds nothing.
+func land(code int) map[string]any {
+	return implementing(code, map[string]any{}, "done", "push")
+}
+
+// implementing is the plan of an implementing session that does the actions
+// and writes a complete result with the members given over it, exiting with
+// code.
+func implementing(code int, writes map[string]any, actions ...string) map[string]any {
+	return map[string]any{"events": 2, "actions": actions, "result": "implemented", "exit": code, "writes": writes}
+}
+
+// untestedItem is an open item of kind untested, as a result carries it.
+func untestedItem(title string) map[string]any {
+	return map[string]any{"kind": "untested", "title": title, "missing": "a test of " + title, "why": "no seam",
+		"ids": []any{"REQ-1.1"}, "evidence": []any{"a.go:1"}, "closes": "a test of " + title}
 }
 
 // starts is what the fake claude was started with, one entry per session.
@@ -375,18 +406,37 @@ type fakeStart struct {
 	Cwd    string   `json:"cwd"`
 	WaitMS string   `json:"wait_ms"`
 	Head   string   `json:"head"`
+	Branch string   `json:"branch"`
+	Mode   string   `json:"mode"`
 	RunID  string   `json:"run_id"`
 }
 
-// specDirs is the spec_dir each session was started for.
+// prompt is the start's prompt, the argument after -p.
+func (s fakeStart) prompt() string {
+	for i, a := range s.Argv {
+		if a == "-p" && i+1 < len(s.Argv) {
+			return s.Argv[i+1]
+		}
+	}
+	return ""
+}
+
+// specDirs is the spec_dir each implementing session was started for.
 func specDirs(starts []fakeStart) []string {
 	var out []string
 	for _, s := range starts {
-		for _, a := range s.Argv {
-			if strings.HasPrefix(a, "/af-impl ") && !strings.HasPrefix(a, "/af-impl --") {
-				out = append(out, strings.TrimSuffix(strings.TrimPrefix(a, "/af-impl "), " --unattended"))
-			}
+		if fields := strings.Fields(s.prompt()); s.Mode == "implement" && len(fields) > 1 {
+			out = append(out, fields[1])
 		}
+	}
+	return out
+}
+
+// modes is the mode of each session, in order.
+func modes(starts []fakeStart) []string {
+	var out []string
+	for _, s := range starts {
+		out = append(out, s.Mode)
 	}
 	return out
 }
@@ -613,20 +663,34 @@ func processAlive(pid int) bool {
 	return err == nil && p.Signal(syscall.Signal(0)) == nil
 }
 
-// prompts is each session's prompt, a reconcile's shortened to
-// "reconcile", a package's to its spec_dir.
+// prompts is the prompt of each step's first session, a reconcile's
+// shortened to "reconcile", a repair's to "repair" and its issue and a
+// package's to its spec_dir; the review and rework sessions of a package's
+// step are left out, as phases of the step (modes lists them).
 func prompts(starts []fakeStart) []string {
 	var out []string
 	for _, s := range starts {
-		for _, a := range s.Argv {
-			switch {
-			case strings.HasPrefix(a, "/af-impl --reconcile "):
-				out = append(out, "reconcile")
-			case strings.HasPrefix(a, "/af-impl --repair "):
-				out = append(out, "repair "+strings.TrimPrefix(a, "/af-impl --repair "))
-			case strings.HasPrefix(a, "/af-impl "):
-				out = append(out, strings.TrimSuffix(strings.TrimPrefix(a, "/af-impl "), " --unattended"))
-			}
+		a := s.prompt()
+		fields := strings.Fields(a)
+		switch {
+		case strings.HasPrefix(a, "/af-impl --reconcile "):
+			out = append(out, "reconcile")
+		case strings.HasPrefix(a, "/af-impl --repair "):
+			out = append(out, "repair "+strings.TrimPrefix(a, "/af-impl --repair "))
+		case s.Mode == "review" || s.Mode == "rework":
+		case len(fields) > 1:
+			out = append(out, fields[1])
+		}
+	}
+	return out
+}
+
+// startsOf are the sessions of the mode, in order.
+func startsOf(starts []fakeStart, mode string) []fakeStart {
+	var out []fakeStart
+	for _, s := range starts {
+		if s.Mode == mode {
+			out = append(out, s)
 		}
 	}
 	return out
@@ -887,21 +951,72 @@ func (f *fixture) requireEvidence(t *testing.T, dir string) {
 
 // fakeSpeca puts a speca first on the PATH of the fixture's specrun. Each
 // call notes its directory, its arguments, whether a session had started by
-// then and whether the ledger was written, on one line; then it does what
+// then, whether the ledger was written and the commit HEAD was at, on one
+// line. A call of --gate full then does what the gate's body says, which
+// passes until a test sets it with fakeGate, and every other call what
 // body, a piece of shell, says.
 func (f *fixture) fakeSpeca(t *testing.T, body string) {
 	t.Helper()
+	writeFile(t, filepath.Join(f.scratch, "speca-body"), body+"\n")
+	if !exists(filepath.Join(f.scratch, "speca-gate")) {
+		f.fakeGate(t, f.gateAnswer(t, "pass", ""))
+	}
 	bin := filepath.Join(f.scratch, "bin")
 	mustMkdir(t, bin)
 	script := `#!/bin/sh
 [ -s '` + f.record + `' ] && s=after-session || s=before-session
 [ -e '` + filepath.Join(f.logDir(), "ledger.jsonl") + `' ] && l=ledger-written || l=ledger-unwritten
-printf '%s\t%s\t%s %s\n' "$PWD" "$*" "$s" "$l" >> '` + filepath.Join(f.scratch, "speca-calls") + `'
-` + body + "\n"
+printf '%s\t%s\t%s %s\t%s\n' "$PWD" "$*" "$s" "$l" "$(git rev-parse HEAD 2>/dev/null)" >> '` + filepath.Join(f.scratch, "speca-calls") + `'
+case " $* " in
+*" --gate full "*) . '` + filepath.Join(f.scratch, "speca-gate") + `' ;;
+*) . '` + filepath.Join(f.scratch, "speca-body") + `' ;;
+esac
+`
 	if err := os.WriteFile(filepath.Join(bin, "speca"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f.setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// fakeGate sets what the fake speca does for a call of --gate full: body, a
+// piece of shell.
+func (f *fixture) fakeGate(t *testing.T, body string) {
+	t.Helper()
+	writeFile(t, filepath.Join(f.scratch, "speca-gate"), body+"\n")
+}
+
+// gateAnswer is the body of a fake speca that answers a full gate with the
+// verdict, a failing command's tail or a not_run's reason, and exits 0.
+func (f *fixture) gateAnswer(t *testing.T, verdict, detail string) string {
+	t.Helper()
+	gate := map[string]any{"level": "full", "verdict": verdict, "clean_env": false, "commands": []any{}, "seconds": 0.1}
+	switch verdict {
+	case "fail":
+		gate["commands"] = []any{map[string]any{"name": "all_tests", "exit_code": 1, "seconds": 0.1, "tail": detail}}
+	case "not_run":
+		gate["reason"] = detail
+	}
+	b, err := json.Marshal(map[string]any{"tool": "speca", "ok": true, "exit_code": 0, "result": map[string]any{"gate": gate}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(f.scratch, "speca-gate-"+verdict+".json")
+	writeFile(t, out, string(b))
+	return fmt.Sprintf("cat '%s'\nexit 0", out)
+}
+
+// specaHeads are the commit HEAD was at for each call the fake speca noted,
+// with the call's arguments: [arguments, head].
+func (f *fixture) specaHeads(t *testing.T) [][2]string {
+	t.Helper()
+	var out [][2]string
+	for _, line := range f.specaCalls(t) {
+		parts := strings.Split(line, "\t")
+		if len(parts) == 4 {
+			out = append(out, [2]string{parts[1], parts[3]})
+		}
+	}
+	return out
 }
 
 // specaCalls are the calls the fake speca noted, one line each.

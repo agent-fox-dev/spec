@@ -36,8 +36,10 @@ func TestSession_IsEndedWhenItStalls(t *testing.T) {
 func TestSession_IsNotEndedWhileItWritesEvents(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
-	f.plan(t, map[string]any{"events": 10, "event_gap_ms": 100, "actions": []string{"land"}})
-	env, code, _ := runMain(t, "--stall", "300ms")
+	// Ten events 400 ms apart run twice as long as --stall; the commit and
+	// push after the last one need well under it.
+	f.plan(t, map[string]any{"events": 10, "event_gap_ms": 400, "actions": []string{"done", "push"}, "writes": map[string]any{}})
+	env, code, _ := runMain(t, "--stall", "2s")
 	if code != 0 || env.Result == nil || len(env.Result.Landed) != 1 {
 		t.Errorf("code %d, result %+v, error %+v; want the package landed", code, env.Result, env.Error)
 	}
@@ -49,8 +51,8 @@ func TestSession_SavesItsStreamAndItsFinalMessage(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
 	f.addPackage(t, "02_b", "02", "pending")
-	f.plan(t, map[string]any{"events": 3, "actions": []string{"land"}, "result": "done"},
-		map[string]any{"events": 1, "actions": []string{"land"}})
+	f.plan(t, map[string]any{"events": 3, "actions": []string{"done", "push"}, "result": "done", "writes": map[string]any{}},
+		map[string]any{"events": 1, "actions": []string{"done", "push"}, "writes": map[string]any{}})
 	if _, code, stderr := runMain(t); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr)
 	}

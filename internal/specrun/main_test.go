@@ -18,7 +18,9 @@ import (
 func TestMain_WritesOneEnvelopeAndOneLinePerStep(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
-	f.plan(t, map[string]any{"events": 200, "actions": []string{"land"}, "result": "done"})
+	plan := land(0)
+	plan["events"] = 200
+	f.plan(t, plan)
 	var stdout, stderr bytes.Buffer
 	if code := runOn(f.host(), nil, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr.String())
@@ -56,7 +58,7 @@ func TestMain_LandsEveryOpenPackageWithOneCall(t *testing.T) {
 		if err != nil || strings.Contains(string(b), `"pending"`) || strings.Contains(string(b), `"in_progress"`) {
 			t.Errorf("%s still has an open task: %s", dir, b)
 		}
-		if log := git(t, f.root, "log", "--merges", "--oneline", "main"); !strings.Contains(log, "feature/"+dir[:2]) {
+		if log := git(t, f.root, "log", "--merges", "--oneline", "main"); !strings.Contains(log, "Merge "+dir+":") {
 			t.Errorf("no merge of %s on main:\n%s", dir, log)
 		}
 	}
@@ -70,8 +72,8 @@ func TestMain_LandsEveryOpenPackageWithOneCall(t *testing.T) {
 			logs = append(logs, e.Name())
 		}
 	}
-	if len(logs) != 4 {
-		t.Errorf("the log directory holds %v; want a .jsonl and a .log per step", logs)
+	if len(logs) != 8 {
+		t.Errorf("the log directory holds %v; want a .jsonl and a .log per session, two sessions per step", logs)
 	}
 	b, _ := os.ReadFile(f.statePath())
 	var s struct {
@@ -91,8 +93,7 @@ func TestMain_TakesUpAStalledPackageWhenStartedAgain(t *testing.T) {
 	f.addPackage(t, "02_b", "02", "pending")
 	pids := filepath.Join(f.scratch, "pids")
 	f.setenv("SPECRUN_FAKE_PIDS", pids)
-	f.plan(t, map[string]any{"events": 1, "actions": []string{"branch", "done_one"}, "child": true, "silence_s": 60},
-		map[string]any{"events": 1, "actions": []string{"checkout", "done", "merge"}})
+	f.plan(t, map[string]any{"events": 1, "actions": []string{"done_one"}, "child": true, "silence_s": 60}, land(0))
 
 	if _, code, stderr := runMain(t, "--stall", "300ms"); code != 1 {
 		t.Fatalf("the first call: code %d\n%s", code, stderr)
@@ -125,7 +126,7 @@ func TestMain_FilesTheIssuesAndTheTrailerOfALandedPackage(t *testing.T) {
 	f.addPackage(t, "01_a", "01", "pending")
 	labelled := f.forge.add("01_a: a minor slip", "open", "af:defect", "af:severity-minor", "af:from-01")
 	bare := f.forge.add("01_a: no caller", "open")
-	f.plan(t, landWith(`AF-Run: {"gate":{"full":{"runs":3,"seconds":412.5,"reused":1},"task":{"runs":9,"seconds":95,"reused":0}},"open_items":{"opened":{"defect:minor":1,"deviation":1},"closed":{},"passed_on":{},"reclassified":{}}}`))
+	f.plan(t, landWith(t, `{"gate":{"full":{"runs":3,"seconds":412.5,"reused":1},"task":{"runs":9,"seconds":95,"reused":0},"baseline_full_seconds":130.2,"last_full_seconds":141},"open_items":{"opened":{"defect:minor":1,"deviation":1},"closed":{},"passed_on":{},"reclassified":{}}}`))
 	if _, code, stderr := runMain(t, "--max", "1"); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr)
 	}
@@ -218,8 +219,8 @@ func TestMain_ReconcilesAfterAPackage(t *testing.T) {
 		t.Fatalf("adopt files %v", adopt)
 	}
 	report := strings.TrimSuffix(adopt[0], "-adopt.json") + "-report.md"
-	if want := "/af-impl --reconcile " + adopt[0] + " --report " + report; f.starts(t)[1].Argv[1] != want {
-		t.Errorf("the reconcile's prompt %q; want %q", f.starts(t)[1].Argv[1], want)
+	if want := "/af-impl --reconcile " + adopt[0] + " --report " + report; startsOf(f.starts(t), "reconcile")[0].prompt() != want {
+		t.Errorf("the reconcile's prompt %q; want %q", startsOf(f.starts(t), "reconcile")[0].prompt(), want)
 	}
 	if b, _ := os.ReadFile(adopt[0]); strings.Count(string(b), `"number"`) != 1 || !strings.Contains(string(b), fmt.Sprintf(`"number": %d`, old)) {
 		t.Errorf("the adopt file holds %s; want the one old issue", b)
@@ -369,7 +370,7 @@ func TestMain_KeepsEachRunInADirectoryOfItsOwn(t *testing.T) {
 			t.Errorf("%s is at %q; want it in run %s", name, got, ids[i])
 		}
 	}
-	starts := f.starts(t)
+	starts := startsOf(f.starts(t), "implement")
 	if starts[0].RunID != ids[0] || starts[1].RunID != ids[1] {
 		t.Errorf("the sessions were given SPECRUN_RUN_ID %q and %q; want %v", starts[0].RunID, starts[1].RunID, ids)
 	}
@@ -408,7 +409,6 @@ func TestAdd(t *testing.T) {
 	writeFile(t, session, `set -e
 pkg="$1"
 export GIT_AUTHOR_NAME=Session GIT_AUTHOR_EMAIL=session@example.com GIT_COMMITTER_NAME=Session GIT_COMMITTER_EMAIL=session@example.com
-git switch -q -c feature/01-a
 speca "$pkg" --task 1 --state in_progress > /dev/null
 speca "$pkg" --task 1 --evidence '`+covers("", "REQ-1.1", "REQ-1.2", "REQ-1.3")+`' > /dev/null
 printf 'package calc\n\n// Add adds.\nfunc Add(a, b int) int { return a + b }\n' > calc/calc.go
@@ -420,10 +420,11 @@ speca "$pkg" --task 3 --evidence '`+covers("", "PATH-1")+`' > /dev/null
 speca "$pkg" --task 3 --state done > /dev/null
 git add -A
 git commit -q -m "feat: implement 01_a"
-git switch -q main
-git merge -q --no-ff -m "Merge feature/01-a" feature/01-a
+git push -q -u origin HEAD
 `)
-	f.plan(t, map[string]any{"events": 2, "actions": []string{"script:" + session}, "result": "landed", "exit": 0})
+	// Taken up again, af-impl finds every task done and goes on to its
+	// result.
+	f.plan(t, implementing(0, map[string]any{}, "script:"+session), implementing(0, map[string]any{}))
 
 	env, code, stderr := runMain(t)
 	r := env.Result
@@ -437,13 +438,15 @@ git merge -q --no-ff -m "Merge feature/01-a" feature/01-a
 		t.Fatalf("landed lines %v; want none", lines)
 	}
 
-	// The task is closed again, this time on evidence.
+	// The task is closed again on the work branch, this time on evidence.
+	git(t, f.root, "switch", "-q", "specrun/01_a")
 	f.speca(t, ".specs/01_a", "--task", "2", "--state", "pending")
 	f.speca(t, ".specs/01_a", "--task", "2", "--state", "in_progress")
 	f.speca(t, ".specs/01_a", "--task", "2", "--evidence", covers("the behaviour came with the close that was forced", "REQ-2.1", "REQ-2.2"))
 	f.speca(t, ".specs/01_a", "--task", "2", "--state", "done")
 	f.commit(t, "fix: close task 2 on its evidence")
 	git(t, f.root, "push", "-q")
+	git(t, f.root, "switch", "-q", "main")
 
 	env, code, stderr = runMain(t)
 	lines := f.landedLines(t)
@@ -455,7 +458,7 @@ git merge -q --no-ff -m "Merge feature/01-a" feature/01-a
 	// test the earlier package's evidence names: its landing finds that.
 	f.requireEvidence(t, f.addPackage(t, "02_b", "02", "pending", "01"))
 	later := laterSessionDeletingTestAdd(t, f)
-	f.plan(t, map[string]any{"events": 2, "actions": []string{"script:" + later}, "result": "landed", "exit": 0})
+	f.plan(t, implementing(0, map[string]any{}, "script:"+later))
 
 	env, code, stderr = runMain(t)
 	r = env.Result
@@ -480,7 +483,6 @@ func laterSessionDeletingTestAdd(t *testing.T, f *fixture) string {
 	writeFile(t, later, `set -e
 pkg="$1"
 export GIT_AUTHOR_NAME=Session GIT_AUTHOR_EMAIL=session@example.com GIT_COMMITTER_NAME=Session GIT_COMMITTER_EMAIL=session@example.com
-git switch -q -c feature/02-b
 printf 'package calc\n\n// Sub subtracts.\nfunc Sub(a, b int) int { return 0 }\n' > calc/sub.go
 printf 'package calc\n\nimport "testing"\n\nfunc TestSub(t *testing.T) {\n\tif got := Sub(5, 3); got != 2 {\n\t\tt.Fatalf("Sub(5, 3) = %%d; want 2", got)\n\t}\n}\n' > calc/sub_test.go
 speca "$pkg" --task 1 --state in_progress > /dev/null
@@ -496,8 +498,7 @@ speca "$pkg" --task 3 --state done > /dev/null
 git rm -q calc/calc_test.go
 git add -A
 git commit -q -m "feat: implement 02_b"
-git switch -q main
-git merge -q --no-ff -m "Merge feature/02-b" feature/02-b
+git push -q -u origin HEAD
 `)
 	return later
 }

@@ -2,6 +2,7 @@ package specrun
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -155,19 +156,25 @@ func TestLedger_PrintsTheLedgerAsATable(t *testing.T) {
 	}
 }
 
-// landWith is a plan for a session that lands its package with a merge
-// commit ending in the paragraph trailer.
-func landWith(trailer string) map[string]any {
-	return map[string]any{"events": 1, "actions": []string{"land"}, "trailer": trailer}
+// landWith is a plan for an implementing session whose result holds run,
+// the AF-Run trailer's object, as JSON.
+func landWith(t *testing.T, run string) map[string]any {
+	t.Helper()
+	var v map[string]any
+	if err := json.Unmarshal([]byte(run), &v); err != nil {
+		t.Fatal(err)
+	}
+	return implementing(0, map[string]any{"run": v}, "done", "push")
 }
 
-// The AF-Run trailer of a landed package's merge commit goes into its ledger
-// line, its gate and open-item counts into the short form.
+// The run object of a landed package's result goes into its merge commit's
+// AF-Run trailer, and from there into its ledger line, its gate and
+// open-item counts into the short form.
 func TestLedger_ReadsTheTrailerOfTheMergeCommit(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
-	f.plan(t, landWith(`AF-Run: {"gate":{"full":{"runs":3,"seconds":412.5,"reused":1},"task":{"runs":9,"seconds":95,"reused":0},"baseline_full_seconds":130.2,"last_full_seconds":141},"open_items":{"opened":{"awaits":1,"defect:minor":2},"closed":{},"passed_on":{},"reclassified":{}},"extra":1}`))
-	env, code, stderr := runMain(t)
+	f.plan(t, landWith(t, `{"gate":{"full":{"runs":3,"seconds":412.5,"reused":1},"task":{"runs":9,"seconds":95,"reused":0},"baseline_full_seconds":130.2,"last_full_seconds":141},"open_items":{"opened":{"awaits":1,"defect:minor":2},"closed":{},"passed_on":{},"reclassified":{}}}`))
+	env, code, stderr := runMain(t, "--max", "1")
 	if code != 0 || len(env.Warnings) != 0 {
 		t.Fatalf("code %d, warnings %+v\n%s", code, env.Warnings, stderr)
 	}
@@ -179,9 +186,6 @@ func TestLedger_ReadsTheTrailerOfTheMergeCommit(t *testing.T) {
 	if full["runs"] != 3.0 || opened["defect:minor"] != 2.0 {
 		t.Errorf("ledger line %v", l)
 	}
-	if _, ok := l["extra"]; ok {
-		t.Error("the ledger line holds the trailer's other key")
-	}
 	for _, want := range []string{"3 full", "412.5", "1 reused", "3 opened"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr does not say %q:\n%s", want, stderr)
@@ -189,17 +193,26 @@ func TestLedger_ReadsTheTrailerOfTheMergeCommit(t *testing.T) {
 	}
 }
 
-// A landed package whose merge commit has no trailer, or one that is not a
-// JSON object, still counts as landed, with a warning.
+// A package an older specrun's session merged itself, with no trailer or
+// one that is not a JSON object, is recorded landed when the step is taken
+// up, with a warning naming the merge commit.
 func TestLedger_WarnsWhenTheTrailerIsMissing(t *testing.T) {
 	for name, trailer := range map[string]string{"no trailer": "", "not json": "AF-Run: not json", "an array": "AF-Run: [1]"} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			f.addPackage(t, "01_a", "01", "pending")
-			f.addPackage(t, "02_b", "02", "pending")
-			f.plan(t, landWith(trailer))
+			f.writeState(t, ".specs/01_a", git(t, f.root, "rev-parse", "HEAD"), 0)
+			git(t, f.root, "switch", "-q", "-c", "feature/01-a")
+			done(t, f, "01_a")
+			git(t, f.root, "switch", "-q", "main")
+			message := []string{"merge", "-q", "--no-ff", "-m", "merge 01"}
+			if trailer != "" {
+				message = append(message, "-m", trailer)
+			}
+			git(t, f.root, append(message, "feature/01-a")...)
+			git(t, f.root, "push", "-q")
 			env, code, stderr := runMain(t)
-			if code != 0 || len(env.Result.Landed) != 2 {
+			if code != 0 {
 				t.Fatalf("code %d, result %+v\n%s", code, env.Result, stderr)
 			}
 			l := f.ledgerLines(t)[0]
@@ -212,10 +225,10 @@ func TestLedger_WarnsWhenTheTrailerIsMissing(t *testing.T) {
 			for _, w := range env.Warnings {
 				codes = append(codes, string(w.Code))
 			}
-			if strings.Join(codes, ",") != "trailer_missing,trailer_missing" {
-				t.Errorf("warnings %v; want trailer_missing for each package", codes)
-			} else if head := git(t, f.root, "rev-parse", "main"); !strings.Contains(env.Warnings[1].Message, head) {
-				t.Errorf("warning %q does not name the merge commit %s", env.Warnings[1].Message, head)
+			if strings.Join(codes, ",") != "trailer_missing" {
+				t.Errorf("warnings %v; want trailer_missing", codes)
+			} else if head := git(t, f.root, "rev-parse", "main"); !strings.Contains(env.Warnings[0].Message, head) {
+				t.Errorf("warning %q does not name the merge commit %s", env.Warnings[0].Message, head)
 			}
 		})
 	}
@@ -245,7 +258,7 @@ func TestLedger_AndTheRunRecordMatchTheirSchemas(t *testing.T) {
 	c.AssertFormat()
 	matches := func(schema, name string, doc []byte) {
 		t.Helper()
-		s, err := c.Compile(filepath.Join(schemas, schema))
+		s, err := c.Compile(filepath.Join(schemaDir, schema))
 		if err != nil {
 			t.Fatal(err)
 		}

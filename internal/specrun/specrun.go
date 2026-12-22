@@ -700,9 +700,10 @@ func (r *run) baseFailure(format string, args ...any) *envelope.ErrorInfo {
 	return f
 }
 
-// implement runs the step that implements the package next: one session,
-// its stream and final message saved, then the landing checks, and the
-// step's ledger line. It returns the stop, or nil when the package landed.
+// implement runs the step that implements the package next: the
+// implementing session on the package's work branch, its review by a session
+// of its own, and the landing, which specrun does itself; then the step's
+// ledger line. It returns the stop, or nil when the package landed.
 func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	earlier, _ := readLedger(r.logDir)
 	subject := filepath.Base(next.Dir)
@@ -717,29 +718,13 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	started := r.host.now().UTC().Truncate(time.Second)
 	r.startStep(kindImplement, next, before, started)
 
-	// Nobody watches a package session, so af-impl gives each task a
-	// fresh context instead of one that grows with the package.
-	o, reason := r.runSession(step, "/af-impl "+next.Dir+" --unattended")
-	if reason == "" {
-		reason = o.explain(r.landed(filepath.Join(r.root, filepath.FromSlash(next.Dir)), before))
-	}
-	// A package that passed the landing checks is landed only once what it
-	// dropped is accounted for and the evidence of every package holds on the
-	// base branch.
-	var check evidenceCheck
-	detail := ""
-	if reason == "" {
-		reason, detail = r.droppedTasks(next.Dir)
-	}
-	if reason == "" {
-		check = r.verifyEvidence()
-		reason, detail = check.reason, check.detail
-	}
+	st := r.newPkgStep(next.Dir, step)
+	reason, detail, check := r.runPackage(st)
 
 	ended := r.host.now().UTC().Truncate(time.Second)
 	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),
 		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
-		ClaudeSessionID: o.sessionID}
+		ClaudeSessionID: st.sessionID}
 	line.withEvidence(check)
 	short := ""
 	var labelErr error
