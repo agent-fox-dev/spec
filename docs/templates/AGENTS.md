@@ -102,6 +102,15 @@ When implementing a spec or any other feature:
 - When you add or change user-facing behavior, public APIs, configuration, or
   architecture, update the relevant documentation in the same session.
 
+### Writing documentation
+
+- Start with what the code does and why it exists. No preamble, no closing summary.
+- Write short, concrete sentences. Name the real functions, flags, types and numbers.
+- State behavior, limits and side effects plainly. Don't hedge and don't market.
+- Comments explain *why*, not *what*. Delete comments that restate the code.
+- Use lists for steps, options and parameters. Use prose for reasoning. Add headings only where readers navigate.
+- Don't use filler ("It's worth noting", "Simply", "Let's dive in"), staged emphasis, or say the same thing twice.
+
 ## Session Completion
 
 A session is not complete until:
