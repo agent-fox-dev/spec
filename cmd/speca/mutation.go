@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -296,10 +297,18 @@ func changedSinceFailing(snap *gate.Snapshot, now map[string]gate.TreeFile, spec
 				return nil, err
 			}
 			if tracked {
-				after = filepath.Join(tmp, "after")
-				if err := writeContent(snap, is, after); err != nil {
+				stored := filepath.Join(tmp, "after")
+				if err := writeContent(snap, is, stored); err != nil {
 					return nil, err
 				}
+				// The command names lines of the file in the work tree, and
+				// the diff those of the file in git.
+				if same, err := sameLineCount(stored, after); err != nil {
+					return nil, err
+				} else if !same {
+					return nil, fmt.Errorf("%s holds another number of lines in the work tree than in git, whose filters add or drop some", f.Path)
+				}
+				after = stored
 			}
 		}
 		lines, err := changedLines(before, after)
@@ -309,6 +318,19 @@ func changedSinceFailing(snap *gate.Snapshot, now map[string]gate.TreeFile, spec
 		changed = append(changed, changedFile{f.Path, lines})
 	}
 	return changed, nil
+}
+
+// sameLineCount reports whether the two files have as many line ends.
+func sameLineCount(a, b string) (bool, error) {
+	x, err := os.ReadFile(a)
+	if err != nil {
+		return false, err
+	}
+	y, err := os.ReadFile(b)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Count(x, []byte{'\n'}) == bytes.Count(y, []byte{'\n'}), nil
 }
 
 // writeContent writes the content of f, a file of snap, to path.
@@ -342,8 +364,10 @@ func earliestFailingRun(entries []afspec.EvidenceEntry) (*failingRun, error) {
 		}
 	}
 	switch {
-	case first == nil || first.Commit == nil:
+	case first == nil:
 		return nil, errors.New("it has no failing run with a commit to compare its files with")
+	case first.Commit == nil:
+		return nil, errors.New("its earliest failing run records no commit to compare its files with")
 	case first.PatchNotStored != nil && *first.PatchNotStored:
 		return nil, fmt.Errorf("the patch of the failing run of %s was not stored", test)
 	}

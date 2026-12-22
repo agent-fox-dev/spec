@@ -2967,6 +2967,16 @@ func TestTask_ClosesWithoutAMeasureWhereTheChangeIsUnknown(t *testing.T) {
 			}
 			m.write(t, "calc/calc.go", "fixed\n")
 		}, "no failing run with a commit"},
+		"an earliest failing run without a commit": {[]string{"calc/"}, failedRuns(func(failed map[string]any) {
+			delete(failed, "commit")
+			delete(failed, "patch")
+		}), "its earliest failing run records no commit"},
+		"a filter that drops lines": {[]string{"calc/"}, func(t *testing.T, m *mutationRepo) {
+			git(t, m.root, "config", "filter.head.clean", "sed 1d")
+			m.write(t, ".gitattributes", "calc/calc.go filter=head\n")
+			m.recordAll(t, calcEntries()...)
+			m.write(t, "calc/calc.go", "one\ntwo\nTHREE\n")
+		}, "calc/calc.go holds another number of lines in the work tree than in git"},
 		"more files than are compared": {[]string{"calc/", "big/"}, func(t *testing.T, m *mutationRepo) {
 			for i := range 201 {
 				m.write(t, fmt.Sprintf("big/f%03d.go", i), "x")

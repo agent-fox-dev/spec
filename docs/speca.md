@@ -826,7 +826,7 @@ mutants and none on a changed line gives `{0, 0}`.
 | Warning | Severity | When |
 |---|---|---|
 | `evidence_mutation_low` | medium | 5 mutants or more counted, under 60 % of them killed: the task, `killed/total` and each listed survivor as `file:line` |
-| `evidence_mutation_not_run` | low | the measure was not taken, with the reason: the command timed out (it is ended with every process it started), could not start or printed no mutant line; or it was not started, because no file changed outside the tests, no failing run records a commit, the repository does not hold that commit, its patch is missing or was not stored, the `touches` name more than 200 files, or the close ran none of the task's tests |
+| `evidence_mutation_not_run` | low | the measure was not taken, with the reason: the command timed out (it is ended with every process it started), could not start or printed no mutant line; or it was not started, because no file changed outside the tests, the task has no failing run or its earliest one records no commit, the repository does not hold that commit, its patch is missing or was not stored, the `touches` name more than 200 files, a git filter changes the number of lines of a changed file, or the close ran none of the task's tests |
 
 Neither refuses the close. One thing does, at stage `evidence`: a work tree
 that is not as it was before the command ran, ignored files left out. It may

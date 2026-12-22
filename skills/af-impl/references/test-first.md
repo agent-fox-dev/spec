@@ -87,7 +87,9 @@ close raises a low `evidence_no_red` warning for it.
 
 **The two mutation warnings.** A close in a package that names
 `mutation_tests` may warn, and the task is `done` either way. To act before
-the commit, run the close first with `--dry-run`, which measures as well.
+the commit, run `speca <package> --task <N> --state done --dry-run` before
+`--finish`: it runs the tests and the measure and writes nothing, while
+`--finish --dry-run` measures nothing.
 `evidence_mutation_low` lists the lines where a wrong change went unnoticed:
 read each one, and where a criterion asks for the behaviour there, make the
 test assert it and record the evidence again, seen failing, before closing.
