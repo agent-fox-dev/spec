@@ -1,24 +1,34 @@
 # The `specrun` command
 
 ```
-specrun [--max N] [--stall D] [--log-dir DIR] [--strict-skills]   implement every open package, one session each
+specrun [--max N] [--stall D] [--rework-rounds N] [--log-dir DIR] [--strict-skills]   implement, review and land every open package
 specrun --dry-run                                                 the next step, and nothing changed
 specrun --ledger [--run ID]                                       every step so far, or one run's, as a table
 specrun --reset-state                                             discard the state file
 ```
 
-`specrun` is the implementation loop. It runs `/af-impl` on one spec package
-after another, each in a fresh headless Claude Code session, until every
-package is done, a step stops, or `--max` packages have landed. It chooses the
-next package with the same code as `speca --next` (`afspec.ChooseNext`),
-starts and watches the session, and then checks from the repository that the
-package landed instead of trusting the session's account. It keeps its state
-in one file outside the repository, so that it resumes after a crash, ends a
-session that has stopped making progress, and keeps every session's full
+`specrun` is the implementation loop. It implements one spec package after
+another until every package is done, a step stops, or `--max` packages have
+landed, choosing the next package with the same code as `speca --next`
+(`afspec.ChooseNext`). Each package is implemented on a work branch of its
+own, `specrun/<NN_name>`, by a headless Claude Code session running
+`/af-impl`; a second session, which did not write the branch, reviews it;
+what the review finds binding goes to a rework session, for at most
+`--rework-rounds` rounds; and `specrun` lands the reviewed branch itself,
+without a model: the full gate and the evidence of every package on the
+merged tree, the merge, the push, and an issue for every open item. It reads
+every session's result file and checks it against the repository instead of
+trusting the session's account. It keeps its state in one file outside the
+repository, so that it takes a step up at the phase it was cut short in, ends
+a session that has stopped making progress, and keeps every session's full
 stream, grouped by the run that started it, and a ledger of what each step
-took. The decision is
+took and each session spent. The decision is
 [ADR 23](adr/23-drive-the-implementation-loop-with-specrun.md); the grouping by
-run is [ADR 25](adr/25-group-specrun-logs-by-run.md).
+run is [ADR 25](adr/25-group-specrun-logs-by-run.md), the review in a session
+that did not write the branch
+[ADR 45](adr/45-review-a-finished-branch-in-a-session-that-did-not-write-it.md),
+and the landing without a model
+[ADR 46](adr/46-land-a-reviewed-work-branch-without-a-model.md).
 
 It runs in the repository it is started in (the git work tree of the working
 directory), with the spec root `afspec` resolves there (`.specs`, or
@@ -32,6 +42,7 @@ specrun                         # implement every open package, in dependency or
 specrun --max 1                 # land one package, then stop
 specrun --dry-run               # which package would be next, or why none can start
 specrun --stall 45m             # end a session that writes nothing for 45 minutes
+specrun --rework-rounds 0       # stop at the first review that finds, without a rework
 specrun --ledger                # what every step took
 specrun --ledger --run 20261113T142530Z-7f3a   # what one run's steps took
 specrun --reset-state           # forget the step that was running
@@ -44,9 +55,9 @@ specrun --reset-state           # forget the step that was running
 
 `specrun` reaches the forge of the repository's origin remote, GitHub or
 GitLab, through `aflib/issuex`, with the token the `issue` command reads
-(`GITHUB_TOKEN` or `GH_TOKEN`, `GITLAB_TOKEN`): the sessions open their open
-items as issues with the same token, and the label rules decide what the
-loop does next. Without a client (no token, no origin remote naming a GitHub
+(`GITHUB_TOKEN` or `GH_TOKEN`, `GITLAB_TOKEN`): it opens a landing's open
+items as issues with it, the reconcile and repair sessions' `issue` calls use
+the same token, and the label rules decide what the loop does next. Without a client (no token, no origin remote naming a GitHub
 or GitLab repository, a forge that is not supported) a run refuses to start
 at stage `preflight`, naming the variables or the remote. A dry run goes on
 with a low `forge_unavailable` warning, and writes nothing to a forge in any
@@ -70,7 +81,11 @@ resolved, a person's part included, is in [open-items.md](open-items.md).
 
 ## The loop
 
-Each step is **implement the next package**:
+Each step is **implement the next package**, in phases: implement, review,
+rework, land and issues. The state records each phase before it begins, so
+that a step cut short is taken up there ([State and resume](#state-and-resume)).
+Every file a phase names is in the [run's directory](#runs), named for the
+step (`<step>`, as `0001-implement-01_cache`).
 
 1. Check out the base branch and pull it with `--ff-only`. The base branch is
    the branch `refs/remotes/origin/HEAD` names, else `main`. The working tree
@@ -79,53 +94,147 @@ Each step is **implement the next package**:
    out the base branch would carry along.
 2. Ask `afspec` for the next package: the first open package in dependency
    order, ties broken by number, whose every dependency is finished.
-3. Start the session in the repository:
+3. **Implement.** Check out the package's work branch, `specrun/<NN_name>`:
+   made from the base branch's tip when neither the repository nor origin has
+   it, else at the tip that loses no commit, origin's when the branch here is
+   absent or behind it, the one here when origin has none or it is ahead. A
+   branch that diverged from origin's is not taken up: the step stops with
+   `work branch diverged: specrun/<NN_name> is at <commit> here and at
+   <commit> on origin, and each holds a commit the other lacks`, and no
+   session starts. Then start the session on it:
 
    ```
-   claude -p "/af-impl <spec_dir> --unattended" --output-format stream-json --verbose \
+   claude -p "/af-impl <spec_dir> --no-merge --external-review --unattended --result <run dir>/<step>-result.json" \
+     --output-format stream-json --verbose \
      --permission-mode bypassPermissions --disallowedTools ScheduleWakeup,CronCreate
    ```
 
-   `--unattended` asks af-impl to run each implement task in a subagent with
-   a fresh context, since nobody watches the session; the reconcile and
-   repair sessions are started without it.
-
-   in a process group of its own, with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`
-   set to the stall time in milliseconds, so that a session never waits on its
+   `--no-merge` has af-impl push the work branch and write its result file
+   instead of merging; `--external-review` leaves its conformance pass's
+   answer for every criterion and its test to the review below; and
+   `--unattended` runs each implement task in a subagent with a fresh
+   context, since nobody watches the session
+   ([controller.md](controller.md)). Every session of the loop starts in a
+   process group of its own, with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` set
+   to the stall time in milliseconds, so that a session never waits on its
    subagents longer than `specrun` waits on the session, and `SPECRUN_RUN_ID`
-   set to the [run's ID](#runs), so that what the session writes can name it. Timers are disallowed:
-   a pending one would keep a finished headless session alive.
-4. When the session ends, **whatever its exit code**, check that the package
-   landed:
+   set to the [run's ID](#runs), so that what the session writes can name it.
+   Timers are disallowed: a pending one would keep a finished headless
+   session alive.
+
+   When the session ends, **whatever its exit code**, its result and the
+   repository are checked, in this order:
 
    | Check | Reason when it fails |
    |---|---|
-   | the base branch is checked out | `not on the base branch` |
+   | the result file exists and validates against `af-impl-result.v1.json`, in mode `no_merge` | `no result: <file>`; `invalid result: <file> at "<pointer>": …`, the first failing JSON pointer |
+   | its `outcome` is `complete` or `complete_with_open_items` | the outcome, then `: ` and the result's `reason` where it has one |
+   | the work branch is checked out | `not on the work branch` |
    | the working tree is clean | `working tree not clean` |
-   | `HEAD` is not the commit it was before the step | `HEAD did not move` |
+   | origin's work branch is at `HEAD` | `work branch not pushed` |
    | the package has no task `pending` or `in_progress`, read through `afspec` | `tasks still open` |
-   | a package with a `dropped` task has a task `done`, and an open issue of its own (labelled `af:from-<id>`, or titled `<NN_name>: …`) | `no task done`, `tasks dropped with no open item` |
-   | `speca --verify-evidence --all` answers `pass`, or `not_run` because no package requires evidence | `evidence failed`, `evidence not run` |
+   | a package with a `dropped` task has a task `done`, and its result an open item | `no task done`, `tasks dropped with no open item` |
 
-   The first check that fails stops the loop with exit code 1, and
-   `result.stopped.reason` names it. The last two are made only when the four
-   before them hold ([Verifying the evidence](#verifying-the-evidence)). A
-   dropped task is work the package does not do, so it does not land a
+   A dropped task is work the package does not do, so it does not land a
    package by itself: a session that drops every task has implemented
-   nothing (`no task done`), and one that drops some must leave an open issue
-   that tracks what was left out (`tasks dropped with no open item`; a forge
-   that cannot be listed stops with the same reason and its error).
-   `result.stopped.detail` names the dropped tasks. When the session's last `result` event
-   says it ended in an error (`is_error`), the reason is that error instead,
-   because the check only says where the error left the work:
-   `the session ended with an API error (<status>): <first line>` when the
-   event gives an `api_error_status` (stage `session`, category `api`,
+   nothing, and one that drops some must say what was left out in an open
+   item; `result.stopped.detail` names the dropped tasks. When the session's
+   last `result` event says it ended in an error (`is_error`), the reason is
+   that error instead, because the check only says where the error left the
+   work: `the session ended with an API error (<status>): <first line>` when
+   the event gives an `api_error_status` (stage `session`, category `api`,
    retryable), and `the session ended with an error: <first line>` otherwise
-   (stage `session`). A package that passed every check has landed, whatever
-   the session ended with.
-5. A step that stopped is [explained](#a-stopped-step-explained): what git
-   shows of the repository, what the session said last, and what to do before
-   running `specrun` again continues it.
+   (stage `session`).
+4. **Review.** Round R, from 1. Start a session on the work branch, which
+   reviews it against the package and changes nothing
+   ([ADR 45](adr/45-review-a-finished-branch-in-a-session-that-did-not-write-it.md)):
+
+   ```
+   /af-impl <spec_dir> --review --base <base> --findings <run dir>/<step>-review-R.json \
+     --result <run dir>/<step>-review-R-result.json --run-result <run dir>/<step>-result.json
+   ```
+
+   A session that moved `HEAD`, checked out another branch or left the tree
+   dirty stops the step with `review changed the repository`, whatever it
+   says. Its result must validate in mode `review` with the outcome `clean`
+   or `findings`; else the step stops with `no review result: <file>`,
+   `invalid review result: …` naming the pointer, or `review <outcome>:
+   <reason>` for a refusal. A clean review goes on to the landing. The
+   binding findings of a review that found, in the order it wrote them
+   (validated against `af-impl-findings.v1.json`), go to a rework.
+5. **Rework.** While fewer than `--rework-rounds` reworks have run (default
+   2, 0 to 5): check out the work branch at origin's tip (a rework that
+   resolved a conflict pushed a rebase), write the binding findings to
+   `<step>-rework-R-findings.json`, and start
+
+   ```
+   /af-impl <spec_dir> --rework <run dir>/<step>-rework-R-findings.json --base <base> --unattended \
+     --result <run dir>/<step>-rework-R.json
+   ```
+
+   Its result must validate in mode `rework` with the outcome `reworked` or
+   `nothing_changed`, and the repository must hold what it says: on the work
+   branch, clean and pushed. Else the step stops with `no rework result:
+   <file>`, `invalid rework result: …`, `rework <outcome>: <reason>`, `not on
+   the work branch`, `working tree not clean` or `work branch not pushed`.
+   Round R + 1's review follows. When the rounds are spent and the review
+   still finds, or a rework's outcome is `rework_failed`, the step stops with
+   `review unresolved`: `result.stopped.findings` lists each binding finding
+   of the last review (or each finding the failed rework replied `failed`
+   to) with its `id`, its `criterion` where it has one, and its `text`, and
+   `result.stopped.branch` names the work branch, pushed and kept. Origin's
+   base branch is unchanged.
+6. **Land**, without a model, after a clean review
+   ([ADR 46](adr/46-land-a-reviewed-work-branch-without-a-model.md)).
+   `specrun` checks out the base branch and pulls it with `--ff-only` (one it
+   cannot bring up to date stops the step with `merge failed: …`, the work
+   branch checked out again), and merges the work branch with `--no-ff`. The
+   merge commit's subject is `Merge <NN_name>: <title>`, its body the
+   implementing result's `summary` and the line `Reviews: <R>, binding
+   findings: [<count of each review>]`, and its trailer `AF-Run:` the
+   result's `run` object. Then:
+
+   - a merge that conflicts is aborted, and goes back to a rework as the
+     binding finding `conflict-R` (source `conflict`), naming the paths and
+     asking to rebase the work branch onto `origin/<base>`;
+   - `speca <spec_dir> --gate full` and then `speca --verify-evidence --all`
+     run on the merged tree ([Verifying the evidence](#verifying-the-evidence)).
+     One that does not pass, or cannot run, undoes the merge and goes back to
+     a rework as the binding finding `gate-R` (source `gate`, what failed in
+     its `output`);
+   - the base branch is pushed. When origin refuses, the base branch is set
+     to origin's, merged, checked and pushed once more; a second refusal
+     stops the step with `push failed:` and git's message, the local base
+     branch at origin's tip;
+   - the work branch is deleted on origin and here. One that origin keeps is
+     a low `work_branch_kept` warning naming it, and the package landed all
+     the same.
+
+   A finding a landing sends back takes a rework round like a review's:
+   with none left, the step stops with `review unresolved` and that
+   finding.
+7. **Issues.** Every open item of the implementing result and of each
+   rework's result, each title once, is owed its issue from the moment the
+   merge lands, in the state's `owed_issues`. `specrun` opens each, titled
+   `<NN_name>: <title>` and labelled `af:<kind>`, `af:from-<NN>`, a defect's
+   `af:severity-<severity>` and an awaits item's `af:awaits-<MM>`; the body
+   says what is missing and why, the ids it concerns, the evidence, the ADR
+   where there is one, what closes it, and the merge commit. An item whose
+   title an open issue holds already is not filed again, whatever that
+   issue's labels: the rule `incomplete-labels` below gives it the
+   `af:from-<NN>` it lacks (a deviation from the package that specified it,
+   recorded in ADR 46). A forge that refuses stops the loop at stage `forge`
+   with `open items not filed: …`, after the step's ledger line; the items
+   not yet opened stay in the state, and the next start opens them, once
+   each, before it chooses a step.
+8. The step's ledger line is written, and the label rules run on the landed
+   package (the sections below). A step that stopped is
+   [explained](#a-stopped-step-explained): what git shows of the repository,
+   what the session said last, and what to do before running `specrun` again
+   continues it.
+
+Every stop of an implement step has exit code 1, at stage `land` unless
+another stage is named above or under [The output](#the-output).
 
 The loop ends with exit code 0 when no package is open (`all_done`), or once
 `--max` packages have landed in this run. When packages are open and none can
@@ -140,7 +249,7 @@ or `claude` stop it at stage `preflight` before any session.
 
 When a package has landed, `specrun` lists its open issues: those labelled
 `af:from-<NN>`, and those whose title starts with the package's directory
-name and a colon (`01_cache: …`), as af-impl titles an open item. Each must
+name and a colon (`01_cache: …`), as an open item's issue is titled. Each must
 carry exactly one kind, `af:from-<NN>`, for a `defect` exactly one severity,
 and for `awaits` an `af:awaits-<MM>`. The rule `incomplete-labels` makes an
 issue that lacks any of these a `deviation`: its other kind labels are
@@ -337,7 +446,14 @@ The state is one JSON file, `agent-fox/specrun/<repository key>.json` under
 the user's state directory (`$XDG_STATE_HOME`, else `~/.local/state`), written
 through a temporary file that is renamed after every change. It holds the
 steps that landed and the step running, with its package, when it started, the
-commit `HEAD` was at, the process id of `specrun` and the run that started it:
+commit `HEAD` was at, the process id of `specrun` and the run that started it.
+An implement step also records, before each phase begins, the `phase`
+(`implement`, `review`, `rework`, `land` or `issues`), the review `round` it
+belongs to, the result `files` it has read and writes, the `work_tip` a
+landing merges, the `binding_findings` of each review so far, the
+`rework_items` (the open items of each rework) and `rework_rounds`, and the
+`sessions` no ledger line has counted yet. The open items a landing still owes
+their issues are `owed_issues`:
 
 ```json
 {
@@ -351,7 +467,20 @@ commit `HEAD` was at, the process id of `specrun` and the run that started it:
     "started_at": "2026-11-12T18:00:47Z",
     "head": "4b1f0c2…",
     "pid": 0,
-    "run_id": "20261112T180047Z-7f3a"
+    "run_id": "20261112T180047Z-7f3a",
+    "sessions": [
+      { "kind": "implement", "stream": "~/.cache/agent-fox/specrun/widgets/runs/20261112T180047Z-7f3a/0002-implement-02_search.jsonl", "minutes": 41 }
+    ],
+    "rework_rounds": 1,
+    "phase": "review",
+    "round": 2,
+    "files": {
+      "result": "…/0002-implement-02_search-result.json",
+      "review_result": "…/0002-implement-02_search-review-2-result.json",
+      "findings": "…/0002-implement-02_search-rework-1-findings.json",
+      "rework_result": "…/0002-implement-02_search-rework-1.json"
+    },
+    "binding_findings": [1]
   }
 }
 ```
@@ -364,8 +493,19 @@ between steps too; the refusal names that run. Started again, after a stop, a cr
 `specrun` reads the file and, once the base branch is up to date, checks the
 running step against the repository before it chooses one:
 
-- a package with no open task, whose base branch moved past the recorded
-  commit, landed: its ledger line is written with outcome `landed` and no
+- an implement step that records its `phase` is taken up there, its round
+  and files as recorded, and no earlier phase runs again: an implement or a
+  review on the work branch taken up as step 3 of [the loop](#the-loop)
+  takes it up (one that diverged stops the step), a rework on origin's work
+  tip with the branch here reset to it, and the issues without a session. A
+  landing taken up merges nothing twice: when origin's base branch holds a
+  merge of the recorded `work_tip`, the package landed, and the step goes on
+  to its issues; otherwise the base branch here goes back to origin's (a
+  merge it holds was neither checked nor pushed) and the step lands again.
+  Its ledger line names the run that started it as `resumed_from`;
+- a step written by a `specrun` that recorded no phase is taken up as
+  before: a package with no open task, whose base branch moved past the
+  recorded commit, landed: its ledger line is written with outcome `landed` and no
   session starts for it (it is not counted in this run's `landed`, nor against
   `--max`); the line carries this run's `run_id` and, as `resumed_from`, the
   run that started the step, whose directory holds its session's files. A
@@ -374,8 +514,8 @@ running step against the repository before it chooses one:
   evidence](#verifying-the-evidence): when it does not pass, the run
   stops with its reason, nothing is recorded, and the step stays the one to
   take up;
-- a package that still exists is run again: af-impl continues its branch
-  `feature/<NN>-<spec_name>` when there is one;
+- a package that still exists is run again: its work branch is taken up,
+  where af-impl finds the tasks it finished done;
 - a package that no longer exists is dropped, and the next one is chosen.
 
 A state file that cannot be parsed refuses the start at stage `state`, naming
@@ -403,12 +543,13 @@ file it says so.
 
 ## Verifying the evidence
 
-Every landing waits for the evidence of every package to hold on the base
-branch, whether or not the landing package requires evidence itself: a
-later package can break the evidence of an earlier one it does not depend
-on, by deleting a test or changing the behaviour it checks
+Every landing waits for the evidence of every package to hold on the merged
+tree, whether or not the landing package requires evidence itself: a later
+package can break the evidence of an earlier one it does not depend on, by
+deleting a test or changing the behaviour it checks
 ([ADR 41](adr/41-check-the-evidence-of-every-package-at-a-landing.md)).
-Once the four landing checks hold, `specrun` runs
+Once the work branch is merged and `speca <spec_dir> --gate full` passed on
+the merge, `specrun` runs
 
 ```
 speca --verify-evidence --all
@@ -416,36 +557,38 @@ speca --verify-evidence --all
 
 with the `speca` on its `PATH`, in the repository's root, in a process group
 of its own, and reads `result.evidence_check_all` from the envelope
-([speca.md](speca.md#every-package-speca---verify-evidence---all)).
+([speca.md](speca.md#every-package-speca---verify-evidence---all)). The full
+gate runs the same way, and reads `result.gate`.
 
 | Answer | What `specrun` does |
 |---|---|
-| `verdict` `pass` | records the package as landed, with `evidence: "pass"` on its ledger line, and the flaky tests the check found, if any, in `flaky` and `flaky_tests` |
-| `verdict` `not_run`, `reason` `no package requires evidence` | records the package as landed without an `evidence` key, as a landing in a repository whose packages close no task on evidence |
-| `verdict` `fail` | stops with the reason `evidence failed`; `result.stopped.detail` names, each with its package's `spec_dir`, each test that is not `pass` with its status, task and criterion (`.specs/05_x: ./calc:TestAdd is missing (task 1, REQ-1.1)`), each task that is unverified (`.specs/06_y: task 2 is unverified (forced)`), and the check's reason when more than three tests were flaky |
-| anything else | stops with the reason `evidence not run` and the cause in `detail`: `speca` is not on the `PATH`, it exited with another code than 0 (its `error.message` when it gave one), its output was no envelope with an `evidence_check_all`, it answered `not_run` for another reason (that reason), or it was still running after 30 minutes and was ended with every process it started, the tests `speca` runs in process groups of their own included |
+| `verdict` `pass` | pushes the merge, and records `evidence: "pass"` on the package's ledger line, and the flaky tests the check found, if any, in `flaky` and `flaky_tests` |
+| `verdict` `not_run`, `reason` `no package requires evidence` | pushes the merge, and records no `evidence` key, as a landing in a repository whose packages close no task on evidence |
+| `verdict` `fail` | undoes the merge and sends the binding finding `gate-R` to a rework: its text `speca --verify-evidence --all failed on the merge of <branch> into <base>`, its `output` each fault on a line: each test that is not `pass`, with its package's `spec_dir`, its status, task and criterion (`.specs/05_x: ./calc:TestAdd is missing (task 1, REQ-1.1)`), each task that is unverified (`.specs/06_y: task 2 is unverified (forced)`), and the check's reason when more than three tests were flaky |
+| anything else | undoes the merge and sends `gate-R` with `could not check the evidence` and the cause in `output`: `speca` is not on the `PATH`, it exited with another code than 0 (its `error.message` when it gave one), its output was no envelope with an `evidence_check_all`, it answered `not_run` for another reason (that reason), or it was still running after 30 minutes and was ended with every process it started, the tests `speca` runs in process groups of their own included |
 
-A stop after a session of this run writes the step's ledger line with the
-outcome `stopped`; a stop at a landing found on restart writes none, since no
-step ran. Either keeps the step to take up again: the next run finds the
-package landed in the repository, makes the same call, and records the
-landing once it passes. So the way on after `evidence failed` is to repair
-the evidence on the base branch, not to run the session again: restore the
-test or the behaviour, or, where the change was meant, land a package whose
-criterion amends the criteria the failing test covers, so that the test is
-listed `amended` and not run
-([speca.md](speca.md#the-verify-form-speca-spec---verify-evidence)). A dry
-run starts nothing and names the call in `next_step.verifies`; for a
-landing that waits for its evidence it names the package as the step to take
-up again (`resumes: true`).
+With no rework round left, the step stops with `review unresolved`, and
+`result.stopped.detail` holds the finding and its output. The rework is told
+what failed; when the test that fails belongs to another package and the
+change was meant, the way on is a package whose criterion amends the
+criteria that test covers, so that the test is listed `amended` and not run
+([speca.md](speca.md#the-verify-form-speca-spec---verify-evidence)).
+
+A landing found on restart in the repository, by a step whose state records
+no phase, is checked the same way before it is recorded: `evidence failed`
+or `evidence not run` stops the run with what the check found in
+`result.stopped.detail`, writes no ledger line, and keeps the step to take
+up again. A dry run starts nothing and names the call in
+`next_step.verifies`; for a landing that waits for its evidence it names the
+package as the step to take up again (`resumes: true`).
 
 ## A stopped step explained
 
 A step that stops and stays in the state as `running` is diagnosed from
 git ([ADR 27](adr/27-diagnose-a-stopped-step-and-say-how-to-continue.md)).
 This covers an implement, repair or reconcile step that failed a check,
-stalled, was interrupted or ended in an error. The words of a landing check
-say where the session left the work; the diagnosis says why.
+stalled, was interrupted or ended in an error. The words of a check say
+where the session left the work; the diagnosis says why.
 
 - `result.diagnosis` holds:
   - the branch checked out (`branch`), whether the tree is `clean`, and the
@@ -459,7 +602,7 @@ say where the session left the work; the diagnosis says why.
     rewritten or stands apart from origin's. A move with no reflog message
     was a direct write of the ref;
   - for an implement step, `work_branch`, the package's
-    `feature/<NN>-<spec_name>`: `exists`, `head`, `pushed`, `merged`, and
+    `specrun/<NN_name>`: `exists`, `head`, `pushed`, `merged`, and
     `tasks_done` of `tasks_total`, read from the branch's own
     `progress.json`.
 
@@ -472,26 +615,27 @@ say where the session left the work; the diagnosis says why.
   aside with `git stash push --include-untracked`); put a rewritten, diverged or unrelated base branch back
   on origin's (`git branch -f main origin/main`, or `git reset --hard
   origin/main` when it is checked out); then `specrun`, which takes the step
-  up again. For a package finished on its branch but not merged, af-impl
-  continues that branch, finds every task done, and goes on to conformance
-  and the merge.
+  up again at the phase its state records, and says which.
 - `result.stopped.session_report` is the first paragraph of the session's
   final message, on one line, and `result.stopped.log` the file that holds
   all of it.
 - `error.resumable` is `true`: running `specrun` again continues the step.
 
 stderr says the same for a person (a session, of the tests' fake `claude`,
-that finished `01_a` on its branch while someone replaced `main`):
+that finished `01_a` on its work branch while someone replaced `main`; git's
+hints are cut):
 
 ```
-specrun: 0001-implement-01_a stopped in 0.0 min: not on the base branch
-specrun:   cause: the base branch main was rewritten during the step: it no longer holds d08c069, the commit the step started from (now 3bf2acd, with no history shared with origin/main); it last moved to 3bf2acd at 2026-11-15 05:06:54 +0100, by a direct write of the ref, with no reflog message; 01_a is finished on feature/01-a (3 of 3 tasks done, pushed) but not merged into main
-specrun:   the session said: 01_a is finished and pushed on feature/01-a, but it is not merged. main no longer shares history with origin/main.
-specrun:   its last report: ~/.cache/agent-fox/specrun/widgets/runs/20261115T040654Z-f621/0001-implement-01_a.log
+specrun: 0001-implement-01_a stopped in 0.0 min: merge failed: the base branch main could not be brought up to date: git pull --quiet --ff-only origin main: hint: Diverging branches can't be fast-forwarded, you need to either:
+…
+fatal: Not possible to fast-forward, aborting.
+specrun:   cause: the base branch main was rewritten during the step: it no longer holds ac3350f, the commit the step started from (now aa21d5c, with no history shared with origin/main); it last moved to aa21d5c at 2026-12-22 04:44:32 +0100, by a direct write of the ref, with no reflog message; 01_a is finished on specrun/01_a (3 of 3 tasks done, pushed) but not merged into main
+specrun:   the session said: 01_a is finished and pushed on specrun/01_a. Its result is written.
+specrun:   its last report: ~/.cache/agent-fox/specrun/widgets/runs/20261222T034431Z-8425/0001-implement-01_a.log
 specrun: to continue:
 specrun:   1. [your call] put main back on origin/main, which discards the commits only the local main holds (git log origin/main..main lists them, and the reflog keeps them): specrun pulls main with --ff-only and lands on top of origin's
 specrun:        $ git branch -f main origin/main
-specrun:   2. take up 01_a again: af-impl continues feature/01-a, finds every task done, and goes on to conformance and the merge
+specrun:   2. take up 01_a again: specrun continues the step at its land phase, round 1, on specrun/01_a
 specrun:        $ specrun
 ```
 
@@ -529,18 +673,19 @@ session's process group the same way as a stall, records the step as
 step is taken up by the next run. What the task in progress had not
 committed stays in the working tree, and the next start refuses it until it
 is set aside ([A stopped step explained](#a-stopped-step-explained)). The session's exit code decides nothing: the
-landing checks do, and an error the session ended with only explains a check
-that failed (see step 4 above; the reconcile and repair sessions are read the
-same way). What a session leaves running when it exits is ended with
+checks of its result and the repository do, and an error the session ended
+with only explains a check that failed (see step 3 above; the review, rework, reconcile and repair
+sessions are read the same way). What a session leaves running when it exits is ended with
 its group.
 
 While a session runs, `specrun` also checks the base branch every 30
-seconds. A session moves it only forward, with its merge. When the branch no
-longer holds the commit the session started from, or is gone, specrun warns
-at once: code `base_rewritten`, on stderr and in the envelope, with the
-command that puts it back. The session cannot land on that branch and would
-find out only at its merge. The session is not ended: its committed work
-stands, and the branch can be put back before it gets there.
+seconds. No session moves it: the implement, review and rework sessions work
+on the work branch, and `specrun` merges. When the branch no longer holds the
+commit the session started from, or is gone, specrun warns at once: code
+`base_rewritten`, on stderr and in the envelope, with the command that puts
+it back. The step cannot land on that branch and would find out only at its
+landing. The session is not ended: its committed work stands, and the branch
+can be put back before the landing.
 
 ## Logs and the ledger
 
@@ -557,9 +702,16 @@ run at stage `preflight`.
   runs/
     20261112T180047Z-7f3a/              one run
       run.json
-      0001-implement-01_cache.jsonl
+      0001-implement-01_cache.jsonl                 the implementing session
       0001-implement-01_cache.log
       0001-implement-01_cache.stderr
+      0001-implement-01_cache-result.json           its result
+      0001-implement-01_cache-review-1.jsonl        the first review, .log and .stderr too
+      0001-implement-01_cache-review-1.json         its findings
+      0001-implement-01_cache-review-1-result.json  its result
+      0001-implement-01_cache-rework-1.jsonl        the first rework, .log and .stderr too
+      0001-implement-01_cache-rework-1-findings.json  the findings it answers
+      0001-implement-01_cache-rework-1.json         its result
       0002-implement-02_search.…
     20261113T091502Z-c01e/              the next run
       run.json
@@ -576,8 +728,10 @@ The two JSON files `specrun` writes there have a JSON Schema each, in
 
 Neither file names its schema. The ledger's `gate` and `open_items` are
 copied from a trailer and the run's `envelope.result` is specrun's own (see
-[The output](#the-output)): the schemas leave the three open. The other
-files have no schema: `<step>.jsonl` is the stream as `claude` wrote it, and
+[The output](#the-output)): the schemas leave the three open. The result and
+findings files are af-impl's, and validate against `af-impl-result.v1.json`
+and `af-impl-findings.v1.json`, which `specrun` holds them to. The other files
+have no schema: `<step>.jsonl` is the stream as `claude` wrote it, and
 `<step>.log`, `<step>.stderr` and a reconcile's report are text.
 
 ### Runs
@@ -604,9 +758,10 @@ after a crash, a kill or a reboot.
 - Each session's stream is saved, every line in order, as `<step>.jsonl` in
   the directory of the run that started the session, where `<step>` is the
   step's number in the ledger, its kind and its subject
-  (`0001-implement-01_cache`). A step's number counts across runs, so a file
-  name is the same in every run's directory it could be in and matches the
-  ledger. `<step>.log` holds the `result` text of the
+  (`0001-implement-01_cache`); a review's and a rework's carry the round
+  (`0001-implement-01_cache-review-2`). A step's number counts across runs,
+  so a file name is the same in every run's directory it could be in and
+  matches the ledger. `<step>.log` holds the `result` text of the
   stream's last event of type `result`, and is empty when there is none.
   `<step>.stderr` holds what the session wrote to stderr: a `claude` that
   fails at once, for want of a login, says so there.
@@ -623,8 +778,9 @@ after a crash, a kill or a reboot.
   `claude_session_id` is the first `session_id` the session's stream gave
   (its `init` event), which `claude --resume` takes to open the session
   again; it is absent when the stream gave none. A line that records what a
-  session of an earlier run did, a landing or a repair found on restart,
-  holds that run as `resumed_from`. The line of a landed package holds
+  session of an earlier run did, a landing or a repair found on restart, or
+  an implement step taken up at its phase, holds that run as
+  `resumed_from`. The line of a landed package holds
   `evidence`, `pass`: the verdict of the check of every package's evidence
   the landing waited for, absent when no package requires evidence. When that
   check found flaky tests (they failed and then passed run again alone),
@@ -632,7 +788,8 @@ after a crash, a kill or a reboot.
   recorded counted once), and `flaky_tests`, each `{spec_dir,
   test}`; neither key when it found none. A landed package's line also holds
   `gate` and `open_items`, copied as they are from the `AF-Run:` trailer of
-  its merge commit (the tip of the base branch after the landing):
+  its merge commit, which `specrun` writes from the implementing result's
+  `run` object:
 
   ```
   AF-Run: {"gate":{"full":{"runs":3,"seconds":412.5,"reused":1},"task":{"runs":9,"seconds":95,"reused":0},"baseline_full_seconds":130.2,"last_full_seconds":141},"open_items":{"opened":{"awaits":1,"defect:minor":2},"closed":{},"passed_on":{},"reclassified":{}}}
@@ -644,6 +801,27 @@ after a crash, a kill or a reboot.
   merge commit with no `AF-Run:` trailer, or one whose value is not one JSON
   object, still counts as landed: its line holds neither object, and a low
   `trailer_missing` warning names the commit.
+
+  An implement step's line, landed or stopped, also holds `review_rounds`,
+  the reviews whose result `specrun` took; `binding_findings`, the binding
+  findings of each, in order (absent when it took none); `rework_rounds`, the
+  rework sessions it ran; and `sessions`, what each of its sessions spent, in
+  the order they ran: its `kind` (`implement`, `review` or `rework`), its
+  `minutes` by the clock from its start to its end, and, read from its stream
+  when the line is written, `tool_calls`, its `tool_use` blocks (a
+  subagent's included, since its events are in the same stream), and
+  `speca`, `specr`, `git` and `issue`, how many of its Bash calls ran each as
+  a command word: at the start of the command or after `;`, `&&`, `||`, `|`
+  or `(`, by its name or a path ending in `/<name>`, one call counted once
+  for each program it runs. A stream that cannot be read leaves that
+  session's five counts out, with a low `session_unmeasured` warning naming
+  the file. A step taken up after a run that wrote no line for it counts that
+  run's sessions too. These members of the line of the tests' end-to-end
+  landing, a package reviewed twice with one rework between:
+
+  ```json
+  {"review_rounds":2,"binding_findings":[1,0],"rework_rounds":1,"sessions":[{"kind":"implement","minutes":1,"tool_calls":5,"speca":1,"specr":0,"git":2,"issue":0},{"kind":"review","minutes":1,"tool_calls":2,"speca":0,"specr":1,"git":0,"issue":0},{"kind":"rework","minutes":1,"tool_calls":1,"speca":0,"specr":0,"git":1,"issue":0},{"kind":"review","minutes":1,"tool_calls":0,"speca":0,"specr":0,"git":0,"issue":0}]}
+  ```
 - After each step the line is printed short on stderr, a landed package's
   with its trailer's counts (`landed in 12.0 min; gate 3 full in 412.5s, 1
   reused; 3 opened`). When a landed package
@@ -653,12 +831,13 @@ after a crash, a kill or a reboot.
 
 `specrun --ledger` prints the ledger as a table on stdout, skipping a line that
 does not parse, and starts nothing. `RUN` is `-` for a line written before runs
-had IDs:
+had IDs, and `REVIEWS` is an implement step's review rounds, empty for other
+steps and for lines written before it:
 
 ```
-STEP  RUN                    KIND       SUBJECT    STARTED               MINUTES  OUTCOME
-0001  20261112T180047Z-7f3a  implement  01_cache   2026-11-12T18:00:47Z  0.0      landed
-0002  20261112T180047Z-7f3a  implement  02_search  2026-11-12T18:00:47Z  0.0      landed
+STEP  RUN                    KIND       SUBJECT    STARTED               MINUTES  OUTCOME  REVIEWS
+0001  20261112T180047Z-7f3a  implement  01_cache   2026-11-12T18:00:47Z  0.0      landed   1
+0002  20261112T180047Z-7f3a  implement  02_search  2026-11-12T18:00:47Z  0.0      landed   2
 ```
 
 With no ledger it prints one sentence: `no step is recorded in <path>`.
@@ -686,6 +865,7 @@ case with `-` as `_`, prefixed `SPECRUN_`, sets its default; the flag wins.
 |---|---|---|---|
 | `--max N` | `SPECRUN_MAX` | no limit | land at most N packages in this run; a whole number greater than zero |
 | `--stall D` | `SPECRUN_STALL` | `30m` | end a session that writes no event for D, a Go duration greater than zero |
+| `--rework-rounds N` | `SPECRUN_REWORK_ROUNDS` | `2` | the reworks of one package whose review finds, a whole number from 0 to 5; a review that still finds after them stops the loop with `review unresolved`, and `0` stops at the first review that finds. `run.json` records it in `settings` |
 | `--log-dir DIR` | `SPECRUN_LOG_DIR` | `agent-fox/specrun/<repository key>` under the cache directory | where the streams, the final messages and the ledger go; never inside the working tree |
 | `--reconcile-every N` | `SPECRUN_RECONCILE_EVERY` | `5` | run a reconcile after every N landed packages; `0` leaves only the reconcile at the end |
 | `--stop-on LIST` | `SPECRUN_STOP_ON` | `security,data-loss` | stop after a package that left an open defect of one of these severities (`security`, `data-loss`, `correctness`, `minor`, comma-separated); `''` never stops |
@@ -703,7 +883,8 @@ case with `-` as `_`, prefixed `SPECRUN_`, sets its default; the flag wins.
 
 A variable whose value its flag would refuse is a usage error naming the
 variable (`SPECRUN_STALL=soon`, a `SPECRUN_LOG_DIR` inside the working tree). An unknown flag, a positional argument, a
-`--max` or `--stall` that is not greater than zero, two of `--dry-run`,
+`--max` or `--stall` that is not greater than zero, a `--rework-rounds` that
+is not a whole number from 0 to 5, two of `--dry-run`,
 `--ledger` and `--reset-state` together, and a `--run` without `--ledger` or
 with no ID are usage errors with exit code 2.
 
@@ -803,7 +984,7 @@ tests; the home directory is written `~` and the hashes are cut short.)
 | `landed` | the packages that landed in this run, by directory name, in order |
 | `all_done` | true when no package is open |
 | `waiting` | the open packages that cannot start, each with `spec_dir`, `spec_id`, `waits_on` and `reason` |
-| `stopped` | the step the loop stopped at: `step` (`0003-implement-19_speca_gate`), `kind`, `subject` and `reason` (a landing check, the error the session ended with, `stalled`, `interrupted`, or `the session could not start`); `detail`, for `evidence failed` and `evidence not run`, what the check found; `session_report`, the first paragraph of the session's final message, and `log`, the file that holds it |
+| `stopped` | the step the loop stopped at: `step` (`0003-implement-19_speca_gate`), `kind`, `subject` and `reason` (a check of [the loop](#the-loop), the error the session ended with, `stalled`, `interrupted`, or `the session could not start`); `detail`, what the check found, for `review unresolved` each finding, joined by `; `; `findings`, for `review unresolved`, each finding with `id`, `criterion` where it has one, and `text`, and `branch`, the work branch that holds the work; `session_report`, the first paragraph of the session's final message, and `log`, the file that holds it |
 | `diagnosis`, `recovery` | for a stop of a step kept to take up again, a preflight that found the working tree not clean or could not check out or pull the base branch, or a dry run with such a step: where the repository stands and what to do, in order ([A stopped step explained](#a-stopped-step-explained)) |
 | `dry_run`, `next_step` | under `--dry-run`: `true`, and the step it would take, `kind` and `spec_dir`, with `resumes: true` when it takes up a stopped step, and `verifies`, the call the step would end with, `speca --verify-evidence --all`, for every package |
 | `versions` | what the run runs: `specrun`, `skill_path`, `skill_sha256`, `built_skill_sha256`, `claude`, `issue` |
@@ -811,9 +992,10 @@ tests; the home directory is written `~` and the hashes are cut short.)
 | `run_id`, `run_dir` | the run's ID and its directory under the log directory; absent when the run stopped before the log directory was ready, and for a dry run |
 
 A stopped run's `summary` is `specrun: stopped at <step>: <reason>; landed <n>`,
-and its `error` names the stage: `land` for a landing check, the check of the evidence included, `stall`,
-`interrupt`, or `session` (the session could not start, or ended with an
-error). Its category is `api`, and `retryable` true, for an API error the
+and its `error` names the stage: `land` for a check of an implement step,
+its result, review, rework and landing included, `stall`, `interrupt`,
+`session` (the session could not start, or ended with an error), or `forge`
+for the issues a landing owes and the label rules. Its category is `api`, and `retryable` true, for an API error the
 session ended with, and `input` for every other stop. `resumable` is true
 when the stopped step is kept to take up again, and its `message` then ends
 with the diagnosis's `cause`.
@@ -823,7 +1005,7 @@ with the diagnosis's `cause`.
 | Code | `status` | Meaning |
 |---|---|---|
 | `0` | `done` | every package is done, `--max` packages landed, an interrupt asked the loop to stop and it stopped between steps, the dry run reported, the ledger was printed, or the state file was removed |
-| `1` | `failed` | a step stopped (stage `land`, `stall`, `interrupt` or `session`), a label rule's forge call failed (`forge`), a landed package left a serious defect open or a repair of one failed (`defect`), the next package does not validate under `--strict-handoffs` (`validate`), no package can start (`waiting`, or `graph` for a cycle), the preflight failed (`preflight`: the base branch, `git`, `claude`, the log directory, `--strict-skills`), or the state file refused the start (`state`) |
+| `1` | `failed` | a step stopped (stage `land`, `stall`, `interrupt` or `session`), a label rule's forge call failed or the issues a landing owes could not be opened (`forge`), a landed package left a serious defect open or a repair of one failed (`defect`), the next package does not validate under `--strict-handoffs` (`validate`), no package can start (`waiting`, or `graph` for a cycle), the preflight failed (`preflight`: the base branch, `git`, `claude`, the log directory, `--strict-skills`), or the state file refused the start (`state`) |
 | `2` | `usage` | a flag or variable that cannot hold, a positional argument, two operations, a `--run` without `--ledger` or with no ID, or a log directory inside the working tree |
 
 ### Warning codes
@@ -836,6 +1018,8 @@ with the diagnosis's `cause`.
 | `reconcile_report_missing` | low | reconcile | the reconcile session wrote no report |
 | `deviation_conflict` | low | reconcile | a deviation carries both `af:accepted` and `af:rejected`, and is left alone |
 | `trailer_missing` | low | land | a landed package's merge commit has no `AF-Run:` trailer holding one JSON object |
+| `work_branch_kept` | low | land | a landed package's work branch could not be deleted on origin, and is kept there |
+| `session_unmeasured` | low | ledger | a session's stream could not be read when its step's ledger line was written; the line keeps its kind and minutes without its counts |
 | `base_rewritten` | high | land | while a session ran, the base branch stopped holding the commit the session started from, or was deleted |
 
 ## What it leaves out

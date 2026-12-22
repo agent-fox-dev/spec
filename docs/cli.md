@@ -11,8 +11,11 @@ into one, share this interface and
 are documented in [specr.md](specr.md), [speca.md](speca.md) and
 [specp.md](specp.md). `spec --help`
 says so.
-`specrun`, the loop that implements every open package with `/af-impl`, one
-session each, is documented in [specrun.md](specrun.md).
+`specrun`, the loop that implements every open package with `/af-impl` on a
+work branch, has it reviewed by a second session, reworked within
+`--rework-rounds N` (`SPECRUN_REWORK_ROUNDS`, default 2), and lands it
+without a model, is documented in [specrun.md](specrun.md), with its flags,
+warnings and stop reasons.
 
 `spec` turns a product idea into a complete, validated version 3 package under
 `.specs/NN_name/`. It takes **exactly one positional input** and writes

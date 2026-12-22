@@ -131,7 +131,7 @@ speca 16 --verify-evidence                    # every recorded test again, on th
 speca --verify-evidence --all                 # every package's recorded tests, as every landing checks them
 speca 16 --validate                           # the format's full verdict, rule by rule
 speca --next                                  # the package to implement next, in dependency order
-specrun                                       # implement every open package, one /af-impl session each
+specrun                                       # implement, review and land every open package with /af-impl
 ```
 
 Every command writes one JSON object to stdout, with a `next` field naming
@@ -148,7 +148,7 @@ loop without parsing prose.
 | `cmd/spec/`, `specgen/` | The `spec` command and its generation pipeline |
 | `cmd/specr/`, `cmd/speca/` | The `specr` render and the `speca` admin commands |
 | `cmd/specp/`, [`prddoc/`](docs/specp.md) | The `specp` command and the library it reads a PRD document with: a `NN-name.prd.json` validated against `prd.v1.json`, rendered as a Markdown PRD, and its checklist reported; a Markdown PRD imported into one |
-| `cmd/specrun/`, `internal/specrun/` | The `specrun` loop: `/af-impl` on every open package, each in a `claude -p` session, checked from the repository |
+| `cmd/specrun/`, `internal/specrun/` | The `specrun` loop: every open package implemented by `/af-impl` on a work branch in a `claude -p` session, reviewed by a second session, reworked on binding findings, and landed by `specrun` without a model |
 | `skills/` | The `af-prd`, `af-spec` and `af-impl` skills, one source rendered for six agents |
 | [`examples/`](examples/README.md) | Programs that create, validate and work through a package with the library |
 | `docs/` | The reference docs, the decisions (ADRs), the errata and this kit's comparison with others |
@@ -171,7 +171,7 @@ follows are in [docs/development.md](docs/development.md).
 
 - [The format](specification/spec-format-v3.md) — every field, the EARS patterns, the checks, the validation rules, rendering and the migration from version 3
 - [The `spec` command](docs/cli.md), [the `specr` command](docs/specr.md), [the `speca` command](docs/speca.md) and [the `specp` command](docs/specp.md) — input, flags, the output envelope, errors and warnings
-- [The `specrun` command](docs/specrun.md) — the implementation loop: the landing checks, the state and resume, the stall, the logs and the ledger
+- [The `specrun` command](docs/specrun.md) — the implementation loop: the review and rework rounds, the landing, the state and resume, the stall, the logs and the ledger
 - [Running the skills under a controller](docs/controller.md) — `af-spec`'s unattended mode, `--number`, `--no-activate`, `--defect`, `--findings`, `--non-adversarial`; `af-impl --no-merge`, which stops at the pushed branch (and with `--external-review` leaves the review of each criterion to its caller), `--rework`, which answers findings on finished work, and `--review`, which reviews a pushed branch in a session that did not write it; and each one's result file with its published schema
 - [Open items and their labels](docs/open-items.md) — every `af:` label on an issue, what it means and how an item is resolved, by the loop or by a person
 - [Architecture](docs/architecture.md), [configuration](docs/configuration.md) and [the public Go API](docs/api.md)

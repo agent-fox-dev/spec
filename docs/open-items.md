@@ -16,11 +16,16 @@ are in [specrun.md](specrun.md); the decisions are
 
 ## Where open items come from
 
-- **A landing.** Before `/af-impl` merges a package, its conformance pass
+- **A landing.** Before a package is merged, `/af-impl`'s conformance pass
   lists everything the branch does not do or could not show. A fault found in
   the branch's own code is fixed there, not filed; what remains is the
   `unmet` list, and each entry gets one issue, titled
-  `<NN_name>: <what is missing>`. Its body says what is missing and why, the
+  `<NN_name>: <what is missing>`. Under `specrun` the session lists them in
+  its result instead (`--no-merge`), and `specrun` opens the issue of each
+  item of the implementing and the rework results once the package lands,
+  labelled for its kind, its package, a defect's severity and an awaits
+  item's package; an item whose title an open issue holds already is not
+  filed twice ([specrun.md](specrun.md#the-loop), step 7). Its body says what is missing and why, the
   criteria it concerns, the evidence (`file:line`, a check's output), the ADR
   or erratum that records the decision when there is one, and **what closes
   it**.
