@@ -39,8 +39,10 @@ internal/
   agentrun/                 #   One model phase on the AgentKit driver
   cli/                      #   The shell: input, envelope, flags, progress
   codeindex/                #   The run's code-search index, linked by cmd/spec alone
+  compactjson/              #   One-line JSON without HTML escaping, for envelope and internal/cli
   evidence/                 #   speca's evidence runner: a package's tests through evidence_tests or go test
   gate/                     #   speca's gate: run linter and all_tests, record and reuse a pass
+  pathcmp/                  #   Whether two paths are one directory, for afspec and specpkg
   project/                  #   Language detection, the test-command audit, steering
   authoring/                #   The authoring hints: vague words, line references, foreign test commands
   repomap/                  #   The token-budgeted repository map
@@ -137,7 +139,7 @@ cmd/spec ──> internal/cli ──> internal/agentrun ──> agentkit-go (dri
 ```
 
 Nothing under `internal/` imports `specgen`, and `afspec` imports nothing
-from this repository. AgentKit is consumed for the driver (`agentkit.New`),
+from this repository but `internal/gate` and the leaf `internal/pathcmp`. AgentKit is consumed for the driver (`agentkit.New`),
 the workspace a run is rooted at (`workspace.Open`), the read-only file tools
 built over it (`tools.For`), outlines (`outline`), the model catalog
 (`catalog.Lookup`), the Anthropic client (`anthropic.Resolve`), the schema

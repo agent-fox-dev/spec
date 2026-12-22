@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+
+	"github.com/agent-fox-dev/spec/internal/compactjson"
 )
 
 // Exit codes. Something other than a human reads them.
@@ -147,7 +149,7 @@ func (a Artifact) MarshalJSON() ([]byte, error) {
 	case ArtifactMarkdownFile:
 		w.Path = &a.Path
 	}
-	return compactJSON(w)
+	return compactjson.Marshal(w)
 }
 
 // UnmarshalJSON reads what MarshalJSON writes.
@@ -282,16 +284,4 @@ type PhaseInfo struct {
 	DurationMS          int64          `json:"duration_ms"`
 	ToolCalls           map[string]int `json:"tool_calls,omitempty"`
 	ToolErrors          map[string]int `json:"tool_errors,omitempty"`
-}
-
-// compactJSON is json.Marshal without the escaping of <, > and &: the
-// commands' output is read by programs and models, never embedded in HTML.
-func compactJSON(v any) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimSuffix(b.Bytes(), []byte{'\n'}), nil
 }
