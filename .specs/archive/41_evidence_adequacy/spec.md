@@ -4,7 +4,7 @@
 
 - **Spec:** `41_evidence_adequacy` (id `41`, name `evidence_adequacy`)
 - **Title:** Bind a task's evidence to the test that failed and the change that passed it
-- **Status:** sealed
+- **Status:** archived
 - **Schema version:** 3
 - **Created:** 2026-12-18T16:52:47Z
 - **Source:** .specs/prd/01-bind-evidence-to-test-and-change.prd.json
