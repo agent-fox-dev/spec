@@ -1463,6 +1463,11 @@ func (s *Spec) TaskForced(id int) *string
     of its evidence, as progress.json records it, and nil for a task that was
     not.
 
+func (s *Spec) TaskStartedFrom(id int) string
+    TaskStartedFrom is the commit progress.json records the task with the given
+    id as started from, the one HEAD named when speca's --begin opened it,
+    and "" for a task that has none.
+
 func (s *Spec) TaskState(id int) TaskState
     TaskState is the state of the task with the given id: its entry in the
     progress, or pending when it has none (format v3 §8.3). The id is not
@@ -1617,6 +1622,11 @@ type TaskProgress struct {
 
 	// Id corresponds to the JSON schema field "id".
 	Id int `json:"id" yaml:"id" mapstructure:"id"`
+
+	// The commit HEAD named when speca <package> --task N --begin opened the task:
+	// the base its --finish runs the task gate from. Absent for a task not opened
+	// with --begin. A move to pending removes it.
+	StartedFrom *string `json:"started_from,omitempty,omitzero" yaml:"started_from,omitempty" mapstructure:"started_from,omitempty"`
 
 	// State corresponds to the JSON schema field "state".
 	State TaskProgressState `json:"state" yaml:"state" mapstructure:"state"`

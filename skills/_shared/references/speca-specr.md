@@ -54,6 +54,30 @@ Both commands use the same three:
 - `speca <package> --task N --state S [--dry-run]` — moves one task through
   the state machine, the integration task included. `result.changes` lists
   what changed.
+- `speca <package> --task N --begin [--markdown-file <file>]` — opens a task:
+  writes the task's scoped render, as `specr <package> --task N` renders it,
+  to the file, then claims the task when `pending` and records the commit
+  `HEAD` names as its `started_from`. A task already opened
+  so is answered as it stands, with `resumed: true`; `result.task` is the
+  task with its `started_from`. A task `in_progress` without one, claimed
+  with `--state`, is refused at stage `task`; a root with no commit at stage
+  `git`; a render that cannot be written at stage `disk`.
+- `speca <package> --task N --finish --message <file> [--timeout <d>]
+  [--dry-run]` — closes a task `--begin` opened and commits it. In order it
+  refuses: a task not so opened (stage `task`); a message file that is
+  missing, white space, over 65536 bytes or inside the work tree
+  (`message`); no file outside the package changed since `started_from`,
+  committed or not (`nothing_changed`); a package changed in more than
+  `progress.json` and `red/` (`spec_changed`, naming each path); a task gate
+  from `started_from` that does not pass (`gate`, category `evidence`, its
+  answer in `result.gate`); and what `--state done` refuses, evidence
+  included. Then it records the task done and commits every change of the
+  work tree with the message, `Spec: <NN_name>, task <N>` added to its
+  trailers; `result.commit` names the commit, and `next` the `--begin` of
+  the next ready task. A commit git refuses puts `progress.json` back as it
+  was (stage `commit`, category `disk`, git's output in the message).
+  `--dry-run` runs every check, writes nothing and lists in
+  `result.would_commit` the paths the commit would hold, from the top level.
 - `speca <package> --status S` — moves the package through its lifecycle.
 - `speca <package> --render [--dry-run]` — writes `spec.md`, the package's
   render, and no other file; `speca --render [--all]` does it for every
@@ -193,7 +217,7 @@ the fields among `status`, `profile`, `intent_hash`, `contract_hash`): never
 edit the frontmatter of an active package.
 
 A refusal names its stage: `task` means the task's state is not what the report
-said, `status` that the package can no longer take a write (sealed, superseded,
+said (or, for `--finish`, that `--begin` did not open it), `status` that the package can no longer take a write (sealed, superseded,
 archived, or its intent or its contract drifted), `validate` that a write would
 drop keys the schema does not allow, `evidence` that a test broke its rule, a
 criterion has no evidence entry, or the tests could not be run. Never get past

@@ -96,8 +96,8 @@ func TestRender_ScopedToATask(t *testing.T) {
 		t.Fatalf("scope %q task %+v", r.Scope, r.Task)
 	}
 	parts := load(t, root, example).RenderIndividualScoped(2)
-	for _, key := range []string{"prd", "requirements", "tasks"} {
-		if !strings.Contains(r.Markdown, "# "+sectionHeading[key]+"\n\n"+parts[key]) {
+	for key, heading := range map[string]string{"prd": "PRD", "requirements": "Requirements", "tasks": "Tasks"} {
+		if !strings.Contains(r.Markdown, "# "+heading+"\n\n"+parts[key]) {
 			t.Errorf("section %s is not the scoped render", key)
 		}
 	}
@@ -123,8 +123,8 @@ func TestRender_ScopedToTheIntegrationTask(t *testing.T) {
 		t.Fatalf("scope %q task %+v", r.Scope, r.Task)
 	}
 	parts := load(t, root, example).RenderIndividualScoped(integrationTask)
-	for _, key := range []string{"prd", "requirements", "tasks"} {
-		if !strings.Contains(r.Markdown, "# "+sectionHeading[key]+"\n\n"+parts[key]) {
+	for key, heading := range map[string]string{"prd": "PRD", "requirements": "Requirements", "tasks": "Tasks"} {
+		if !strings.Contains(r.Markdown, "# "+heading+"\n\n"+parts[key]) {
 			t.Errorf("section %s is not the scoped render", key)
 		}
 	}

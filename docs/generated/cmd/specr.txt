@@ -21,7 +21,7 @@ const (
 
 VARIABLES
 
-var Sections = envelope.Sections()
+var Sections = scopedrender.Sections
     Sections is the closed set of parts a render is made of, in the order the
     format renders them (§11.1). --section takes these names.
 

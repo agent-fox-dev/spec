@@ -1,0 +1,604 @@
+diff --git a/cmd/speca/helpers_test.go b/cmd/speca/helpers_test.go
+index aa9f549..868f566 100644
+--- a/cmd/speca/helpers_test.go
++++ b/cmd/speca/helpers_test.go
+@@ -1095,14 +1095,69 @@ func newGateDir(t *testing.T) *gateRepo {
+ }
+ 
+ // gitInit makes root a git repository on a branch main with everything in it
+-// committed.
++// committed. Its own configuration holds an identity, no signing and its own
++// hooks directory, so that a commit speca makes in it needs nothing of the
++// machine's configuration.
+ func gitInit(t *testing.T, root string) {
+ 	t.Helper()
+ 	git(t, root, "init", "-q")
++	for _, kv := range [][2]string{{"user.name", "Gate Test"}, {"user.email", "gate@example.com"},
++		{"commit.gpgsign", "false"}, {"core.hooksPath", ".git/hooks"}} {
++		git(t, root, "config", kv[0], kv[1])
++	}
+ 	git(t, root, "add", "-A")
+ 	git(t, root, "commit", "-q", "-m", "base")
+ }
+ 
++// newTaskRepo is a gate repository whose package is activated without a
++// contract hash, all of it committed: a task is opened and closed in it with
++// --begin and --finish.
++func newTaskRepo(t *testing.T) *gateRepo {
++	t.Helper()
++	g := newGateRepo(t)
++	activate(t, g.dir)
++	g.commit(t, "activate")
++	return g
++}
++
++// begin opens task id of the package with --begin and the flags after it,
++// and fails the test unless it succeeds.
++func (g *gateRepo) begin(t *testing.T, id string, flags ...string) *envelope.AdminResult {
++	t.Helper()
++	env, code, _ := run(t, append([]string{"--dir", g.root, "05", "--task", id, "--begin"}, flags...)...)
++	if code != cli.ExitOK || env.Result == nil {
++		t.Fatalf("--task %s --begin %v: code %d, error %+v", id, flags, code, env.Error)
++	}
++	return env.Result
++}
++
++// progressEntry is the entry progress.json holds for the task with the given
++// id, as written.
++func progressEntry(t *testing.T, dir string, id int) map[string]any {
++	t.Helper()
++	var p struct {
++		Tasks []map[string]any `json:"tasks"`
++	}
++	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, afspec.ProgressFileName))), &p); err != nil {
++		t.Fatal(err)
++	}
++	for _, e := range p.Tasks {
++		if e["id"] == float64(id) {
++			return e
++		}
++	}
++	return nil
++}
++
++// specrRender is the Markdown the built specr writes for the package scoped
++// to task id.
++func (g *gateRepo) specrRender(t *testing.T, id string) string {
++	t.Helper()
++	path := filepath.Join(t.TempDir(), "specr.md")
++	runSpecr(t, specr(t), g.root, envelope.Next{Input: "05", Flags: []string{"--task", id, "--markdown-file", path}})
++	return readFile(t, path)
++}
++
+ // git runs git in root with an identity, a default branch and no signing of
+ // its own, so that it needs nothing of the machine's configuration and runs in
+ // a clean environment, and returns its output, trimmed. It takes no optional
+diff --git a/cmd/speca/task_test.go b/cmd/speca/task_test.go
+index 0fcca1b..96b5fcd 100644
+--- a/cmd/speca/task_test.go
++++ b/cmd/speca/task_test.go
+@@ -1599,3 +1599,123 @@ func TestTask_ClosesOutsideAGitWorkTreeWithAWarning(t *testing.T) {
+ 	}
+ 	oneWarning(t, env, "evidence_no_tree", "low")
+ }
++
++// A task is opened from the commit it starts on: the claim and the commit
++// HEAD names are written to progress.json together, and nothing else changes.
++func TestTask_BeginOpensATaskFromTheCommitItStartsOn(t *testing.T) {
++	g := newTaskRepo(t)
++	head := git(t, g.root, "rev-parse", "HEAD")
++
++	r := g.begin(t, "1")
++	if r.Task == nil || r.Task.ID != 1 || r.Task.State != "in_progress" || r.Task.StartedFrom != head || r.Resumed {
++		t.Fatalf("result.task %+v, resumed %v; want task 1 in_progress started from %s", r.Task, r.Resumed, head)
++	}
++	if e := progressEntry(t, g.dir, 1); e["state"] != "in_progress" || e["started_from"] != head || len(e) != 3 {
++		t.Errorf("progress.json holds %v for task 1; want {id 1, state in_progress, started_from %s}", e, head)
++	}
++	if status := git(t, g.root, "status", "--porcelain"); status != "M .specs/05_gate/progress.json" {
++		t.Errorf("git status %q; want progress.json alone changed", status)
++	}
++}
++
++// With --markdown-file, --begin writes the task's scoped render, the bytes
++// specr writes for the same task.
++func TestTask_BeginWritesTheTasksScopedRender(t *testing.T) {
++	g := newTaskRepo(t)
++	path := filepath.Join(t.TempDir(), "a.md")
++
++	r := g.begin(t, "2", "--markdown-file", path)
++	if r.MarkdownFile != path {
++		t.Errorf("result.markdown_file %q; want %q", r.MarkdownFile, path)
++	}
++	if got, want := readFile(t, path), g.specrRender(t, "2"); got != want {
++		t.Errorf("the render --begin wrote differs from specr's:\n%s\n--- specr ---\n%s", got, want)
++	}
++}
++
++// A second --begin of a task in progress answers it as it stands, from the
++// commit it started on, writes nothing to the package, and writes the render
++// asked for.
++func TestTask_BeginAgainResumesTheTask(t *testing.T) {
++	g := newTaskRepo(t)
++	first := git(t, g.root, "rev-parse", "HEAD")
++	g.begin(t, "1")
++	writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
++	g.commit(t, "a change mid-task")
++	before := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName))
++	path := filepath.Join(t.TempDir(), "r.md")
++
++	r := g.begin(t, "1", "--markdown-file", path)
++	if !r.Resumed || r.Task == nil || r.Task.StartedFrom != first || r.Task.State != "in_progress" {
++		t.Fatalf("resumed %v, task %+v; want task 1 resumed, started from %s", r.Resumed, r.Task, first)
++	}
++	if after := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName)); after != before {
++		t.Errorf("progress.json changed:\n%s\nwas\n%s", after, before)
++	}
++	if got, want := readFile(t, path), g.specrRender(t, "1"); got != want {
++		t.Errorf("the render differs from specr's")
++	}
++}
++
++// --begin is refused, writing nothing, outside a git work tree, before the
++// first commit, on a task claimed without a start commit, and on a task that
++// is done or dropped.
++func TestTask_BeginRefusesWhatItCannotOpen(t *testing.T) {
++	for name, tc := range map[string]struct {
++		setup           func(t *testing.T) *gateRepo
++		stage, category string
++		says            func(g *gateRepo) []string
++	}{
++		"outside a git work tree": {func(t *testing.T) *gateRepo {
++			g := newGateDir(t)
++			activate(t, g.dir)
++			return g
++		}, "git", "input", func(g *gateRepo) []string { return []string{g.root} }},
++		"no commit": {func(t *testing.T) *gateRepo {
++			g := newGateDir(t)
++			activate(t, g.dir)
++			git(t, g.root, "init", "-q")
++			return g
++		}, "git", "input", func(g *gateRepo) []string { return []string{g.root} }},
++		"in progress without a start commit": {func(t *testing.T) *gateRepo {
++			g := newTaskRepo(t)
++			succeeds(t, g.root, "05", "--task", "1", "--state", "in_progress")
++			return g
++		}, "task", "input", func(*gateRepo) []string { return []string{"--state done"} }},
++		"done with a start commit": {func(t *testing.T) *gateRepo {
++			g := newTaskRepo(t)
++			g.begin(t, "1")
++			succeeds(t, g.root, "05", "--task", "1", "--state", "done")
++			if progressEntry(t, g.dir, 1)["started_from"] == nil {
++				t.Fatal("task 1 lost its start commit when it was closed")
++			}
++			return g
++		}, "task", "lifecycle", nil},
++		"dropped": {func(t *testing.T) *gateRepo {
++			g := newTaskRepo(t)
++			succeeds(t, g.root, "05", "--task", "1", "--state", "dropped")
++			return g
++		}, "task", "lifecycle", nil},
++	} {
++		t.Run(name, func(t *testing.T) {
++			g := tc.setup(t)
++			before := treeBytes(t, g.dir)
++			path := filepath.Join(t.TempDir(), "r.md")
++
++			env, code, _ := run(t, "--dir", g.root, "05", "--task", "1", "--begin", "--markdown-file", path)
++			e := env.Error
++			if code != cli.ExitFailed || e == nil || e.Stage != tc.stage || e.Category != tc.category {
++				t.Fatalf("code %d, error %+v; want exit 1 at stage %s, category %s", code, e, tc.stage, tc.category)
++			}
++			if tc.says != nil {
++				saysAll(t, []string{name}, e.Message, tc.says(g)...)
++			}
++			if !maps.Equal(before, treeBytes(t, g.dir)) {
++				t.Errorf("the package changed")
++			}
++			if exists(path) {
++				t.Errorf("the render %s was written", path)
++			}
++		})
++	}
++}
+diff --git a/cmd/speca/testdata/schema.golden.json b/cmd/speca/testdata/schema.golden.json
+index 8cb3d1e..906dbc1 100644
+--- a/cmd/speca/testdata/schema.golden.json
++++ b/cmd/speca/testdata/schema.golden.json
+@@ -24,6 +24,11 @@
+         "default": "",
+         "description": "with --gate task, the commit the task's change started from, which replaces {base} in the package's affected_tests command (default HEAD)"
+       },
++      "begin": {
++        "type": "boolean",
++        "default": false,
++        "description": "the begin form, with --task and one task id: open the task, claiming it as --state in_progress does and recording the commit HEAD names as its started_from in progress.json, the base its --finish runs the task gate from; a task in progress with a started_from is answered as it stands, with resumed true and nothing written"
++      },
+       "by": {
+         "type": "string",
+         "default": "",
+@@ -78,6 +83,11 @@
+         "default": false,
+         "description": "list every package under the spec root, in number order, each with its status, whether it validates, its task counts and its next task; takes no input"
+       },
++      "markdown-file": {
++        "type": "string",
++        "default": "",
++        "description": "with --begin, write the task's scoped render to this file, the Markdown specr <package> --task N writes, before the task is opened; result.markdown_file is its absolute path"
++      },
+       "migrate": {
+         "type": "boolean",
+         "default": false,
+@@ -637,6 +647,10 @@
+                 "forced": {
+                   "type": "string",
+                   "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
++                },
++                "started_from": {
++                  "type": "string",
++                  "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
+                 }
+               },
+               "required": [
+@@ -814,6 +828,10 @@
+               "forced": {
+                 "type": "string",
+                 "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
++              },
++              "started_from": {
++                "type": "string",
++                "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
+               }
+             },
+             "required": [
+@@ -974,6 +992,161 @@
+               ]
+             }
+           },
++          "task": {
++            "type": "object",
++            "description": "the begin form only: the task --begin opened or resumed, with its state and its started_from",
++            "properties": {
++              "id": {
++                "type": "integer",
++                "description": "the task id, as --task takes it"
++              },
++              "title": {
++                "type": "string",
++                "description": "the task title"
++              },
++              "kind": {
++                "type": "string",
++                "description": "implement for a task of tasks.json, or integration for the derived last task of a full package"
++              },
++              "state": {
++                "type": "string",
++                "description": "pending, in_progress, done or dropped, from progress.json"
++              },
++              "depends_on": {
++                "type": "array",
++                "description": "the tasks that must be done first, as tasks.json states them: [] for a task that waits for nothing, absent for one that states none and so waits for the task before it",
++                "items": {
++                  "type": "integer"
++                }
++              },
++              "ready": {
++                "type": "boolean",
++                "description": "true for a pending task whose dependencies are all done; absent otherwise"
++              },
++              "evidence": {
++                "type": "array",
++                "description": "speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none",
++                "items": {
++                  "type": "object",
++                  "properties": {
++                    "covers": {
++                      "type": "string",
++                      "description": "the id of a criterion the task owns, or for the integration task of an execution path"
++                    },
++                    "no_red": {
++                      "type": "string",
++                      "description": "the exemption: why the entry's tests need not be seen failing first; absent when there is none"
++                    },
++                    "tests": {
++                      "type": "array",
++                      "description": "the tests that cover it, each with the runs recorded of it",
++                      "items": {
++                        "type": "object",
++                        "properties": {
++                          "test": {
++                            "type": "string",
++                            "description": "the test identifier, as the evidence command takes it"
++                          },
++                          "failed": {
++                            "type": "object",
++                            "description": "the run in which speca saw the test fail; absent until then, and for an exempt test or one of the integration task",
++                            "properties": {
++                              "at": {
++                                "type": "string",
++                                "description": "when the run was, RFC 3339"
++                              },
++                              "tree": {
++                                "type": "string",
++                                "description": "the git tree id of the working tree the run was on, as the gate computes it; absent outside a git work tree"
++                              }
++                            },
++                            "required": [
++                              "at"
++                            ]
++                          },
++                          "passed": {
++                            "type": "object",
++                            "description": "the run in which speca saw the test pass when the task closed; absent until then",
++                            "properties": {
++                              "at": {
++                                "type": "string",
++                                "description": "when the run was, RFC 3339"
++                              },
++                              "tree": {
++                                "type": "string",
++                                "description": "the git tree id of the working tree the run was on, as the gate computes it; absent outside a git work tree"
++                              }
++                            },
++                            "required": [
++                              "at"
++                            ]
++                          }
++                        },
++                        "required": [
++                          "test"
++                        ]
++                      }
++                    },
++                    "changed_after_red": {
++                      "type": "string",
++                      "description": "the declaration that a file of the entry changed after its failing run, with the reason; absent when there is none"
++                    },
++                    "files": {
++                      "type": "array",
++                      "description": "the files that hold the entry's tests, each with its hash at the failing run; absent when the evidence file named none",
++                      "items": {
++                        "type": "object",
++                        "properties": {
++                          "path": {
++                            "type": "string",
++                            "description": "the file's path from the repository's top level"
++                          },
++                          "red": {
++                            "type": "string",
++                            "description": "the SHA-256 of the file when the failing run was recorded"
++                          },
++                          "green": {
++                            "type": "string",
++                            "description": "the SHA-256 of the file at the close, for a file that changed under a declared change; absent otherwise"
++                          }
++                        },
++                        "required": [
++                          "path",
++                          "red"
++                        ]
++                      }
++                    }
++                  },
++                  "required": [
++                    "covers",
++                    "tests"
++                  ]
++                }
++              },
++              "forced": {
++                "type": "string",
++                "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
++              },
++              "started_from": {
++                "type": "string",
++                "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
++              }
++            },
++            "required": [
++              "id",
++              "title",
++              "kind",
++              "state"
++            ]
++          },
++          "resumed": {
++            "type": "boolean",
++            "description": "the begin form only: true when the task was in progress with a started_from already, so that --begin answered it as it stands and wrote nothing to the package"
++          },
++          "markdown_file": {
++            "type": "string",
++            "description": "the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"
++          },
+           "changes": {
+             "type": "array",
+             "description": "what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only",
+@@ -1217,6 +1390,10 @@
+                     "forced": {
+                       "type": "string",
+                       "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
++                    },
++                    "started_from": {
++                      "type": "string",
++                      "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
+                     }
+                   },
+                   "required": [
+@@ -1585,6 +1762,10 @@
+                   "forced": {
+                     "type": "string",
+                     "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
++                  },
++                  "started_from": {
++                    "type": "string",
++                    "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
+                   }
+                 },
+                 "required": [
+diff --git a/cmd/specr/render_test.go b/cmd/specr/render_test.go
+index 3a602bd..6905724 100644
+--- a/cmd/specr/render_test.go
++++ b/cmd/specr/render_test.go
+@@ -96,8 +96,8 @@ func TestRender_ScopedToATask(t *testing.T) {
+ 		t.Fatalf("scope %q task %+v", r.Scope, r.Task)
+ 	}
+ 	parts := load(t, root, example).RenderIndividualScoped(2)
+-	for _, key := range []string{"prd", "requirements", "tasks"} {
+-		if !strings.Contains(r.Markdown, "# "+sectionHeading[key]+"\n\n"+parts[key]) {
++	for key, heading := range map[string]string{"prd": "PRD", "requirements": "Requirements", "tasks": "Tasks"} {
++		if !strings.Contains(r.Markdown, "# "+heading+"\n\n"+parts[key]) {
+ 			t.Errorf("section %s is not the scoped render", key)
+ 		}
+ 	}
+@@ -123,8 +123,8 @@ func TestRender_ScopedToTheIntegrationTask(t *testing.T) {
+ 		t.Fatalf("scope %q task %+v", r.Scope, r.Task)
+ 	}
+ 	parts := load(t, root, example).RenderIndividualScoped(integrationTask)
+-	for _, key := range []string{"prd", "requirements", "tasks"} {
+-		if !strings.Contains(r.Markdown, "# "+sectionHeading[key]+"\n\n"+parts[key]) {
++	for key, heading := range map[string]string{"prd": "PRD", "requirements": "Requirements", "tasks": "Tasks"} {
++		if !strings.Contains(r.Markdown, "# "+heading+"\n\n"+parts[key]) {
+ 			t.Errorf("section %s is not the scoped render", key)
+ 		}
+ 	}
+diff --git a/cmd/specr/testdata/schema.golden.json b/cmd/specr/testdata/schema.golden.json
+index bd78954..4f7b6c3 100644
+--- a/cmd/specr/testdata/schema.golden.json
++++ b/cmd/specr/testdata/schema.golden.json
+@@ -337,6 +337,10 @@
+               "forced": {
+                 "type": "string",
+                 "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
++              },
++              "started_from": {
++                "type": "string",
++                "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
+               }
+             },
+             "required": [
+@@ -504,6 +508,10 @@
+                 "forced": {
+                   "type": "string",
+                   "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
++                },
++                "started_from": {
++                  "type": "string",
++                  "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
+                 }
+               },
+               "required": [
+diff --git a/docs/generated/afspec.txt b/docs/generated/afspec.txt
+index defa31d..bc86288 100644
+--- a/docs/generated/afspec.txt
++++ b/docs/generated/afspec.txt
+@@ -1463,6 +1463,11 @@ func (s *Spec) TaskForced(id int) *string
+     of its evidence, as progress.json records it, and nil for a task that was
+     not.
+ 
++func (s *Spec) TaskStartedFrom(id int) string
++    TaskStartedFrom is the commit progress.json records the task with the given
++    id as started from, the one HEAD named when speca's --begin opened it,
++    and "" for a task that has none.
++
+ func (s *Spec) TaskState(id int) TaskState
+     TaskState is the state of the task with the given id: its entry in the
+     progress, or pending when it has none (format v3 §8.3). The id is not
+@@ -1618,6 +1623,11 @@ type TaskProgress struct {
+ 	// Id corresponds to the JSON schema field "id".
+ 	Id int `json:"id" yaml:"id" mapstructure:"id"`
+ 
++	// The commit HEAD named when speca <package> --task N --begin opened the task:
++	// the base its --finish runs the task gate from. Absent for a task not opened
++	// with --begin. A move to pending removes it.
++	StartedFrom *string `json:"started_from,omitempty,omitzero" yaml:"started_from,omitempty" mapstructure:"started_from,omitempty"`
++
+ 	// State corresponds to the JSON schema field "state".
+ 	State TaskProgressState `json:"state" yaml:"state" mapstructure:"state"`
+ 
+diff --git a/docs/generated/cmd/speca.txt b/docs/generated/cmd/speca.txt
+index f5df68b..5a781dc 100644
+--- a/docs/generated/cmd/speca.txt
++++ b/docs/generated/cmd/speca.txt
+@@ -7,6 +7,7 @@ state of its tasks, moves the package through its lifecycle, converts a version
+     speca --list [--all]
+     speca --next
+     speca <spec> --task T --state S [--force] [--dry-run]
++    speca <spec> --task N --begin [--markdown-file <file>]
+     speca <spec> --status S [--by <spec>] [--force] [--dry-run]
+     speca <spec> --render [--dry-run]
+     speca --render [--all] [--dry-run]
+diff --git a/docs/generated/cmd/specr.txt b/docs/generated/cmd/specr.txt
+index b44c88a..e705efa 100644
+--- a/docs/generated/cmd/specr.txt
++++ b/docs/generated/cmd/specr.txt
+@@ -21,7 +21,7 @@ const (
+ 
+ VARIABLES
+ 
+-var Sections = envelope.Sections()
++var Sections = scopedrender.Sections
+     Sections is the closed set of parts a render is made of, in the order the
+     format renders them (§11.1). --section takes these names.
+ 
+diff --git a/docs/generated/envelope.txt b/docs/generated/envelope.txt
+index 89d8e8c..e1e4df9 100644
+--- a/docs/generated/envelope.txt
++++ b/docs/generated/envelope.txt
+@@ -316,6 +316,10 @@ type AdminResult struct {
+ 	Traceability *TraceReport      `json:"traceability,omitempty" description:"the derived coverage: criteria_covered, criteria_uncovered, paths_covered, paths_uncovered and criteria_unowned; --validate only"`
+ 	Hints        []ValidationItem  `json:"hints,omitzero" description:"the authoring hints, which are not the format's rules and never change valid: a vague word in a criterion (vague_language), a step or touches entry naming a line of a file (line_reference), and a test command from an ecosystem the repository does not have (foreign_test_command), each with its check, artifact, entity and message; [] when there are none; --validate only"`
+ 
++	Task         *TaskInfo `json:"task,omitempty" description:"the begin form only: the task --begin opened or resumed, with its state and its started_from"`
++	Resumed      bool      `json:"resumed,omitempty" description:"the begin form only: true when the task was in progress with a started_from already, so that --begin answered it as it stands and wrote nothing to the package"`
++	MarkdownFile string    `json:"markdown_file,omitempty" description:"the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"`
++
+ 	Changes     []Change `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
+ 	EvidenceLog string   `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
+ 	DryRun      bool     `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`
+@@ -1158,6 +1162,8 @@ type TaskInfo struct {
+ 	Ready     bool           `json:"ready,omitempty" description:"true for a pending task whose dependencies are all done; absent otherwise"`
+ 	Evidence  []TaskEvidence `json:"evidence,omitempty" description:"speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none"`
+ 	Forced    string         `json:"forced,omitempty" description:"speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"`
++	// StartedFrom is the commit --begin recorded the task as starting from.
++	StartedFrom string `json:"started_from,omitempty" description:"speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"`
+ }
+     TaskInfo is one task of the plan, by id, without its body: a task of
+     tasks.json, or the derived integration task.
+diff --git a/envelope/admin_result.go b/envelope/admin_result.go
+index 54f07bb..8b5c64f 100644
+--- a/envelope/admin_result.go
++++ b/envelope/admin_result.go
+@@ -41,6 +41,10 @@ type AdminResult struct {
+ 	Traceability *TraceReport      `json:"traceability,omitempty" description:"the derived coverage: criteria_covered, criteria_uncovered, paths_covered, paths_uncovered and criteria_unowned; --validate only"`
+ 	Hints        []ValidationItem  `json:"hints,omitzero" description:"the authoring hints, which are not the format's rules and never change valid: a vague word in a criterion (vague_language), a step or touches entry naming a line of a file (line_reference), and a test command from an ecosystem the repository does not have (foreign_test_command), each with its check, artifact, entity and message; [] when there are none; --validate only"`
+ 
++	Task         *TaskInfo `json:"task,omitempty" description:"the begin form only: the task --begin opened or resumed, with its state and its started_from"`
++	Resumed      bool      `json:"resumed,omitempty" description:"the begin form only: true when the task was in progress with a started_from already, so that --begin answered it as it stands and wrote nothing to the package"`
++	MarkdownFile string    `json:"markdown_file,omitempty" description:"the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"`
++
+ 	Changes     []Change `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
+ 	EvidenceLog string   `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
+ 	DryRun      bool     `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`
+diff --git a/envelope/render_result.go b/envelope/render_result.go
+index 5105ad1..55b5941 100644
+--- a/envelope/render_result.go
++++ b/envelope/render_result.go
+@@ -59,4 +59,6 @@ type TaskInfo struct {
+ 	Ready     bool           `json:"ready,omitempty" description:"true for a pending task whose dependencies are all done; absent otherwise"`
+ 	Evidence  []TaskEvidence `json:"evidence,omitempty" description:"speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none"`
+ 	Forced    string         `json:"forced,omitempty" description:"speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"`
++	// StartedFrom is the commit --begin recorded the task as starting from.
++	StartedFrom string `json:"started_from,omitempty" description:"speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"`
+ }
+diff --git a/specification/spec-format-v3.md b/specification/spec-format-v3.md
+index 6cc3482..ee4cab1 100644
+--- a/specification/spec-format-v3.md
++++ b/specification/spec-format-v3.md
+@@ -594,6 +594,7 @@ task is the first `in_progress` task in id order, else the first ready one.
+ | `tasks[].evidence[].changed_after_red` | string | no | 1 to 500 characters: the declaration that a file of the entry changed after its failing run, with the reason. |
+ | `tasks[].touched` | array | no | At most 200: the files the task's `touches` (§7.2) name, as they were when its evidence was recorded, sorted by path. Each is `{path, sha256}` or, for a path that named nothing, `{path, absent: true}`. A move to `pending` removes it. |
+ | `tasks[].forced` | string | no | When the task was closed without the checks of its evidence, RFC 3339. A move to `pending` removes it. |
++| `tasks[].started_from` | string | no | The 40-digit lowercase hex commit `HEAD` named when `speca <package> --task N --begin` opened the task: the base the task's `--finish` runs its task gate from. Absent for a task not opened with `--begin`. Every save keeps it; a move to `pending` removes it. |
+ 
+ The file is written by every save of the package, and `Spec.SaveProgress`
+ writes it alone. The patches of the failing runs, under `red/`, are written

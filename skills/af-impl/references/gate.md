@@ -10,14 +10,16 @@ is installed.
 | When | Call |
 |---|---|
 | the baseline (§2), on the unchanged base branch | `speca <package> --gate full` |
-| after every implement task (§5) | `speca <package> --gate task --base <commit>` |
+| after every implement task (§5), inside its close | `speca <package> --task <N> --finish …` runs `--gate task --base <started_from>` |
 | after the integration task (§5) | `speca <package> --gate full` |
 | the clean-environment run of the conformance pass (§6) | `speca <package> --gate full --clean-env` |
 | after the conformance fix commit, when there is one (§6) | `speca <package> --gate full` |
 | on the merged tree, before the merge is committed (§7) | `speca <package> --gate full` |
 
-`<commit>` is the commit the task started from: `git rev-parse HEAD` before
-its claim, the last task's commit. When the package's `test_commands` name
+`<started_from>` is the commit the task started from, which `--begin`
+recorded: the last task's commit. A task without one, claimed before
+`--begin`, is gated by hand with `speca <package> --gate task --base
+<commit>`, the commit `git rev-parse HEAD` named before its claim. When the package's `test_commands` name
 `affected_tests`, the task gate runs the linter and that command from this
 commit, the tests the task's change can affect, and not `all_tests`; the full
 gate after the integration task runs the whole suite and catches a

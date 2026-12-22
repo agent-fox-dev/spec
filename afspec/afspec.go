@@ -462,7 +462,7 @@ func (s *Spec) progressArtifact() *ProgressV3Json {
 	}
 	for _, t := range s.Plan() {
 		p.Tasks = append(p.Tasks, TaskProgress{Id: t.Id, State: t.State, Evidence: s.TaskEvidence(t.Id),
-			Touched: s.TaskTouched(t.Id), Forced: s.TaskForced(t.Id)})
+			Touched: s.TaskTouched(t.Id), Forced: s.TaskForced(t.Id), StartedFrom: s.startedFrom(t.Id)})
 	}
 	return p
 }

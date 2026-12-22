@@ -31,13 +31,8 @@ func executeTask(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	}
 	name := specpkg.Display(dir, c.root)
 
-	// The version 3 types read none of an older plan's states: a v2 task
-	// carries its state in tasks.json, which has no progress.json to write.
-	if specpkg.Legacy(spec) {
-		return nil, cli.UsageFailure(fmt.Errorf("%s is format version %d, and speca writes format version %d only: "+
-			"none of its task states can be read; convert it to version %d first "+
-			"(speca %s --migrate converts a version 2 package)",
-			name, spec.SchemaVersion, afspec.SchemaVersion, afspec.SchemaVersion, name), nil)
+	if refusal := legacyTaskRefusal(name, spec); refusal != nil {
+		return nil, refusal
 	}
 
 	// A package Save would refuse is refused here, before any move is looked at,
@@ -61,6 +56,38 @@ func executeTask(c *call, dir string) (*Result, *cli.ErrorInfo) {
 		return c.refused(dir, spec, refusal)
 	}
 
+	r, failure := c.applyMoves(dir, name, spec, moves)
+	if failure != nil {
+		return r, failure
+	}
+	r.EvidenceLog = evidenceLog
+	if c.opts.dryRun {
+		r.nextSet = true
+		if len(moves.moves) > 0 {
+			r.callNext = []cli.Next{realCall(r.SpecDir, moves.moves, c.opts)}
+		}
+	}
+	return r, nil
+}
+
+// legacyTaskRefusal refuses a package in another format version: the version 3
+// types read none of an older plan's states, since a v2 task carries its
+// state in tasks.json, which has no progress.json to write.
+func legacyTaskRefusal(name string, spec *afspec.Spec) *cli.ErrorInfo {
+	if !specpkg.Legacy(spec) {
+		return nil
+	}
+	return cli.UsageFailure(fmt.Errorf("%s is format version %d, and speca writes format version %d only: "+
+		"none of its task states can be read; convert it to version %d first "+
+		"(speca %s --migrate converts a version 2 package)",
+		name, spec.SchemaVersion, afspec.SchemaVersion, afspec.SchemaVersion, name), nil)
+}
+
+// applyMoves writes the progress the planned moves leave, unless the call is
+// a dry run, raises their warnings and returns the report of the package
+// after them, with the changes. A package whose progress holds keys the
+// schema lacks is refused unless --force is given.
+func (c *call) applyMoves(dir, name string, spec *afspec.Spec, moves movePlan) (*Result, *cli.ErrorInfo) {
 	warnings := moves.warnings
 	validity := spec.Validate()
 	if len(moves.moves) > 0 {
@@ -103,15 +130,8 @@ func executeTask(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	r := c.reportWith(dir, spec, validity)
 	r.taskForm = true
 	r.DryRun = c.opts.dryRun
-	r.EvidenceLog = evidenceLog
 	for _, m := range moves.moves {
 		r.Changes = append(r.Changes, envelope.Change{Kind: "task", ID: m.id, From: string(m.from), To: string(m.to), Forced: m.forced})
-	}
-	if c.opts.dryRun {
-		r.nextSet = true
-		if len(moves.moves) > 0 {
-			r.callNext = []cli.Next{realCall(r.SpecDir, moves.moves, c.opts)}
-		}
 	}
 	return r, nil
 }

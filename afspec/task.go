@@ -303,6 +303,10 @@ func (s *Spec) setStates(taskIDs []int, state TaskState) *ProgressV3Json {
 	for i := range p.Tasks {
 		if slices.Contains(taskIDs, p.Tasks[i].Id) {
 			p.Tasks[i].State = state
+			if state == TaskStatePending {
+				// A task reopened starts again from wherever it is opened next.
+				p.Tasks[i].StartedFrom = nil
+			}
 		}
 	}
 	return p

@@ -1095,12 +1095,112 @@ func newGateDir(t *testing.T) *gateRepo {
 }
 
 // gitInit makes root a git repository on a branch main with everything in it
-// committed.
+// committed. Its own configuration holds an identity, no signing and its own
+// hooks directory, so that a commit speca makes in it needs nothing of the
+// machine's configuration.
 func gitInit(t *testing.T, root string) {
 	t.Helper()
 	git(t, root, "init", "-q")
+	for _, kv := range [][2]string{{"user.name", "Gate Test"}, {"user.email", "gate@example.com"},
+		{"commit.gpgsign", "false"}, {"core.hooksPath", ".git/hooks"}} {
+		git(t, root, "config", kv[0], kv[1])
+	}
 	git(t, root, "add", "-A")
 	git(t, root, "commit", "-q", "-m", "base")
+}
+
+// newTaskRepo is a gate repository whose package is activated without a
+// contract hash, all of it committed: a task is opened and closed in it with
+// --begin and --finish.
+func newTaskRepo(t *testing.T) *gateRepo {
+	t.Helper()
+	g := newGateRepo(t)
+	activate(t, g.dir)
+	g.commit(t, "activate")
+	return g
+}
+
+// begin opens task id of the package with --begin and the flags after it,
+// and fails the test unless it succeeds.
+func (g *gateRepo) begin(t *testing.T, id string, flags ...string) *envelope.AdminResult {
+	t.Helper()
+	env, code, _ := run(t, append([]string{"--dir", g.root, "05", "--task", id, "--begin"}, flags...)...)
+	if code != cli.ExitOK || env.Result == nil {
+		t.Fatalf("--task %s --begin %v: code %d, error %+v", id, flags, code, env.Error)
+	}
+	return env.Result
+}
+
+// messageFile writes a commit message file outside the repository and
+// returns its path.
+func messageFile(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "message")
+	writeFile(t, path, text)
+	return path
+}
+
+// finish closes task id of the package with --finish, the message file and
+// the flags after them.
+func (g *gateRepo) finish(t *testing.T, id, message string, flags ...string) (envelope.AdminEnvelope, int) {
+	t.Helper()
+	env, code, _ := run(t, append([]string{"--dir", g.root, "05", "--task", id, "--finish", "--message", message}, flags...)...)
+	return env, code
+}
+
+// committedEntry is the entry the progress.json of the commit HEAD holds for
+// the task with the given id, in the package at dir under root.
+func committedEntry(t *testing.T, root, dir string, id int) afspec.TaskProgress {
+	t.Helper()
+	rel, _ := filepath.Rel(root, filepath.Join(dir, afspec.ProgressFileName))
+	var p afspec.ProgressV3Json
+	if err := json.Unmarshal([]byte(git(t, root, "show", "HEAD:"+filepath.ToSlash(rel))), &p); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range p.Tasks {
+		if e.Id == id {
+			return e
+		}
+	}
+	t.Fatalf("the committed progress.json holds no task %d", id)
+	return afspec.TaskProgress{}
+}
+
+// passingScript writes a script that exits 0 and returns its path.
+func passingScript(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "pass")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// progressEntry is the entry progress.json holds for the task with the given
+// id, as written.
+func progressEntry(t *testing.T, dir string, id int) map[string]any {
+	t.Helper()
+	var p struct {
+		Tasks []map[string]any `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, afspec.ProgressFileName))), &p); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range p.Tasks {
+		if e["id"] == float64(id) {
+			return e
+		}
+	}
+	return nil
+}
+
+// specrRender is the Markdown the built specr writes for the package scoped
+// to task id.
+func (g *gateRepo) specrRender(t *testing.T, id string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "specr.md")
+	runSpecr(t, specr(t), g.root, envelope.Next{Input: "05", Flags: []string{"--task", id, "--markdown-file", path}})
+	return readFile(t, path)
 }
 
 // git runs git in root with an identity, a default branch and no signing of

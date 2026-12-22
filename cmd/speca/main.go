@@ -7,6 +7,8 @@
 //	speca --list [--all]
 //	speca --next
 //	speca <spec> --task T --state S [--force] [--dry-run]
+//	speca <spec> --task N --begin [--markdown-file <file>]
+//	speca <spec> --task N --finish --message <file> [--timeout <duration>] [--dry-run]
 //	speca <spec> --status S [--by <spec>] [--force] [--dry-run]
 //	speca <spec> --render [--dry-run]
 //	speca --render [--all] [--dry-run]
@@ -99,6 +101,8 @@ Usage:
   speca --list [--all] [flags]
   speca --next [flags]
   speca <spec> --task T --state S [flags]
+  speca <spec> --task N --begin [--markdown-file <file>] [flags]
+  speca <spec> --task N --finish --message <file> [--timeout <duration>] [--dry-run] [flags]
   speca <spec> --status S [--by <spec>] [flags]
   speca <spec> --render [--dry-run] [flags]
   speca --render [--all] [--dry-run] [flags]
@@ -204,6 +208,34 @@ Forms:
                            evidence) names every offending test or covers; the
                            run's log goes to the state directory (a low
                            evidence_log_not_written warning when it cannot)
+  speca <spec> --task N --begin [--markdown-file <file>]
+                           the begin form: open task N, claiming it as --state
+                           in_progress does and recording the commit HEAD names
+                           as its started_from, the base its --finish runs the
+                           task gate from; with --markdown-file, write the
+                           task's scoped render there first, the bytes specr
+                           <spec> --task N writes. A task in progress with a
+                           started_from is answered as it stands (resumed);
+                           one claimed without --begin, done or dropped is
+                           refused (stage task), and so is a directory outside
+                           a git work tree or with no commit (stage git)
+  speca <spec> --task N --finish --message <file>
+                           the finish form: close task N, which --begin
+                           opened, and commit it. In order: the message file
+                           (stage message: missing, empty, over 65536 bytes or
+                           inside the work tree), a change outside the package
+                           since started_from (stage nothing_changed), the
+                           package changed in progress.json and red/ alone
+                           (stage spec_changed), the task gate from
+                           started_from (stage gate); then the task is
+                           recorded done as --state done records it, and
+                           every change of the work tree is committed with
+                           the message and the trailer Spec: <NN_name>, task
+                           <N>. A commit git refuses puts progress.json back
+                           (stage commit); every refusal leaves the task in
+                           progress and commits nothing. --dry-run runs
+                           every check, writes nothing and lists the paths
+                           the commit would hold in would_commit
   speca <spec> --status S [--by <spec>]
                            the status form: move the package through its
                            lifecycle. S is active, sealed, archived or
@@ -461,15 +493,27 @@ type options struct {
 	strictEnvironments bool
 	// The replay form.
 	replayRed bool
-	schema    bool
-	version   bool
+	// The begin and finish forms.
+	begin        bool
+	markdownFile givenFlag
+	finish       bool
+	message      givenFlag
+	schema       bool
+	version      bool
 }
 
 // taskForm reports whether the call asks for the form that changes tasks. A
 // call with --evidence asks for the evidence form instead, which takes --task.
 func (o *options) taskForm() bool {
-	return !o.evidence.given && !o.replayRed && (len(o.tasks) > 0 || o.state != "")
+	return !o.evidence.given && !o.replayRed && !o.begin && !o.finish && (len(o.tasks) > 0 || o.state != "")
 }
+
+// beginForm reports whether the call asks for the form that opens a task.
+func (o *options) beginForm() bool { return o.begin }
+
+// finishForm reports whether the call asks for the form that closes a task
+// and commits it.
+func (o *options) finishForm() bool { return o.finish }
 
 // evidenceForm reports whether the call asks for the evidence form. An empty
 // --evidence asks for it, so that it is refused where it stands.
@@ -507,6 +551,16 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.verifyEvidence, "verify-evidence", false, "the verify form: run every test recorded as evidence for every done task of the package once, on the tree as it is, and answer with one verdict, pass, fail or not_run, and each test's status; whatever the package's status, and writing nothing to it")
 	fs.Var(&o.environment, "environment", "with --verify-evidence and one package: run the recorded tests of the done tasks' entries whose check names this environment (a slug of 1 to 40 characters), here, where it is, and record each one's environment_run in progress.json: its status, the time, the commit HEAD names and whether the working tree differed from it; for a package that requires evidence and whose contract has not drifted")
 	fs.BoolVar(&o.strictEnvironments, "strict-environments", false, "with --verify-evidence and no --environment: a test of an environment whose record is stale or missing fails the verdict instead of being listed")
+	fs.BoolVar(&o.begin, "begin", false, "the begin form, with --task and one task id: open the task, claiming it as --state in_progress does "+
+		"and recording the commit HEAD names as its started_from in progress.json, the base its --finish runs the task gate from; "+
+		"a task in progress with a started_from is answered as it stands, with resumed true and nothing written")
+	fs.Var(&o.markdownFile, "markdown-file", "with --begin, write the task's scoped render to this file, the Markdown specr <package> --task N writes, "+
+		"before the task is opened; result.markdown_file is its absolute path")
+	fs.BoolVar(&o.finish, "finish", false, "the finish form, with --task, one task id and --message: close a task --begin opened and commit it: "+
+		"check the message file, that a file outside the package changed since the task's started_from, that the package changed in progress.json "+
+		"and red/ alone, run the task gate from started_from, record the task done as --state done does, and commit every change of the work tree "+
+		"with the message and the trailer Spec: <NN_name>, task <N>")
+	fs.Var(&o.message, "message", "with --finish, the file holding the commit's message, outside the work tree, at most 65536 bytes")
 	fs.BoolVar(&o.replayRed, "replay-red", false, "the replay form, with --task and one task id: rebuild each failing run of the task in a temporary directory, from the commit it recorded and its patch under the package's red/, run its tests there through the package's runner, and answer reproduced, not_reproduced or not_run in result.replay; whatever the package's status, and writing nothing under --dir")
 	fs.BoolVar(&o.gateReport, "gate-report", false, "the gate report: sum the package's gate runs recorded since a commit (--since, or the merge base of HEAD and the base branch): the full and task runs, their seconds and how many were reused, the full gate's seconds at the baseline and on the last tree, and the last full gate's slowest units; whatever the package's status, and writing nothing")
 	fs.Var(&o.since, "since", "with --gate-report, the commit the runs are counted from: a run at it or at a descendant of it that HEAD reaches, or MERGE_HEAD while a merge is uncommitted, counts; default the merge base of HEAD and the branch refs/remotes/origin/HEAD names, else main")
@@ -580,6 +634,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.evidenceForm() {
 		errs = append(errs, o.evidenceErrors(ref)...)
 	}
+	errs = append(errs, o.beginErrors(ref)...)
 	if o.verifyEvidence {
 		errs = append(errs, o.verifyErrors(ref)...)
 	}
@@ -595,7 +650,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.timeout.given && o.timeout.value <= 0 {
 		errs = append(errs, fmt.Errorf("--timeout %s: a command's time limit must be greater than zero", o.timeout.value))
 	}
-	if !o.taskForm() && !o.statusForm() && !o.render && !o.migrate && !o.evidenceForm() {
+	if !o.taskForm() && !o.statusForm() && !o.render && !o.migrate && !o.evidenceForm() && !o.begin && !o.finish {
 		for _, f := range []namedFlag{{"--force", o.force}, {"--dry-run", o.dryRun}} {
 			if f.given {
 				errs = append(errs, fmt.Errorf("%s has no effect without --task or --status: it applies to the task form and the status form", f.name))
@@ -649,7 +704,66 @@ func (o *options) gateFlagErrors() []error {
 // form closing tasks, which in a package that requires evidence runs their
 // tests (the flags are checked before the package is read).
 func (o *options) runsTests() bool {
-	return o.evidenceForm() || o.verifyEvidence || o.replayRed || (o.taskForm() && o.state == string(afspec.TaskStateDone))
+	return o.evidenceForm() || o.verifyEvidence || o.replayRed || o.finish || (o.taskForm() && o.state == string(afspec.TaskStateDone))
+}
+
+// beginErrors are the faults of a call that gives --begin, --finish,
+// --markdown-file or --message: each form needs a package and --task with
+// one task id, --finish needs --message, and --markdown-file and --message
+// go with --begin and --finish.
+func (o *options) beginErrors(ref string) []error {
+	var errs []error
+	if o.markdownFile.given && !o.begin {
+		errs = append(errs, errors.New("--markdown-file goes with --begin: it names the file the opened task's scoped render is written to"))
+	}
+	if o.message.given && !o.finish {
+		errs = append(errs, errors.New("--message goes with --finish: it names the file holding the message of the close's commit"))
+	}
+	for _, f := range []struct {
+		name, what string
+		given      bool
+	}{{"--begin", "open", o.begin}, {"--finish", "close", o.finish}} {
+		if !f.given {
+			continue
+		}
+		if ref == "" {
+			errs = append(errs, fmt.Errorf("%s needs a package: name the package whose task to %s", f.name, f.what))
+		}
+		switch spec, err := parseTaskSpec(o.tasks); {
+		case len(o.tasks) == 0:
+			errs = append(errs, fmt.Errorf("%s needs --task with one task id: the task to %s", f.name, f.what))
+		case err != nil:
+			errs = append(errs, err)
+		case spec.keyword != "" || len(spec.ids) != 1:
+			errs = append(errs, fmt.Errorf("%s takes exactly one task id with --task, not %s: a task is %sd one at a time", f.name, strings.Join(o.tasks, ","), f.what))
+		}
+	}
+	if o.finish && !o.message.given {
+		errs = append(errs, errors.New("--finish needs --message: the file holding the message of the commit it makes"))
+	}
+	if o.begin && o.finish {
+		errs = append(errs, errors.New("--begin and --finish are two operations: open a task, or close it"))
+	}
+	for _, f := range []namedFlag{{"--begin", o.begin}, {"--finish", o.finish}} {
+		if !f.given {
+			continue
+		}
+		if o.state != "" {
+			errs = append(errs, fmt.Errorf("%s and --state are two operations: %s moves the task itself", f.name, f.name))
+		}
+		errs = append(errs, clashes(f.name, []namedFlag{
+			{"--evidence", o.evidence.given}, {"--validate", o.validate}, {"--list", o.list}, {"--next", o.next},
+			{"--render", o.render}, {"--migrate", o.migrate}, {"--gate", o.gate.given}, {"--gate-report", o.gateReport},
+			{"--verify-evidence", o.verifyEvidence}, {"--replay-red", o.replayRed}, {"the status form (--status, --by)", o.statusForm()},
+		})...)
+		if o.force {
+			errs = append(errs, fmt.Errorf("%s takes no --force: no check of a task's opening or close is relaxed", f.name))
+		}
+	}
+	if o.begin && o.dryRun {
+		errs = append(errs, errors.New("--begin takes no --dry-run: it writes one claim, which the report shows; --dry-run goes with --finish"))
+	}
+	return errs
 }
 
 // replayErrors are the faults of a call that asks for the replay form: it

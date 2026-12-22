@@ -805,3 +805,58 @@ func TestAChangedContractStopsTheWorkUntilItIsRestored(t *testing.T) {
 		t.Errorf("task 1 is %s; want done", onDisk(t, r.dir)[1])
 	}
 }
+
+// An implementer opens a task, writes its change and a message, closes it,
+// and follows the close's next to the next task. The gate runs the
+// package's own scripts, and git makes the commit: only the two together
+// prove that one call opens a task and one closes it in a commit.
+func TestAnImplementerOpensATaskClosesItInACommitAndFollowsNext(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the gate's test commands are shell scripts")
+	}
+	g := newTaskRepo(t)
+	render := filepath.Join(t.TempDir(), "task-1.md")
+	opened := g.begin(t, "1", "--markdown-file", render)
+	if opened.Task == nil || opened.Task.StartedFrom != git(t, g.root, "rev-parse", "HEAD") {
+		t.Fatalf("--begin answered %+v; want task 1 started from HEAD", opened.Task)
+	}
+	if !strings.Contains(readFile(t, render), "### 1.") {
+		t.Fatalf("the scoped render does not hold task 1:\n%s", readFile(t, render))
+	}
+
+	writeFile(t, filepath.Join(g.root, "feature.go"), "package feature\n")
+	closed, code := g.finish(t, "1", messageFile(t, "feat: the feature\n\nWhat it does.\n"))
+	if code != cli.ExitOK || closed.Result == nil {
+		t.Fatalf("--finish: code %d, error %+v", code, closed.Error)
+	}
+	head := git(t, g.root, "rev-parse", "HEAD")
+	if closed.Result.Commit != head {
+		t.Errorf("result.commit %q; want HEAD %q", closed.Result.Commit, head)
+	}
+	if v := closed.Result.Gate; v == nil || v.Verdict != envelope.GateVerdictPass || len(v.Commands) == 0 {
+		t.Errorf("result.gate %+v; want a task gate that ran and passed", v)
+	}
+	if files := strings.Fields(git(t, g.root, "show", "--name-only", "--format=", "HEAD")); !slices.Contains(files, "feature.go") ||
+		!slices.Contains(files, ".specs/05_gate/progress.json") {
+		t.Errorf("the commit holds %v; want feature.go and the package's progress.json", files)
+	}
+	if e := committedEntry(t, g.root, g.dir, 1); e.State != afspec.TaskStateDone {
+		t.Errorf("the committed progress.json says task 1 is %s; want done", e.State)
+	}
+	if msg := git(t, g.root, "log", "-1", "--format=%B"); !strings.HasSuffix(strings.TrimSpace(msg), "\n\nSpec: 05_gate, task 1") {
+		t.Errorf("the commit message %q does not end in the trailer Spec: 05_gate, task 1", msg)
+	}
+	if status := git(t, g.root, "status", "--porcelain"); status != "" {
+		t.Errorf("the close left the working tree with %q", status)
+	}
+	if len(closed.Next) != 1 || !sameCall(closed.Next[0], envelope.Next{Tool: "speca", Input: ".specs/05_gate", Flags: []string{"--task", "2", "--begin"}}) {
+		t.Fatalf("after the close: next = %+v; want --begin of task 2", closed.Next)
+	}
+
+	n := closed.Next[0]
+	next, code, _ := run(t, append([]string{"--dir", g.root, n.Input}, n.Flags...)...)
+	if code != cli.ExitOK || next.Result == nil || next.Result.Task == nil || next.Result.Task.ID != 2 || next.Result.Task.State != "in_progress" ||
+		next.Result.Task.StartedFrom != head {
+		t.Fatalf("the call next named: code %d, error %+v, result %+v; want task 2 in progress from the close's commit", code, next.Error, next.Result)
+	}
+}

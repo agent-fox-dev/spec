@@ -74,6 +74,12 @@ func execute(ref string, o *options, run *cli.Run) (*Result, *cli.ErrorInfo) {
 	if o.evidenceForm() {
 		return executeEvidence(c, dir)
 	}
+	if o.beginForm() {
+		return executeBegin(c, dir)
+	}
+	if o.finishForm() {
+		return executeFinish(c, dir)
+	}
 	if o.taskForm() {
 		return executeTask(c, dir)
 	}

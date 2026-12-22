@@ -31,10 +31,9 @@ to, a deviation, a decision. The next subagent is pointed at those commits.
 
 ## What this session does for each task
 
-1. Claim it: `speca <package> --task <N> --state in_progress`.
-2. Render it scoped with `specr <package> --task <N> --markdown-file …`, as
-   §5 says.
-3. Start one subagent and give it: the path of the brief, the path of the
+1. Open it: `speca <package> --task <N> --begin --markdown-file …`, as §5
+   says, which claims it and writes its scoped render.
+2. Start one subagent and give it: the path of the brief, the path of the
    scoped render, the files the task `touches`, the progress lines of the
    tasks so far with their commits, and the commit the task starts from;
    and the paths of this skill's `SKILL.md` (§5 and *Never*),
@@ -45,19 +44,18 @@ to, a deviation, a decision. The next subagent is pointed at those commits.
    the project's instructions say a session reads first. It opens an ADR
    only when the brief points it at one for a rule it has to apply or
    amend.
-4. When it returns, check what §5 checks before a task lands: the gate
-   verdict against the table of §5, run again here when in doubt; a report
+3. When it returns, check what §5 checks before a task lands: a report
    that answers for every check of the task's criteria and every
-   `done_when` entry; and, with `git status` and `git diff`, that it
-   changed nothing in the package but, in a package that requires evidence,
-   the task's evidence in `progress.json`. On a landable verdict, record the task
-   done with `speca <package> --task <N> --state done`, check that the
-   package's change is `progress.json` alone, and commit the work and the
-   state as one commit, with the subject and body the subagent returned and
-   the trailers §5 asks for.
-5. A subagent that returns no landable verdict, or nothing, is a failed
-   attempt, handled as §5 says: discard, claim again, and start one more
-   subagent with the failure in view; a second failure is parked.
+   `done_when` entry, and, with `git status` and `git diff`, that it
+   changed nothing in the package but, in a package that requires
+   evidence, the task's evidence. Write the subject and body it returned,
+   with the trailers §5 asks for, to a message file outside the work tree,
+   and close the task with `speca <package> --task <N> --finish --message
+   <file>`: the gate, the record and the commit, in one call.
+4. A subagent that returns no landable verdict, or nothing, or a close
+   `--finish` refuses, is a failed attempt, handled as §5 says: discard,
+   open again, and start one more subagent with the failure in view; a
+   second failure is parked.
 
 Then write the task's progress line, as §5 says, with the commit this
 session made, and start the next task in the same turn. A subagent's return
@@ -65,16 +63,16 @@ is not a stop.
 
 ## What the subagent does and returns
 
-It does steps 3 to 8 of §5 for its one task (orient, test first, implement,
+It does steps 2 to 7 of §5 for its one task (orient, test first, implement,
 check narrowly, no reference documentation, never the spec), then runs the
-gate,
-`speca <package> --gate task --base <commit>`. It reads the brief and the
+gate, `speca <package> --gate task --base <commit>`, which the close runs
+again. It reads the brief and the
 earlier tasks' commits, never the orchestrator's transcript, and not the
 repository's ADRs, errata, PRDs or reference documentation to orient
 itself: the brief holds what it needs of the first two, and no task writes
-the last (step 7).
+the last (step 6).
 
-It does not claim, record or commit, and starts no other task. In a package
+It does not open, close, record or commit, and starts no other task. In a package
 that requires evidence it records the failing runs itself, with
 `speca <package> --task <N> --evidence <file>` before it implements
 (test-first.md): the one write of the package it makes. It returns:

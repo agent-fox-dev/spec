@@ -3,7 +3,7 @@
   "spec_id": "44",
   "spec_name": "speca_task_begin_finish",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-22T07:21:28Z",
   "activation": {
     "profile": "full",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -15,19 +15,950 @@
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_BeginOpensATaskFromTheCommitItStartsOn",
+              "failed": {
+                "at": "2026-12-22T06:53:52Z",
+                "tree": "b1e07f36f23fa7e3791b7c3d76483c9914efd208",
+                "commit": "33fa9e4f931ddcad5a19173dd01d51f9ed9aaac4",
+                "patch": "645ee9da272da120d279b10dbdb959854fc77d531cc70276f59dcbbecabd8d25"
+              },
+              "passed": {
+                "at": "2026-12-22T06:54:11Z",
+                "tree": "9d66664a70ddcadcdb70e4e96a9d0e9f505559cd"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "9bad9c58476fb763c3288c8ef801e6ef42a501103332d7a84565fb666ca91485"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "7c6edfc3977087a74ea02b0c3f5946ec114e4f8756b1e077ac7f3734232bb499"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_BeginWritesTheTasksScopedRender",
+              "failed": {
+                "at": "2026-12-22T06:53:52Z",
+                "tree": "b1e07f36f23fa7e3791b7c3d76483c9914efd208",
+                "commit": "33fa9e4f931ddcad5a19173dd01d51f9ed9aaac4",
+                "patch": "645ee9da272da120d279b10dbdb959854fc77d531cc70276f59dcbbecabd8d25"
+              },
+              "passed": {
+                "at": "2026-12-22T06:54:11Z",
+                "tree": "9d66664a70ddcadcdb70e4e96a9d0e9f505559cd"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "9bad9c58476fb763c3288c8ef801e6ef42a501103332d7a84565fb666ca91485"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "7c6edfc3977087a74ea02b0c3f5946ec114e4f8756b1e077ac7f3734232bb499"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_BeginAgainResumesTheTask",
+              "failed": {
+                "at": "2026-12-22T06:53:52Z",
+                "tree": "b1e07f36f23fa7e3791b7c3d76483c9914efd208",
+                "commit": "33fa9e4f931ddcad5a19173dd01d51f9ed9aaac4",
+                "patch": "645ee9da272da120d279b10dbdb959854fc77d531cc70276f59dcbbecabd8d25"
+              },
+              "passed": {
+                "at": "2026-12-22T06:54:11Z",
+                "tree": "9d66664a70ddcadcdb70e4e96a9d0e9f505559cd"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "9bad9c58476fb763c3288c8ef801e6ef42a501103332d7a84565fb666ca91485"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "7c6edfc3977087a74ea02b0c3f5946ec114e4f8756b1e077ac7f3734232bb499"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_BeginRefusesWhatItCannotOpen",
+              "failed": {
+                "at": "2026-12-22T06:53:52Z",
+                "tree": "b1e07f36f23fa7e3791b7c3d76483c9914efd208",
+                "commit": "33fa9e4f931ddcad5a19173dd01d51f9ed9aaac4",
+                "patch": "645ee9da272da120d279b10dbdb959854fc77d531cc70276f59dcbbecabd8d25"
+              },
+              "passed": {
+                "at": "2026-12-22T06:54:11Z",
+                "tree": "9d66664a70ddcadcdb70e4e96a9d0e9f505559cd"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "9bad9c58476fb763c3288c8ef801e6ef42a501103332d7a84565fb666ca91485"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "7c6edfc3977087a74ea02b0c3f5946ec114e4f8756b1e077ac7f3734232bb499"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "afspec/afspec.go",
+          "sha256": "09c7659ae998b041649db4d11ea5a0a8b09bbedb5fbd4e093308434c6134434c"
+        },
+        {
+          "path": "afspec/progress.v3.go",
+          "sha256": "81ea3284f418a9e83b783bd2dc27faed715caedd02ecf359d4605fbf2778d900"
+        },
+        {
+          "path": "afspec/schemas/progress.v3.json",
+          "sha256": "3997269103678a88d1fdc05a0c33784bfbd07ef3ebed5e4857180228f73067f0"
+        },
+        {
+          "path": "afspec/task.go",
+          "sha256": "a221817234ecc66dd73935bbcf955c28d454777b8aa6d784a305eacc8e9cd9de"
+        },
+        {
+          "path": "cmd/speca/begin.go",
+          "absent": true
+        },
+        {
+          "path": "cmd/speca/helpers_test.go",
+          "sha256": "7c6edfc3977087a74ea02b0c3f5946ec114e4f8756b1e077ac7f3734232bb499"
+        },
+        {
+          "path": "cmd/speca/main.go",
+          "sha256": "14d068799b2baf4d0b5fd455ab8c575ddd19f5ed2f69aa5fd4a1b685121e53b4"
+        },
+        {
+          "path": "cmd/speca/result.go",
+          "sha256": "d1de8186b04104bee8e7ecf5fc5cc58302986a2bb1276607d5c83f2855c55118"
+        },
+        {
+          "path": "cmd/speca/task.go",
+          "sha256": "793863830c033acab691e3bf29c34ab6042fdebd0f2d033ed1e0c787a03d5780"
+        },
+        {
+          "path": "cmd/speca/task_test.go",
+          "sha256": "9bad9c58476fb763c3288c8ef801e6ef42a501103332d7a84565fb666ca91485"
+        },
+        {
+          "path": "cmd/speca/taskflags.go",
+          "sha256": "380b1ef84eadb5ab88652a4f560b4caf50ec25f9e4d5657d44a5383e4018169d"
+        },
+        {
+          "path": "cmd/speca/testdata/schema.golden.json",
+          "sha256": "f54aa93de94ace887567a0d68fc1c4d576ed4cba5fe4898e66df1ba8d7fab7a3"
+        },
+        {
+          "path": "cmd/specr/render.go",
+          "sha256": "7f735a2a830c59c7b08f24e7e49eccff604700d3f51f5bd606f4274abde91f08"
+        },
+        {
+          "path": "cmd/specr/testdata/schema.golden.json",
+          "sha256": "9fb56d7a6a55feb21f8d7b27609fbcdeca6226129773ad5389225563b15be36f"
+        },
+        {
+          "path": "docs/generated/afspec.txt",
+          "sha256": "393beab075d1f9097cf83e2427dfd8973af7f3b18a713b398b9a292647047de8"
+        },
+        {
+          "path": "docs/generated/cmd/spec.txt",
+          "sha256": "0cf6ad04d8c989c95d5b05b173455520e8e77266745747c19366a03889a95e7b"
+        },
+        {
+          "path": "docs/generated/cmd/speca.txt",
+          "sha256": "05941f194e8983f7f39c2bd41cd19bcc0c5a2eb960a8b55555d868d099530c42"
+        },
+        {
+          "path": "docs/generated/cmd/specp.txt",
+          "sha256": "8f21e92194cbebd0a705ade918a706211a62ba0eef0bbe21d7cc8ef30c2e08b2"
+        },
+        {
+          "path": "docs/generated/cmd/specr.txt",
+          "sha256": "5c4745d19c5310f1dbecabf3ed616fce8951e63ec1d4150051a343b8ba77caf6"
+        },
+        {
+          "path": "docs/generated/cmd/specrun.txt",
+          "sha256": "54192f42a5430f812af1891a2d7f35e3529116f0f0a91dc9cc76477de39c83b7"
+        },
+        {
+          "path": "docs/generated/envelope.txt",
+          "sha256": "9da139c27b09258577a6a8f7780117db5c551891526327768894618cec88fdef"
+        },
+        {
+          "path": "docs/generated/prddoc.txt",
+          "sha256": "32147afc252e65058020ae2e2a2ce4c839291688d9963dde5cb4095f2a91bdad"
+        },
+        {
+          "path": "docs/generated/spec.txt",
+          "sha256": "656236e6b77674273a4d1a2ab20c8deb8a03405ca9f454f7ffd7c00bab003bdf"
+        },
+        {
+          "path": "docs/generated/specgen.txt",
+          "sha256": "f524244696530ed69512412f8a8ee1426500089d9dfd1b809278f14edda66811"
+        },
+        {
+          "path": "docs/generated/specification/schemas.txt",
+          "sha256": "2b6f08ab96262c8bae2e096b082ca8145f6f7b4c3e13238f0114b245d3109b7e"
+        },
+        {
+          "path": "envelope/admin_result.go",
+          "sha256": "fed3abf19cc32988d7db8c9a062219e9edf119ecfa9a0e20379b551efc7f84de"
+        },
+        {
+          "path": "envelope/render_result.go",
+          "sha256": "1ef970e21895ec73f072a58c0ca28c262b3ff75995e914f2acc424dfcce5fad5"
+        },
+        {
+          "path": "internal/scopedrender/render.go",
+          "absent": true
+        },
+        {
+          "path": "specification/schemas/progress.v3.json",
+          "sha256": "3997269103678a88d1fdc05a0c33784bfbd07ef3ebed5e4857180228f73067f0"
+        },
+        {
+          "path": "specification/spec-format-v3.md",
+          "sha256": "6033a1ac74ad27fa2359eab417035d2ae12cd1c3b97e67a680d50c825f16b5d6"
+        }
+      ]
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishClosesATaskWithACommit",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishRefusesACloseWhoseGateDoesNotPass",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishRefusesAChangeToTheSpec",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            },
+            {
+              "test": "./cmd/speca:TestTask_RefusesAPackageWhoseContractChanged",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishRefusesACloseThatChangedNothing",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishRefusesAMessageItCannotCommit",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishUndoesTheCloseWhenGitRefusesTheCommit",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.7",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishRefusesATaskItDidNotOpen",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.8",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishRefusesACloseWithoutItsEvidence",
+              "failed": {
+                "at": "2026-12-22T06:57:42Z",
+                "tree": "81e975acd6280f5c47f9fc93631f741d6330120b",
+                "commit": "0b139744b928fe41e24367dbf807c620c2ea8e2d",
+                "patch": "f8bbcab7fb2219a52379aaee8cf9ff51f6111f15d9f4bff663b98cc9b5b23288"
+              },
+              "passed": {
+                "at": "2026-12-22T07:05:38Z",
+                "tree": "9fd5e8a8a32d74d858f724cdc240332b5130d2ea"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "cmd/speca/finish.go",
+          "absent": true
+        },
+        {
+          "path": "cmd/speca/gate.go",
+          "sha256": "1dd33d0e7025362fedded2c7e5a792fc7ec50ec469190d2b6f4937e06044edf6"
+        },
+        {
+          "path": "cmd/speca/main.go",
+          "sha256": "1e10d441961feee8649788ad5c03fc819d6be0d6527b02a347758b405c7ab56e"
+        },
+        {
+          "path": "cmd/speca/result.go",
+          "sha256": "d1de8186b04104bee8e7ecf5fc5cc58302986a2bb1276607d5c83f2855c55118"
+        },
+        {
+          "path": "cmd/speca/task.go",
+          "sha256": "7f4eff6051a7e56b0f01459ddc4efc97cfc4b6066b38552de595196ae7daec90"
+        },
+        {
+          "path": "cmd/speca/task_test.go",
+          "sha256": "8a47a611b5372b81c6ff4bcc94770e085c1050cb6a5ee2bf730af95a7fdda7e0"
+        },
+        {
+          "path": "cmd/speca/taskflags.go",
+          "sha256": "380b1ef84eadb5ab88652a4f560b4caf50ec25f9e4d5657d44a5383e4018169d"
+        },
+        {
+          "path": "cmd/speca/testdata/schema.golden.json",
+          "sha256": "f54aa93de94ace887567a0d68fc1c4d576ed4cba5fe4898e66df1ba8d7fab7a3"
+        },
+        {
+          "path": "docs/generated/afspec.txt",
+          "sha256": "393beab075d1f9097cf83e2427dfd8973af7f3b18a713b398b9a292647047de8"
+        },
+        {
+          "path": "docs/generated/cmd/spec.txt",
+          "sha256": "0cf6ad04d8c989c95d5b05b173455520e8e77266745747c19366a03889a95e7b"
+        },
+        {
+          "path": "docs/generated/cmd/speca.txt",
+          "sha256": "05941f194e8983f7f39c2bd41cd19bcc0c5a2eb960a8b55555d868d099530c42"
+        },
+        {
+          "path": "docs/generated/cmd/specp.txt",
+          "sha256": "8f21e92194cbebd0a705ade918a706211a62ba0eef0bbe21d7cc8ef30c2e08b2"
+        },
+        {
+          "path": "docs/generated/cmd/specr.txt",
+          "sha256": "5c4745d19c5310f1dbecabf3ed616fce8951e63ec1d4150051a343b8ba77caf6"
+        },
+        {
+          "path": "docs/generated/cmd/specrun.txt",
+          "sha256": "54192f42a5430f812af1891a2d7f35e3529116f0f0a91dc9cc76477de39c83b7"
+        },
+        {
+          "path": "docs/generated/envelope.txt",
+          "sha256": "9da139c27b09258577a6a8f7780117db5c551891526327768894618cec88fdef"
+        },
+        {
+          "path": "docs/generated/prddoc.txt",
+          "sha256": "32147afc252e65058020ae2e2a2ce4c839291688d9963dde5cb4095f2a91bdad"
+        },
+        {
+          "path": "docs/generated/spec.txt",
+          "sha256": "656236e6b77674273a4d1a2ab20c8deb8a03405ca9f454f7ffd7c00bab003bdf"
+        },
+        {
+          "path": "docs/generated/specgen.txt",
+          "sha256": "f524244696530ed69512412f8a8ee1426500089d9dfd1b809278f14edda66811"
+        },
+        {
+          "path": "docs/generated/specification/schemas.txt",
+          "sha256": "2b6f08ab96262c8bae2e096b082ca8145f6f7b4c3e13238f0114b245d3109b7e"
+        },
+        {
+          "path": "envelope/admin_result.go",
+          "sha256": "ff34d7b74b82bbbe6dc7ce87eb0bd84e994586b0560fb4995dd1da906ab2e48e"
+        }
+      ]
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-3.1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestTask_FinishDryRunWritesNothing",
+              "failed": {
+                "at": "2026-12-22T07:07:14Z",
+                "tree": "c793fe61f2d3d70f37431cac2ecb258f8c916dd3",
+                "commit": "4c8be5dd6a2716d2e5d2d71a175103f06cfca452",
+                "patch": "59d1ed738c19cdf6b85843908da256624db66a77fb7337b10c9315451574042b"
+              },
+              "passed": {
+                "at": "2026-12-22T07:13:14Z",
+                "tree": "9a441810fe5c312c34504fcf7a5e7ae5290615b5"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/task_test.go",
+              "red": "98fee92c914e9b68fd60014ed975554eafbb68d043c53724d000aa528ec1c140"
+            },
+            {
+              "path": "cmd/speca/helpers_test.go",
+              "red": "3ca3b2739bacc37cf3c4a47ffe21bc85a22eeb2d029926af904f8bd19d49990c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestUsageErrors",
+              "failed": {
+                "at": "2026-12-22T07:07:14Z",
+                "tree": "c793fe61f2d3d70f37431cac2ecb258f8c916dd3",
+                "commit": "4c8be5dd6a2716d2e5d2d71a175103f06cfca452",
+                "patch": "59d1ed738c19cdf6b85843908da256624db66a77fb7337b10c9315451574042b"
+              },
+              "passed": {
+                "at": "2026-12-22T07:13:14Z",
+                "tree": "9a441810fe5c312c34504fcf7a5e7ae5290615b5"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/main_test.go",
+              "red": "625d4d448d02d7509ee085a2e1a779d7b9cfea62bf552be55bd0cf76db64887e"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "cmd/speca/e2e_test.go",
+          "sha256": "d00af881037a016af3bc86c584859f837515a9f1dcc63f80b3e9449b0b71233c"
+        },
+        {
+          "path": "cmd/speca/finish.go",
+          "sha256": "ecf160958e225bfa0ffa8495e8404c6017daf0353ff7cb23bd8f2429bb2f6b21"
+        },
+        {
+          "path": "cmd/speca/main.go",
+          "sha256": "32b6fc1d80e2ec89dcf04b38ca915f528b1ee2a0b1e7cbd989a50768f6fec33d"
+        },
+        {
+          "path": "cmd/speca/main_test.go",
+          "sha256": "625d4d448d02d7509ee085a2e1a779d7b9cfea62bf552be55bd0cf76db64887e"
+        },
+        {
+          "path": "cmd/speca/result.go",
+          "sha256": "d1de8186b04104bee8e7ecf5fc5cc58302986a2bb1276607d5c83f2855c55118"
+        },
+        {
+          "path": "cmd/speca/task_test.go",
+          "sha256": "98fee92c914e9b68fd60014ed975554eafbb68d043c53724d000aa528ec1c140"
+        },
+        {
+          "path": "docs/adr/01-run-the-spec-command-on-the-agentkit-driver.md",
+          "sha256": "a5765f40cdf79e7d504a24cd62bd661d244a13200aaac239a5b0844dd50c1a3c"
+        },
+        {
+          "path": "docs/adr/02-choose-the-model-per-phase.md",
+          "sha256": "04dab50ac8324cc14b3e1a704752e3f9c8f3508ad18117339f9661e65019d242"
+        },
+        {
+          "path": "docs/adr/03-pipeline-the-scopes-of-a-split.md",
+          "sha256": "3e03df9154c9fc4b3fee2d84ebe94c0632a08420dc41284c26fb8c2f873071eb"
+        },
+        {
+          "path": "docs/adr/04-hand-on-what-a-phase-learned.md",
+          "sha256": "28f4143c02dc9ed0400a46739a51c625b756d016a32e9a350668c91b318fe89e"
+        },
+        {
+          "path": "docs/adr/05-render-a-package-with-its-own-command.md",
+          "sha256": "ec37279c4ec154c68c88f21f510bf944e5ac675386bfbd8a568dbcd787601ac6"
+        },
+        {
+          "path": "docs/adr/06-build-against-the-latest-agentkit-go.md",
+          "sha256": "8a08716af21d730fac6164259e8cdbad72889462c96a1109087fca13080403dc"
+        },
+        {
+          "path": "docs/adr/07-keep-the-builtin-tools-out-of-strict-mode.md",
+          "sha256": "6154c2d68a7f254a02131e5fa8920af2f13e75e6c4919fe5d77b0b64b909c6e3"
+        },
+        {
+          "path": "docs/adr/08-send-a-call-that-failed-mid-stream-again.md",
+          "sha256": "136adf0fa5beef938ba24e6c6ffc706083b5c1630d47c13e365b99a0820cc077"
+        },
+        {
+          "path": "docs/adr/09-review-the-prd-adversarially.md",
+          "sha256": "c72bd9f7a10b3025faf34a9e87af5f975f36e484bf904a232230d52c662a31bc"
+        },
+        {
+          "path": "docs/adr/10-report-and-change-the-state-of-a-package-with-its-own-command.md",
+          "sha256": "a5a981f7653aab016e3a626f86a68835a9e825574b9e4c69f9f5e0b2c01e94bb"
+        },
+        {
+          "path": "docs/adr/11-validate-a-package-against-the-spec-root.md",
+          "sha256": "92db8dd63b04976daa00b66982503706857d52b1d7b4bd9c42d8c2b4753a96b3"
+        },
+        {
+          "path": "docs/adr/12-render-the-skills-for-every-agent-from-one-source.md",
+          "sha256": "4855e23f84b76b25f1d4bc8f6bbdb1c55373ba8e328c2ba6c89fd7c7ed39a679"
+        },
+        {
+          "path": "docs/adr/13-pin-a-released-agentkit-go.md",
+          "sha256": "ed9c330692c75e34eef2b7087c941c060148237105e218017b42a53bed22ae86"
+        },
+        {
+          "path": "docs/adr/14-commit-the-rendered-package-beside-its-json.md",
+          "sha256": "ef5c1e1620cb478b2f07c628261416f470d8701d5bf38f699172838f6a0e4e76"
+        },
+        {
+          "path": "docs/adr/15-version-the-steering.md",
+          "sha256": "53f758732bcf45f5ec8e6749a549365ecccfa3ab8d90dfe75fcceb95c019833b"
+        },
+        {
+          "path": "docs/adr/16-triage-every-review-finding-four-ways.md",
+          "sha256": "18e4e156eacbf3bf0468080a013338450da442a59a8e8cf4940fb0217b8c259d"
+        },
+        {
+          "path": "docs/adr/17-review-the-plan-adversarially.md",
+          "sha256": "78202ce518ee6595799eb30e40f285af1ca9c85f5ebbdf0142194e4a4949732a"
+        },
+        {
+          "path": "docs/adr/18-allow-extension-keys-and-move-word-checks-out-of-the-validator.md",
+          "sha256": "d1313318a9a84f2c67daec379214a3b011f8be3686c02a244ffad5ee472d2b3e"
+        },
+        {
+          "path": "docs/adr/19-migrate-the-format-to-version-3.md",
+          "sha256": "4cb0891664f1921813403e74feaa9b6e0043913b17269d317ba8f099b6fec8d7"
+        },
+        {
+          "path": "docs/adr/20-report-the-authoring-hints-beside-the-verdict.md",
+          "sha256": "d245a5174ba0ae1681be8481e6c7a93a3346d68356d87272976a9d8e2d95df65"
+        },
+        {
+          "path": "docs/adr/21-review-the-plan-in-a-session-with-a-fresh-subagent.md",
+          "sha256": "6d7a90cd7f0a9d4e2ceb584aa417e0ea4de278181bd7fd54326c3b1dea854c85"
+        },
+        {
+          "path": "docs/adr/22-run-the-gate-with-speca.md",
+          "sha256": "ed988e688e9859d13164d8bb7e4f6672a2ed23b5083aa1353c2f8e1f187edb87"
+        },
+        {
+          "path": "docs/adr/23-drive-the-implementation-loop-with-specrun.md",
+          "sha256": "76f133bdf1d569fa7c0006341952dc2357be18207191aca0356785cc5f3e8428"
+        },
+        {
+          "path": "docs/adr/24-declare-handoffs-between-packages.md",
+          "sha256": "a4cf37944bed37997810e08403ee970982830c0a68d930a6d67cb480b18c9e5c"
+        },
+        {
+          "path": "docs/adr/25-group-specrun-logs-by-run.md",
+          "sha256": "bbe4995e7396ef18db482db3a0b03a19fa32f1a31b6ee791c01b3c9deca551c2"
+        },
+        {
+          "path": "docs/adr/26-close-a-task-on-evidence.md",
+          "sha256": "fd1cd1571de39f71f84a5f4739a35388c45e901c6a0ebcb3e116b7fe6dd02700"
+        },
+        {
+          "path": "docs/adr/27-diagnose-a-stopped-step-and-say-how-to-continue.md",
+          "sha256": "10a35c43b929b469266cbb25f66bacd474e27ccfd4213620b9c21f4993a0f73d"
+        },
+        {
+          "path": "docs/adr/28-size-a-package-by-the-time-it-takes-to-land.md",
+          "sha256": "02ad6f1a181f056730753c517d5db36c83ed50a47e0dbcb8f413c9bbf1569c62"
+        },
+        {
+          "path": "docs/adr/29-number-packages-in-implementation-order.md",
+          "sha256": "8acd566eb21f7aa27dc5c5d05511a4f0ac4656f9ccb26043a1fc782b8b0deb3b"
+        },
+        {
+          "path": "docs/adr/29-stop-the-loop-between-steps-on-an-interrupt.md",
+          "sha256": "0b0411a751915a17a231530f91c991751de3c1292f05448384497c4396a8f720"
+        },
+        {
+          "path": "docs/adr/30-write-the-documentation-once-and-fix-a-branchs-defects-before-it-lands.md",
+          "sha256": "0a2bf7d23c1e52ac6055abd39d08cdd8619fe505dc328971c240f6de3e1578e1"
+        },
+        {
+          "path": "docs/adr/31-stop-af-impl-at-the-pushed-branch.md",
+          "sha256": "43100679f3aac2233dba94b6f9fd3456d7f132bb66502b3fe95368297fbee770"
+        },
+        {
+          "path": "docs/adr/32-keep-prd-documents-in-a-package-and-a-command-of-their-own.md",
+          "sha256": "300a7ec211d8ac2f5944c7d50fbcf704ee1e140a8459b326e683738e04a6f27f"
+        },
+        {
+          "path": "docs/adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md",
+          "sha256": "141b2369ce1473651a144a2dbf132d3b2e8c3acaa24b0ca27ebebce7ebacd9f6"
+        },
+        {
+          "path": "docs/adr/34-take-a-prd-document-as-specs-input-and-its-split-as-advice.md",
+          "sha256": "18be9f978534e5c0fc2b72a19e7bdffbd6b49a27afccc534db60799a7bcb80e7"
+        },
+        {
+          "path": "docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md",
+          "sha256": "a9d31929577d4e11d68c76d29cd64dc69de8dd2c261f5c9852e613bc4b60f56f"
+        },
+        {
+          "path": "docs/adr/36-record-what-activation-fixed-in-the-progress-file.md",
+          "sha256": "92430fceadfdff062c3bdc77319bd0647d87365e6ca6fe3450ac762fa5bf19d1"
+        },
+        {
+          "path": "docs/adr/37-compare-the-progress-file-before-writing-it.md",
+          "sha256": "89b706f7cb59a6ba13b92e73ca6f0c57793d40881eaa02abfd44774c7c19039e"
+        },
+        {
+          "path": "docs/adr/38-put-back-a-save-that-fails-midway.md",
+          "sha256": "8cee6dd29d7a97e74e12dde333ae47ad01afdd993215406d59b74109f1096e7b"
+        },
+        {
+          "path": "docs/adr/39-key-specrun-state-by-the-repository-path.md",
+          "sha256": "d2e20ca7b854c3958fc04627657e0fc11a9ef610bb88fd445aaaec430c21571e"
+        },
+        {
+          "path": "docs/adr/40-ask-of-every-check-whether-a-wrong-implementation-passes-it.md",
+          "sha256": "b8909c3b37a9391b177ca029bb604c939114433f62e88579ff8e5dcd9b4e53ad"
+        },
+        {
+          "path": "docs/adr/41-check-the-evidence-of-every-package-at-a-landing.md",
+          "sha256": "b14ebe1d75ab25fadf34c819655ad5f4da7f353f9421dcacf21c3b00e749f82f"
+        },
+        {
+          "path": "docs/adr/42-record-the-checks-the-gate-cannot-run-where-they-run.md",
+          "sha256": "9f246b68dcba186a0ebcfb09086d74996c3a6ff640db2adaecb6f31f7c5d6e6b"
+        },
+        {
+          "path": "docs/adr/43-review-adversarially-by-default.md",
+          "sha256": "3b3593f2c5f6f7b8b3e0f68c6af45f77a559b2faca3584f4332aba077bccd4fa"
+        },
+        {
+          "path": "docs/adr/44-never-choose-a-superseded-package-as-the-next.md",
+          "sha256": "4e4d0d67fcbbaa449c34d0719fe6cfe934a7d22075dced54fab8fa1fecdff1fe"
+        },
+        {
+          "path": "docs/adr/45-review-a-finished-branch-in-a-session-that-did-not-write-it.md",
+          "sha256": "0ee8398557486330351c198997cf934abbc6c1522c5bcc451149b08d4b6a3f0b"
+        },
+        {
+          "path": "docs/adr/46-land-a-reviewed-work-branch-without-a-model.md",
+          "sha256": "e168f3705ebe965d121b556a5fe9952c27e642b6820be0003c92b6874ef4fb9e"
+        },
+        {
+          "path": "docs/api.md",
+          "sha256": "c840761eb9665ebd6d77cac782576b8e313f7c7809a435bbab1684993e19c5b2"
+        },
+        {
+          "path": "docs/architecture.md",
+          "sha256": "51ff2d9a312cc4cbf85ead138283964b893eeb96df11dc7878ba60cb3a8a6f1d"
+        },
+        {
+          "path": "docs/cli.md",
+          "sha256": "4c1890c68be6afcfcf6e01c0a5885cc809ede4181d3af7e0265de812008e289c"
+        },
+        {
+          "path": "docs/generated/afspec.txt",
+          "sha256": "393beab075d1f9097cf83e2427dfd8973af7f3b18a713b398b9a292647047de8"
+        },
+        {
+          "path": "docs/generated/cmd/spec.txt",
+          "sha256": "0cf6ad04d8c989c95d5b05b173455520e8e77266745747c19366a03889a95e7b"
+        },
+        {
+          "path": "docs/generated/cmd/speca.txt",
+          "sha256": "cc45f0375d7ba510665ab053ff32970480e1af6aa7ae3201a41c0082b36e2dd4"
+        },
+        {
+          "path": "docs/generated/cmd/specp.txt",
+          "sha256": "8f21e92194cbebd0a705ade918a706211a62ba0eef0bbe21d7cc8ef30c2e08b2"
+        },
+        {
+          "path": "docs/generated/cmd/specr.txt",
+          "sha256": "5c4745d19c5310f1dbecabf3ed616fce8951e63ec1d4150051a343b8ba77caf6"
+        },
+        {
+          "path": "docs/generated/cmd/specrun.txt",
+          "sha256": "54192f42a5430f812af1891a2d7f35e3529116f0f0a91dc9cc76477de39c83b7"
+        },
+        {
+          "path": "docs/generated/envelope.txt",
+          "sha256": "11acae7c3feae261e7067bc8796e558c69f590d31c995bc7264f150f63dd4890"
+        },
+        {
+          "path": "docs/generated/prddoc.txt",
+          "sha256": "32147afc252e65058020ae2e2a2ce4c839291688d9963dde5cb4095f2a91bdad"
+        },
+        {
+          "path": "docs/generated/spec.txt",
+          "sha256": "656236e6b77674273a4d1a2ab20c8deb8a03405ca9f454f7ffd7c00bab003bdf"
+        },
+        {
+          "path": "docs/generated/specgen.txt",
+          "sha256": "f524244696530ed69512412f8a8ee1426500089d9dfd1b809278f14edda66811"
+        },
+        {
+          "path": "docs/generated/specification/schemas.txt",
+          "sha256": "2b6f08ab96262c8bae2e096b082ca8145f6f7b4c3e13238f0114b245d3109b7e"
+        },
+        {
+          "path": "docs/speca.md",
+          "sha256": "951c5166c5f1d5b2f56c5135de244542cbba857bfa8c308041c0b75a135a1a20"
+        },
+        {
+          "path": "skills/_shared/references/speca-specr.md",
+          "sha256": "1e512bbe3416ebb834d53d74849a8e38620fd717936b5f61e40c86c1381c10bc"
+        },
+        {
+          "path": "skills/af-impl/SKILL.md",
+          "sha256": "a47b5b29cc91a5b48d41a9f9497758e98085b0afd44751be53b5bdc6f92c8320"
+        },
+        {
+          "path": "skills/af-impl/references/gate.md",
+          "sha256": "8a4efe32444543860d27e35a4a4d83cbecca6a53a5239a4d8dc72fdce7aae2d8"
+        },
+        {
+          "path": "skills/af-impl/references/repair.md",
+          "sha256": "c84963793e88847b0afcce2ce2d2c6a3e01e1d2bba2f1222b21e0508b80d0df0"
+        },
+        {
+          "path": "skills/af-impl/references/test-first.md",
+          "sha256": "3797088cfcc8dec6a17bca770e86375d5c2a39f0a4121242446f935439b6ada0"
+        },
+        {
+          "path": "skills/af-impl/references/unattended.md",
+          "sha256": "15da8b41fa53cf1e0bb112224acb869b2500a87da5e2883c4f2ae503e1c9ec73"
+        }
+      ]
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "started_from": "64d0209d8fd6ba67d8ad23256f2365f2487f9a05",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "no_red": "the integration test composes --begin and --finish, which tasks 1 to 3 delivered and whose own tests were recorded failing first; written after them, it passes from its first run",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestAnImplementerOpensATaskClosesItInACommitAndFollowsNext",
+              "passed": {
+                "at": "2026-12-22T07:21:20Z",
+                "tree": "6b6a266551bfa39da642199bcda61e93f14b86c2"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/e2e_test.go",
+              "red": "ca8dd0987ed306417a334af0e24e51eca846e134bef6e09b1e98bc04f4ec82dc"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

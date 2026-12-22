@@ -594,6 +594,7 @@ task is the first `in_progress` task in id order, else the first ready one.
 | `tasks[].evidence[].changed_after_red` | string | no | 1 to 500 characters: the declaration that a file of the entry changed after its failing run, with the reason. |
 | `tasks[].touched` | array | no | At most 200: the files the task's `touches` (§7.2) name, as they were when its evidence was recorded, sorted by path. Each is `{path, sha256}` or, for a path that named nothing, `{path, absent: true}`. A move to `pending` removes it. |
 | `tasks[].forced` | string | no | When the task was closed without the checks of its evidence, RFC 3339. A move to `pending` removes it. |
+| `tasks[].started_from` | string | no | The 40-digit lowercase hex commit `HEAD` named when `speca <package> --task N --begin` opened the task: the base the task's `--finish` runs its task gate from. Absent for a task not opened with `--begin`. Every save keeps it; a move to `pending` removes it. |
 
 The file is written by every save of the package, and `Spec.SaveProgress`
 writes it alone. The patches of the failing runs, under `red/`, are written

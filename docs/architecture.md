@@ -44,6 +44,7 @@ internal/
   project/                  #   Language detection, the test-command audit, steering
   authoring/                #   The authoring hints: vague words, line references, foreign test commands
   repomap/                  #   The token-budgeted repository map
+  scopedrender/             #   A task's scoped render, shared by specr --task and speca --begin
   skillgen/                 #   The skill render behind the make targets
   specpkg/                  #   What the commands share about a package on disk
   specrun/                  #   The loop: the next package, the work branch, the implement, review and rework
@@ -316,9 +317,10 @@ It does not use `cli.App`, which resolves a model, a forge and a code-search
 index before it hands over: `specr` has none of those. `cmd/specr` parses its
 own flags with `cli.SplitArgs`, resolves the reference (`specpkg.Locate`), loads
 the package with `afspec.LoadSpec`, validates it for a warning, renders it with
-`RenderCombined`, `RenderIndividual` or `RenderIndividualScoped`
-(`render.go`; the scoped render leaves the PRD's `## Background` and
-`## Requirements` out), and emits a `cli.Envelope`. `--schema` is built by
+`RenderCombined`, `RenderIndividual` or, for `--task`, `internal/scopedrender`'s
+`Task` over `RenderIndividualScoped` (the scoped render leaves the PRD's
+`## Background` and `## Requirements` out, and `speca --begin` writes the
+same Markdown), and emits a `cli.Envelope`. `--schema` is built by
 `cli.FlagsDocument` and `cli.EnvelopeDocument` (`internal/cli/schemadoc.go`),
 which describe a flag set and a Go type by reflection, reading each field's
 `description` tag.
@@ -336,9 +338,11 @@ cmd/speca ──> afspec
     ├───────> internal/specpkg
     ├───────> internal/gate   (the gate form and the gate report; the tree id and the state directory of the evidence)
     ├───────> internal/evidence (the evidence form, the close on evidence and the verify form)
+    ├───────> internal/scopedrender (the task's render that --begin writes)
     └───────> internal/cli    (the Run, SplitArgs, the --schema generator)
 
-cmd/specr ──> internal/specpkg
+cmd/specr ──> internal/specpkg, internal/scopedrender
+internal/scopedrender ──> afspec
 specgen   ──> internal/specpkg, internal/authoring
 internal/authoring ──> afspec, internal/project
 internal/specpkg ──> afspec, envelope, internal/cli   (for the usage error)
@@ -360,7 +364,7 @@ afspec's verdict and derived coverage into the envelope's `ValidationReport` and
 breaks (`Rules`). It is a package of its own because `envelope` must stay
 standard-library only and `internal/cli` does not import `afspec`.
 
-`cmd/speca` has twelve forms, each in a file of its own (the status form in three),
+`cmd/speca` has fourteen forms, each in a file of its own (the status form in three),
 chosen by the flags in `forms.go`:
 
 | Form | File | Reads | Writes |
@@ -377,6 +381,8 @@ chosen by the flags in `forms.go`:
 | the render form, `speca <spec> --render`, and the sweep, `speca --render [--all]` | `render.go`; the sweep goes through the spec root with `list.go`'s `packageDirs` | the package, or every package of the spec root (and `archive/` with `--all`) | `spec.md` alone, through `cli.WriteAtomic`, when it is not the render already; never an artifact ([ADR 14](adr/14-commit-the-rendered-package-beside-its-json.md)) |
 | the migrate form, `speca <spec> --migrate`, and the sweep, `speca --migrate [--all]` | `migrate.go`; the sweep goes through the spec root as the render sweep does | the package, or every package of the spec root (and `archive/` with `--all`) | every artifact of a version 2 package, written as version 3 through the library's `MigrateV2`, and its `test_spec.json`, removed; a version 3 package is left alone ([ADR 19](adr/19-migrate-the-format-to-version-3.md)) |
 | the gate form, `speca <spec> --gate task\|full` | `gate.go`, through `internal/gate` | the package's `test_commands`, and the working tree, through git with a copy of the index | nothing under `--dir`; in the state directory, each command's log, the pass under its key (through a temporary file it renames) and a line of the run log ([ADR 22](adr/22-run-the-gate-with-speca.md)) |
+| the begin form, `speca <spec> --task N --begin` | `begin.go`, through `task.go`'s move plan and `internal/scopedrender` | the package, and the commit `HEAD` names, through git | `progress.json` alone, the claim and `started_from`; the render, through `cli.WriteAtomic`, to the `--markdown-file` ([ADR 47](adr/47-open-and-close-a-task-with-one-call-each.md)) |
+| the finish form, `speca <spec> --task N --finish --message <file>` | `finish.go`, through `gate.go`, `task.go`'s move plan and `close.go` | the message file, the paths changed since `started_from` and the untracked ones, through git; the task gate's commands; in a package that requires evidence, the results of its tests | `progress.json` (the task `done`), then a commit of the whole work tree, through git; a commit git refuses puts `progress.json` and the index back. Under `--dry-run`, nothing ([ADR 47](adr/47-open-and-close-a-task-with-one-call-each.md)) |
 | the gate report, `speca <spec> --gate-report` | `gate_report.go`, through `internal/gate` | the package, the repository's run log in the state directory, and the commits since `--since`, through git | nothing |
 
 `internal/gate` is the gate's machinery, and imports `envelope` and nothing of
