@@ -2,7 +2,7 @@
 spec_id: "41"
 spec_name: "evidence_adequacy"
 title: "Bind a task's evidence to the test that failed and the change that passed it"
-status: "sealed"
+status: "archived"
 created_at: "2026-12-18T16:52:47Z"
 intent_hash: "035046348b27f6f1601f34f184061dadd8992575621e766cbf84527d4b83b738"
 contract_hash:
