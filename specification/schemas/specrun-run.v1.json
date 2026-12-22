@@ -34,6 +34,7 @@
         "stall": { "type": "string", "minLength": 1, "description": "--stall: how long a session may write nothing before it counts as stalled, as a Go duration (30m0s)." },
         "log_dir": { "type": "string", "minLength": 1, "description": "The log directory as it resolved, an absolute path: the directory that holds ledger.jsonl and runs/." },
         "reconcile_every": { "type": "integer", "minimum": 0, "description": "--reconcile-every: the landed packages after which a reconcile runs; 0 leaves only the reconcile at the end." },
+        "rework_rounds": { "type": "integer", "minimum": 0, "maximum": 5, "description": "--rework-rounds: the reworks of a package whose review finds, before its review is unresolved and the loop stops." },
         "stop_on": { "$ref": "#/$defs/severities", "description": "--stop-on: the severities of an open defect that stop the loop after the package that opened it; empty stops on none." },
         "repair": { "type": "boolean", "description": "--repair: whether the run repairs each open defect of a severity in stop_on that a landed package left, instead of stopping." },
         "repair_on": {

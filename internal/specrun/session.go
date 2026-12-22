@@ -177,3 +177,153 @@ func (r *run) runSession(step, prompt string) (o outcome, reason string) {
 	_ = os.WriteFile(filepath.Join(r.runDir, step+".log"), []byte(o.final), 0o644)
 	return o, reason
 }
+
+// countedPrograms are the programs whose Bash calls a session's measure
+// counts: the bookkeeping of a session, against all it did.
+var countedPrograms = []string{"speca", "specr", "git", "issue"}
+
+// sessionCounts are what a session spent, read from its stream: its tool
+// calls, and its Bash calls that ran each counted program.
+type sessionCounts struct {
+	ToolCalls int
+	Speca     int
+	Specr     int
+	Git       int
+	Issue     int
+}
+
+// measureStream reads what the session whose stream is at path spent:
+// every tool_use block, a subagent's included since its events are in the
+// same stream, each counted once by its id.
+func measureStream(path string) (sessionCounts, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return sessionCounts{}, err
+	}
+	defer f.Close()
+	var c sessionCounts
+	seen := map[string]bool{}
+	rd := bufio.NewReader(f)
+	for {
+		line, err := rd.ReadBytes('\n')
+		if len(line) > 0 {
+			c.add(line, seen)
+		}
+		if err == io.EOF {
+			return c, nil
+		}
+		if err != nil {
+			return sessionCounts{}, err
+		}
+	}
+}
+
+// add counts the tool calls of one line of a stream, an assistant event's.
+func (c *sessionCounts) add(line []byte, seen map[string]bool) {
+	if !strings.Contains(string(line), `"tool_use"`) {
+		return
+	}
+	var e struct {
+		Type    string `json:"type"`
+		Message struct {
+			Content []struct {
+				Type  string          `json:"type"`
+				ID    string          `json:"id"`
+				Name  string          `json:"name"`
+				Input json.RawMessage `json:"input"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &e) != nil || e.Type != "assistant" {
+		return
+	}
+	for _, b := range e.Message.Content {
+		if b.Type != "tool_use" || (b.ID != "" && seen[b.ID]) {
+			continue
+		}
+		seen[b.ID] = true
+		c.ToolCalls++
+		var input struct {
+			Command string `json:"command"`
+		}
+		if b.Name != "Bash" || json.Unmarshal(b.Input, &input) != nil {
+			continue
+		}
+		for _, p := range programsRun(input.Command) {
+			switch p {
+			case "speca":
+				c.Speca++
+			case "specr":
+				c.Specr++
+			case "git":
+				c.Git++
+			case "issue":
+				c.Issue++
+			}
+		}
+	}
+}
+
+// programsRun are the counted programs a shell command runs as a command
+// word, each once: the first word of a command, at the start or after ;, &,
+// |, ( or a newline outside quotes, past any assignments, by its name or a
+// path ending in /<name>.
+func programsRun(command string) []string {
+	var runs []string
+	for _, segment := range commandSegments(command) {
+		words := strings.Fields(segment)
+		for len(words) > 0 && isAssignment(words[0]) {
+			words = words[1:]
+		}
+		if len(words) == 0 {
+			continue
+		}
+		for _, p := range countedPrograms {
+			if (words[0] == p || strings.HasSuffix(words[0], "/"+p)) && !slices.Contains(runs, p) {
+				runs = append(runs, p)
+			}
+		}
+	}
+	return runs
+}
+
+// commandSegments splits a command where a shell may begin a new command:
+// at ;, &, |, (, ) and a newline that no quote holds.
+func commandSegments(command string) []string {
+	var segments []string
+	var cur strings.Builder
+	var quote rune
+	for _, ch := range command {
+		switch {
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+			cur.WriteRune(ch)
+		case ch == '\'' || ch == '"':
+			quote = ch
+			cur.WriteRune(ch)
+		case strings.ContainsRune(";&|()\n", ch):
+			segments = append(segments, cur.String())
+			cur.Reset()
+		default:
+			cur.WriteRune(ch)
+		}
+	}
+	return append(segments, cur.String())
+}
+
+// isAssignment reports whether the word sets a variable for the command
+// after it, NAME=value.
+func isAssignment(word string) bool {
+	name, _, ok := strings.Cut(word, "=")
+	if !ok || name == "" {
+		return false
+	}
+	for i, ch := range name {
+		if ch != '_' && !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') && (i == 0 || !(ch >= '0' && ch <= '9')) {
+			return false
+		}
+	}
+	return true
+}

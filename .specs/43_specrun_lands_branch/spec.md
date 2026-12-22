@@ -407,6 +407,9 @@ in internal/specrun/main_test.go, extend TestMain_FilesTheIssuesAndTheTrailerOfA
 
 ## Dependencies
 
+- `37` — amends its stop on evidence that does not hold, or cannot be checked, which the landing's rework replaces
+- `39` — amends its stop on a failed check of every package's evidence, which the landing's rework replaces
+- `40` — amends the criterion whose recorded test the landing's rework renamed
 - `42` — the review mode, --external-review and the review result's schema the loop reads
 - `31` — the rework mode and its findings and result files the loop writes and reads
 - `30` — the --no-merge mode, its result file and the open items it carries in place of issues
@@ -597,7 +600,7 @@ in internal/specrun/main_test.go, extend TestMain_FilesTheIssuesAndTheTrailerOfA
 - 6.2 Trace PATH-1 through the real code; confirm each step calls the next and no stub remains
 - 6.3 For every criterion with a contract (REQ-1.1, REQ-1.2, REQ-1.3, REQ-1.4, REQ-1.5, REQ-1.6, REQ-2.1, REQ-2.2, REQ-2.3, REQ-2.4, REQ-2.5, REQ-2.6, REQ-3.1, REQ-3.2, REQ-3.3, REQ-3.4, REQ-3.5, REQ-3.6, REQ-4.1, REQ-4.2, REQ-4.3, REQ-5.1, REQ-5.2, REQ-6.1, REQ-6.3, REQ-6.4), confirm the producer's result is consumed by a caller in production code, not only by tests
 - 6.4 Search every path in touches for stub markers (the project's own, then TODO, NotImplementedError, todo!(), panic("not implemented"), a bare return of nothing on a non-trivial path) and remove any that remain
-- 6.5 For every path whose entry point belongs to a spec this one depends on (42, 31, 30, 24, 22, 20), confirm the entry point is called from production code
+- 6.5 For every path whose entry point belongs to a spec this one depends on (37, 39, 40, 42, 31, 30, 24, 22, 20), confirm the entry point is called from production code
 
 **Touches:**
 

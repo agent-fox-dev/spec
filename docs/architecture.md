@@ -16,8 +16,8 @@ specification/              # The format (no production code)
   schemas/                  #   Canonical JSON Schemas, v1, v2 and v3, and those of specrun's ledger and run.json
                             #   and of af-spec's result and findings files (af-spec-result.v1.json,
                             #   af-spec-findings.v1.json) and af-impl's result and findings files
-                            #   (af-impl-result.v1.json, af-impl-findings.v1.json), with their tests,
-                            #   a test-only Go package
+                            #   (af-impl-result.v1.json, af-impl-findings.v1.json), with their tests;
+                            #   the Go package schemas embeds them (FS), which specrun validates against
 afspec/                     # The reference library, package afspec
   schemas/                  #   Embedded copies of the v3 schemas
   testdata/                 #   Spec package fixtures for the tests
@@ -46,7 +46,8 @@ internal/
   repomap/                  #   The token-budgeted repository map
   skillgen/                 #   The skill render behind the make targets
   specpkg/                  #   What the commands share about a package on disk
-  specrun/                  #   The loop: the next package, the session, the landing checks, state, ledger
+  specrun/                  #   The loop: the next package, the work branch, the implement, review and rework
+                            #   sessions, the landing, the issues, state, ledger
 examples/                   # Programs using afspec: create, validate, work through tasks
 docs/                       # Repository documentation
 .specs/                     # Spec packages for work on this repository
@@ -541,10 +542,12 @@ records; `render.go` is not changed for it.
 [ADR 23](adr/23-drive-the-implementation-loop-with-specrun.md).
 
 ```
-cmd/specrun ──> internal/specrun ──> afspec           (the next package, ChooseNext; the task states)
-                                ├──> aflib/envelope   (the one envelope on stdout)
-                                └──> spec             (the build identity)
-claude -p, git                  (processes it starts)
+cmd/specrun ──> internal/specrun ──> afspec                  (the next package, ChooseNext; the task states)
+                                ├──> specification/schemas   (the af-impl result and findings schemas, embedded)
+                                ├──> aflib/issuex            (the forge: labels, issues, comments)
+                                ├──> aflib/envelope          (the one envelope on stdout)
+                                └──> spec                    (the build identity)
+claude -p, git, speca           (processes it starts)
 ```
 
 It links nothing of `agentkit-go`: not `internal/cli`, `internal/specpkg` or
@@ -554,14 +557,24 @@ It links nothing of `agentkit-go`: not `internal/cli`, `internal/specpkg` or
 
 `internal/specrun` is one run of the loop. `flags.go` reads the flags and
 their `SPECRUN_` variables; `specrun.go` is `Main`, the dry run and the loop,
-which checks out and pulls the base branch before every step and chooses the
-next package; `session.go` starts `claude -p` in a process group of its own
-(`proc_unix.go`), reads its stream line by line into `<step>.jsonl`, keeps the
-stream's `session_id`, and ends the session when it stalls; `land.go` makes the
-four landing checks and then, at every landing, calls
-`speca --verify-evidence --all` and reads its verdict and its flaky tests,
-which the landed line of the ledger keeps
-([ADR 41](adr/41-check-the-evidence-of-every-package-at-a-landing.md)); `diagnose.go` explains a stopped step from git, says how
+which checks out and pulls the base branch before every step, chooses the
+next package and writes the step's ledger line; `review.go` runs an implement
+step as phases (implement, review, rework, land, issues) on the work branch
+`specrun/<NN_name>`, recording each in the state before it begins, so that a
+step is taken up at its phase
+([ADR 46](adr/46-land-a-reviewed-work-branch-without-a-model.md));
+`result.go` reads a session's result and findings files against the
+published schemas of `specification/schemas`; `session.go` starts `claude -p`
+in a process group of its own (`proc_unix.go`), reads its stream line by line
+into `<step>.jsonl`, keeps the stream's `session_id`, ends the session when
+it stalls, and measures a session from its stream (its tool calls, and the
+Bash calls that ran `speca`, `specr`, `git` and `issue`); `land.go` merges a
+reviewed work branch, runs `speca <package> --gate full` and
+`speca --verify-evidence --all` on the merged tree, sends a conflict or a
+failure back to a rework as a finding, pushes, and deletes the work branch
+([ADR 41](adr/41-check-the-evidence-of-every-package-at-a-landing.md));
+`issues.go` opens the issue of every open item a landing owes, kept in the
+state until it is open; `diagnose.go` explains a stopped step from git, says how
 to continue, and watches the base branch while a session runs
 ([ADR 27](adr/27-diagnose-a-stopped-step-and-say-how-to-continue.md)); `ledger.go`, `logdir.go`, `state.go` and `versions.go`
 keep the ledger, the log directory with one directory per run (its run ID,

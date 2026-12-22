@@ -40,7 +40,41 @@
     },
     "adopted": { "type": "integer", "minimum": 0, "description": "For a reconcile whose rules ran: the issues of its adopt file that carry a kind." },
     "closed": { "type": "integer", "minimum": 0, "description": "For a reconcile whose rules ran: the issues open before it and closed after it." },
-    "settled": { "type": "integer", "minimum": 0, "description": "For a reconcile whose rules ran: the deviations accepted or rejected." }
+    "settled": { "type": "integer", "minimum": 0, "description": "For a reconcile whose rules ran: the deviations accepted or rejected." },
+    "review_rounds": { "type": "integer", "minimum": 0, "description": "On the line of an implement step: the reviews of its work branch whose result specrun took. Absent on other steps and on lines written before it." },
+    "binding_findings": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 0 },
+      "minItems": 1,
+      "description": "On the line of an implement step: the binding findings of each review, in order. Absent when the step took no review."
+    },
+    "rework_rounds": { "type": "integer", "minimum": 0, "description": "On the line of an implement step: the rework sessions it ran." },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": { "enum": ["implement", "review", "rework"], "description": "The session's part of the step." },
+          "minutes": { "type": "number", "minimum": 0, "description": "The minutes between the clock's readings at its start and end." },
+          "tool_calls": { "type": "integer", "minimum": 0, "description": "Its tool_use blocks, a subagent's included. Absent, with the four counts, when its stream could not be read." },
+          "speca": { "type": "integer", "minimum": 0, "description": "Its Bash calls that ran speca as a command word." },
+          "specr": { "type": "integer", "minimum": 0, "description": "Its Bash calls that ran specr as a command word." },
+          "git": { "type": "integer", "minimum": 0, "description": "Its Bash calls that ran git as a command word." },
+          "issue": { "type": "integer", "minimum": 0, "description": "Its Bash calls that ran issue as a command word." }
+        },
+        "required": ["kind", "minutes"],
+        "dependentRequired": {
+          "tool_calls": ["speca", "specr", "git", "issue"],
+          "speca": ["tool_calls"],
+          "specr": ["tool_calls"],
+          "git": ["tool_calls"],
+          "issue": ["tool_calls"]
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "description": "On the line of an implement step: what each of its sessions spent, in the order they ran; a step taken up after a run that wrote no line for it holds that run's sessions too."
+    }
   },
   "required": ["kind", "subject", "started_at", "ended_at", "wall_minutes", "outcome"],
   "additionalProperties": false,

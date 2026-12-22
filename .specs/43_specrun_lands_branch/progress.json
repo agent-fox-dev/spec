@@ -3,7 +3,7 @@
   "spec_id": "43",
   "spec_name": "specrun_lands_branch",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-22T03:42:37Z",
   "activation": {
     "profile": "full",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -15,27 +15,1242 @@
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StartsTheSessionForTheNextPackageOnAnUpToDateBase",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_TakesUpAWorkBranchThatExists",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsOnAWorkBranchThatDiverged",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWithoutAResultItCanRead",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.5",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsOnAResultThatDidNotFinish",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.6",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsAtTheFirstLandingCheckThatFails",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.1",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_ReviewsACompletePackageBeforeItLands",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.4",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheReviewCannotBeTaken",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.1",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_LandsTheBranchOfACleanReview",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.5",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_KeepsAWorkBranchOriginWillNotDelete",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.6",
+          "changed_after_red": "After its failing run the test was brought in line with the landing as built: the session pushes the work branch itself, the review checks its mode, and the run object of the result carries the gate fields the schema requires.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_HoldsALandingToTheTasksItDropped",
+              "failed": {
+                "at": "2026-12-22T02:18:57Z",
+                "tree": "87ca2242fe616926d69894d95d806be8a1f0fe84",
+                "commit": "7b3e490c5a84ae27c8376f4f2f39333075fb4a00",
+                "patch": "1b08ac4d9bd7d73984b8fec1ab6ec3385d28168b5d9831681b45a3a0a2cdfb34"
+              },
+              "passed": {
+                "at": "2026-12-22T02:41:28Z",
+                "tree": "b85363e75b584bf385e65301bc3e11cb49e1feff"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4",
+              "green": "f0f57d1754040ce530c5344294faee7ac8e81a07f701702d978ab1f015861a41"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "internal/specrun/diagnose.go",
+          "sha256": "c3a3f39e5268e0983ea036507d58a9117fdc4ae34771574347239b578c8834da"
+        },
+        {
+          "path": "internal/specrun/diagnose_test.go",
+          "sha256": "ea9a706a5ce0aafa980c30de085f2755e03d5923c2e47a037384dfdf39e42813"
+        },
+        {
+          "path": "internal/specrun/helpers_test.go",
+          "sha256": "50a22e62ff65d302ee63b00bc605c06c91989bd30c0dc63d09b1e8209299ee00"
+        },
+        {
+          "path": "internal/specrun/labels_test.go",
+          "sha256": "80acc4c2ad9c072448c33c3b1f8ee383283e53ac7bac31228262b56eadbb7f6b"
+        },
+        {
+          "path": "internal/specrun/land.go",
+          "sha256": "537ac6c0e68b5f40a2dea4bb6aa6854e0bee6797bca91096aceed620b1fe244f"
+        },
+        {
+          "path": "internal/specrun/loop_test.go",
+          "sha256": "08d705d2af09e3b1dbe9c7538c1c85b57cfbb484a26e897279decb66c0cfbbc4"
+        },
+        {
+          "path": "internal/specrun/main_test.go",
+          "sha256": "fe88234047deb702bb93f3a96b75b0d4e54119be38d3d7bbc3efb70463845c5d"
+        },
+        {
+          "path": "internal/specrun/reconcile_test.go",
+          "sha256": "471c11a257aabd31791b04e89988968614d1dc6072f2b8622da1ce24d7b734ce"
+        },
+        {
+          "path": "internal/specrun/repair_test.go",
+          "sha256": "816f181e230b81ef03afc26d045452b186bc4750fc8bc6d9a16495b61b894411"
+        },
+        {
+          "path": "internal/specrun/result.go",
+          "absent": true
+        },
+        {
+          "path": "internal/specrun/review.go",
+          "absent": true
+        },
+        {
+          "path": "internal/specrun/session.go",
+          "sha256": "766f44c0327f8ea58b7ac70db30858a85ccf2dbb4a36f58bf8c6376d5c20895d"
+        },
+        {
+          "path": "internal/specrun/session_test.go",
+          "sha256": "30545308fa1e35f0f1ec3a5b32277b05ed029df066cab1cd081ade8225c30bfd"
+        },
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "bd3295e10171fead31843d5dc933b88bdadea01354cb974d34689053e37ac565"
+        },
+        {
+          "path": "internal/specrun/state_test.go",
+          "sha256": "7b1f2cbf4c1938a6b151b5d1b5069375a313babd7487cbcef1ca0d98071770f2"
+        },
+        {
+          "path": "internal/specrun/stop_test.go",
+          "sha256": "75af78b3ff924fa1d6473ee355cf7f492c6c454ba6b6e4b6f1209377401e9c9f"
+        },
+        {
+          "path": "internal/specrun/testdata/fakeclaude/main.go",
+          "sha256": "db7b3b145bd034e0d7b0da7ceae84f034f27b6f37891008a73f880da86ddc22c"
+        },
+        {
+          "path": "internal/specrun/trailer.go",
+          "sha256": "f5d638537d2f7805d8791c575110d75906fb92cbcd5d9e3fd3b1434b9786866d"
+        },
+        {
+          "path": "internal/specrun/versions_test.go",
+          "sha256": "0fe8b8d656457a8fbd89186e70411daaeb36e01031034a1c3eacd2c716fb2203"
+        },
+        {
+          "path": "specification/schemas/schemas.go",
+          "absent": true
+        }
+      ]
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.2",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_SendsBindingFindingsToAReworkAndReviewsAgain",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenFindingsOutlastTheReworkRounds",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheReworkCannotBeTaken",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestOptions_TakeTheReworkRounds",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/flags_test.go",
+              "red": "43fb985d9f3e9a4e580b9ca83c117797eed29918cd535203526aa64f0496882c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_SendsAMergeConflictToARework",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_SendsARedMergedTreeToARework",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            },
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceDoesNotHoldAndNoRoundIsLeft",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            },
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceCannotBeCheckedAndNoRoundIsLeft",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_MergesAgainWhenOriginRefusesThePush",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "internal/specrun/flags.go",
+          "sha256": "83b390807af1700be28438a10fea85f33d3a85ddb1dc7ead60a9b89b21d00854"
+        },
+        {
+          "path": "internal/specrun/flags_test.go",
+          "sha256": "43fb985d9f3e9a4e580b9ca83c117797eed29918cd535203526aa64f0496882c"
+        },
+        {
+          "path": "internal/specrun/helpers_test.go",
+          "sha256": "5f7b3641a7e3a97bd7d9813a28357f0a08b640fa49b8c9560b5279d9ec297efa"
+        },
+        {
+          "path": "internal/specrun/land.go",
+          "sha256": "e8aa1fa473a4b867de80e6f45f3df14b4554634c401240bb0c1f5069a3704cb2"
+        },
+        {
+          "path": "internal/specrun/logdir.go",
+          "sha256": "02f3fd382ae6afc3d1bf887ee553ad6587cab61800d9323b0b1f6a551a2b5ca8"
+        },
+        {
+          "path": "internal/specrun/loop_test.go",
+          "sha256": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792"
+        },
+        {
+          "path": "internal/specrun/review.go",
+          "sha256": "819f116ebdc3ab894f55506d423df68292dd47e6f2a670c99e299c38d634c920"
+        },
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "025f0b5433bbcdec2ed859c1ec860fe916ec08d5c4941695379eed54bfa9005c"
+        },
+        {
+          "path": "specification/schemas/specrun-run.v1.json",
+          "sha256": "364c0150b64175381cc962413f5924a8dae58195868d4479224df4ba2b35f0b4"
+        }
+      ]
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestIssues_OpenOneIssuePerOpenItemOfALanding",
+              "failed": {
+                "at": "2026-12-22T03:04:26Z",
+                "tree": "9bd940c60d6594b83d208c2ee27e802542213c86",
+                "commit": "36afd3ffc09b56e0a9d96cbb583c5c00dab10df6",
+                "patch": "e74b737f94b36c95bd80d6b09e130046e9fdc79c32ffaec00090a932f30ff97f"
+              },
+              "passed": {
+                "at": "2026-12-22T03:09:31Z",
+                "tree": "2d0b0a96f284e3de30045f9c75beb32d5fff127c"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/issues_test.go",
+              "red": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.2",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestIssues_OpenNoSecondIssueForAnItemFiledAlready",
+              "failed": {
+                "at": "2026-12-22T03:04:26Z",
+                "tree": "9bd940c60d6594b83d208c2ee27e802542213c86",
+                "commit": "36afd3ffc09b56e0a9d96cbb583c5c00dab10df6",
+                "patch": "e74b737f94b36c95bd80d6b09e130046e9fdc79c32ffaec00090a932f30ff97f"
+              },
+              "passed": {
+                "at": "2026-12-22T03:09:31Z",
+                "tree": "2d0b0a96f284e3de30045f9c75beb32d5fff127c"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/issues_test.go",
+              "red": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.3",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestIssues_OpenAtTheNextStartTheItemsTheForgeRefused",
+              "failed": {
+                "at": "2026-12-22T03:04:26Z",
+                "tree": "9bd940c60d6594b83d208c2ee27e802542213c86",
+                "commit": "36afd3ffc09b56e0a9d96cbb583c5c00dab10df6",
+                "patch": "e74b737f94b36c95bd80d6b09e130046e9fdc79c32ffaec00090a932f30ff97f"
+              },
+              "passed": {
+                "at": "2026-12-22T03:09:31Z",
+                "tree": "2d0b0a96f284e3de30045f9c75beb32d5fff127c"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/issues_test.go",
+              "red": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "internal/specrun/forge.go",
+          "sha256": "dfcc564d4528a0552b2a6f7ebe91bb5bfd512259d9fa630b5ee841999370a270"
+        },
+        {
+          "path": "internal/specrun/helpers_test.go",
+          "sha256": "f85104feaa57abf7c4b961ef5061f727476e0495cacbe27007b93d7966258ca7"
+        },
+        {
+          "path": "internal/specrun/issues.go",
+          "absent": true
+        },
+        {
+          "path": "internal/specrun/issues_test.go",
+          "sha256": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+        },
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "30e42a0dc5f474645cbfb3dd6a0b2821b98efb54777ce9bfb01acd58f69f12e4"
+        },
+        {
+          "path": "internal/specrun/state.go",
+          "sha256": "6b94934455706b375bdc28569259a08186cc24b1504c4ac4c11d8c066d87842b"
+        }
+      ]
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-5.1",
+          "changed_after_red": "After its failing run the test counts the sessions of 01_a alone: a run that lands the last package ends with the final reconcile, a session of its own.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestState_TakesUpAStepAtItsPhase",
+              "failed": {
+                "at": "2026-12-22T03:12:34Z",
+                "tree": "19b9aac00db5e0d8f4d811bb1e4c92a19cbc57a0",
+                "commit": "3012c6208eaab5029299e4192ea11e352162dd24",
+                "patch": "6c79b080fe6c2376bbb91f8e977f5bb3528160c2e668e78a392adbbb2af9eb3c"
+              },
+              "passed": {
+                "at": "2026-12-22T03:22:48Z",
+                "tree": "e60acd303e1936bf94735c48937171f1bacc5040"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/state_test.go",
+              "red": "06f1b27ca28f108ed3c8a9a92700db5a7264a1c63091488181b0aba966bafdce",
+              "green": "92789eebe7fd7cadded7d3a207a3d3b85afa76bbbf8dfd379272c66ac78e21ff"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-5.2",
+          "changed_after_red": "After its failing run the test counts the sessions of 01_a alone: a run that lands the last package ends with the final reconcile, a session of its own.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestState_TakesUpALandingWithoutMergingTwice",
+              "failed": {
+                "at": "2026-12-22T03:12:34Z",
+                "tree": "19b9aac00db5e0d8f4d811bb1e4c92a19cbc57a0",
+                "commit": "3012c6208eaab5029299e4192ea11e352162dd24",
+                "patch": "6c79b080fe6c2376bbb91f8e977f5bb3528160c2e668e78a392adbbb2af9eb3c"
+              },
+              "passed": {
+                "at": "2026-12-22T03:22:48Z",
+                "tree": "e60acd303e1936bf94735c48937171f1bacc5040"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/state_test.go",
+              "red": "06f1b27ca28f108ed3c8a9a92700db5a7264a1c63091488181b0aba966bafdce",
+              "green": "92789eebe7fd7cadded7d3a207a3d3b85afa76bbbf8dfd379272c66ac78e21ff"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "b33191e09af4178c226792d63e7452b80d64845526248df66c5975010e710ca9"
+        },
+        {
+          "path": "internal/specrun/state.go",
+          "sha256": "0c115392ad72902288b3dee55ac9595fcb5b873bfcd58fd78a661009bc023274"
+        },
+        {
+          "path": "internal/specrun/state_test.go",
+          "sha256": "06f1b27ca28f108ed3c8a9a92700db5a7264a1c63091488181b0aba966bafdce"
+        }
+      ]
     },
     {
       "id": 5,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-6.1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestMain_FilesTheIssuesAndTheTrailerOfALandedPackage",
+              "failed": {
+                "at": "2026-12-22T03:27:40Z",
+                "tree": "9d933eac4d1f8622e3e828d27c09703535dc8a52",
+                "commit": "b9ae31a492fdf8ed8becfb799731bd9f6078a17a",
+                "patch": "9a20fc325ab929d6791379bb3418b12230321e3fbf57a0221935b9cba66405b4"
+              },
+              "passed": {
+                "at": "2026-12-22T03:37:26Z",
+                "tree": "114566ae81ae3543f925fd2ad716b5fd4e95c0f9"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/main_test.go",
+              "red": "8e3c17d413f2fe3fffc1866bc1b83e607bc2e9cec763f8c2414e4b81c051c77f"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-6.2",
+          "changed_after_red": "After its failing run the sample stream is read by an absolute path, since other tests change the working directory, and the test of one line per step counts the clock readings each session adds.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLedger_CountsTheProgramsACommandRuns",
+              "failed": {
+                "at": "2026-12-22T03:27:40Z",
+                "tree": "9d933eac4d1f8622e3e828d27c09703535dc8a52",
+                "commit": "b9ae31a492fdf8ed8becfb799731bd9f6078a17a",
+                "patch": "9a20fc325ab929d6791379bb3418b12230321e3fbf57a0221935b9cba66405b4"
+              },
+              "passed": {
+                "at": "2026-12-22T03:37:26Z",
+                "tree": "114566ae81ae3543f925fd2ad716b5fd4e95c0f9"
+              }
+            },
+            {
+              "test": "./internal/specrun:TestLedger_MeasuresASessionFromItsStream",
+              "failed": {
+                "at": "2026-12-22T03:27:40Z",
+                "tree": "9d933eac4d1f8622e3e828d27c09703535dc8a52",
+                "commit": "b9ae31a492fdf8ed8becfb799731bd9f6078a17a",
+                "patch": "9a20fc325ab929d6791379bb3418b12230321e3fbf57a0221935b9cba66405b4"
+              },
+              "passed": {
+                "at": "2026-12-22T03:37:26Z",
+                "tree": "114566ae81ae3543f925fd2ad716b5fd4e95c0f9"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/ledger_test.go",
+              "red": "fd5e0e00c20a36e45579632106d9a7a426a3feaa39133a20bb5aef019ac12815",
+              "green": "2917c232cebcf28ce78b4755929759b2aa7f39c61cb6006331560ebde2d38796"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-6.3",
+          "changed_after_red": "After its failing run the sample stream is read by an absolute path, since other tests change the working directory, and the test of one line per step counts the clock readings each session adds.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLedger_PrintsTheLedgerAsATable",
+              "failed": {
+                "at": "2026-12-22T03:27:40Z",
+                "tree": "9d933eac4d1f8622e3e828d27c09703535dc8a52",
+                "commit": "b9ae31a492fdf8ed8becfb799731bd9f6078a17a",
+                "patch": "9a20fc325ab929d6791379bb3418b12230321e3fbf57a0221935b9cba66405b4"
+              },
+              "passed": {
+                "at": "2026-12-22T03:37:26Z",
+                "tree": "114566ae81ae3543f925fd2ad716b5fd4e95c0f9"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/ledger_test.go",
+              "red": "fd5e0e00c20a36e45579632106d9a7a426a3feaa39133a20bb5aef019ac12815",
+              "green": "2917c232cebcf28ce78b4755929759b2aa7f39c61cb6006331560ebde2d38796"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-6.4",
+          "changed_after_red": "After its failing run the sample stream is read by an absolute path, since other tests change the working directory, and the test of one line per step counts the clock readings each session adds.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLedger_LeavesOutTheCountsOfAStreamItCannotRead",
+              "failed": {
+                "at": "2026-12-22T03:27:40Z",
+                "tree": "9d933eac4d1f8622e3e828d27c09703535dc8a52",
+                "commit": "b9ae31a492fdf8ed8becfb799731bd9f6078a17a",
+                "patch": "9a20fc325ab929d6791379bb3418b12230321e3fbf57a0221935b9cba66405b4"
+              },
+              "passed": {
+                "at": "2026-12-22T03:37:26Z",
+                "tree": "114566ae81ae3543f925fd2ad716b5fd4e95c0f9"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/ledger_test.go",
+              "red": "fd5e0e00c20a36e45579632106d9a7a426a3feaa39133a20bb5aef019ac12815",
+              "green": "2917c232cebcf28ce78b4755929759b2aa7f39c61cb6006331560ebde2d38796"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "README.md",
+          "sha256": "d8177e00e6885956ffdfebcbde594f295a26536a03a6e2b183fef6bd3b949d03"
+        },
+        {
+          "path": "docs/adr/01-run-the-spec-command-on-the-agentkit-driver.md",
+          "sha256": "a5765f40cdf79e7d504a24cd62bd661d244a13200aaac239a5b0844dd50c1a3c"
+        },
+        {
+          "path": "docs/adr/02-choose-the-model-per-phase.md",
+          "sha256": "04dab50ac8324cc14b3e1a704752e3f9c8f3508ad18117339f9661e65019d242"
+        },
+        {
+          "path": "docs/adr/03-pipeline-the-scopes-of-a-split.md",
+          "sha256": "3e03df9154c9fc4b3fee2d84ebe94c0632a08420dc41284c26fb8c2f873071eb"
+        },
+        {
+          "path": "docs/adr/04-hand-on-what-a-phase-learned.md",
+          "sha256": "28f4143c02dc9ed0400a46739a51c625b756d016a32e9a350668c91b318fe89e"
+        },
+        {
+          "path": "docs/adr/05-render-a-package-with-its-own-command.md",
+          "sha256": "ec37279c4ec154c68c88f21f510bf944e5ac675386bfbd8a568dbcd787601ac6"
+        },
+        {
+          "path": "docs/adr/06-build-against-the-latest-agentkit-go.md",
+          "sha256": "8a08716af21d730fac6164259e8cdbad72889462c96a1109087fca13080403dc"
+        },
+        {
+          "path": "docs/adr/07-keep-the-builtin-tools-out-of-strict-mode.md",
+          "sha256": "6154c2d68a7f254a02131e5fa8920af2f13e75e6c4919fe5d77b0b64b909c6e3"
+        },
+        {
+          "path": "docs/adr/08-send-a-call-that-failed-mid-stream-again.md",
+          "sha256": "136adf0fa5beef938ba24e6c6ffc706083b5c1630d47c13e365b99a0820cc077"
+        },
+        {
+          "path": "docs/adr/09-review-the-prd-adversarially.md",
+          "sha256": "c72bd9f7a10b3025faf34a9e87af5f975f36e484bf904a232230d52c662a31bc"
+        },
+        {
+          "path": "docs/adr/10-report-and-change-the-state-of-a-package-with-its-own-command.md",
+          "sha256": "a5a981f7653aab016e3a626f86a68835a9e825574b9e4c69f9f5e0b2c01e94bb"
+        },
+        {
+          "path": "docs/adr/11-validate-a-package-against-the-spec-root.md",
+          "sha256": "92db8dd63b04976daa00b66982503706857d52b1d7b4bd9c42d8c2b4753a96b3"
+        },
+        {
+          "path": "docs/adr/12-render-the-skills-for-every-agent-from-one-source.md",
+          "sha256": "4855e23f84b76b25f1d4bc8f6bbdb1c55373ba8e328c2ba6c89fd7c7ed39a679"
+        },
+        {
+          "path": "docs/adr/13-pin-a-released-agentkit-go.md",
+          "sha256": "ed9c330692c75e34eef2b7087c941c060148237105e218017b42a53bed22ae86"
+        },
+        {
+          "path": "docs/adr/14-commit-the-rendered-package-beside-its-json.md",
+          "sha256": "ef5c1e1620cb478b2f07c628261416f470d8701d5bf38f699172838f6a0e4e76"
+        },
+        {
+          "path": "docs/adr/15-version-the-steering.md",
+          "sha256": "53f758732bcf45f5ec8e6749a549365ecccfa3ab8d90dfe75fcceb95c019833b"
+        },
+        {
+          "path": "docs/adr/16-triage-every-review-finding-four-ways.md",
+          "sha256": "18e4e156eacbf3bf0468080a013338450da442a59a8e8cf4940fb0217b8c259d"
+        },
+        {
+          "path": "docs/adr/17-review-the-plan-adversarially.md",
+          "sha256": "78202ce518ee6595799eb30e40f285af1ca9c85f5ebbdf0142194e4a4949732a"
+        },
+        {
+          "path": "docs/adr/18-allow-extension-keys-and-move-word-checks-out-of-the-validator.md",
+          "sha256": "d1313318a9a84f2c67daec379214a3b011f8be3686c02a244ffad5ee472d2b3e"
+        },
+        {
+          "path": "docs/adr/19-migrate-the-format-to-version-3.md",
+          "sha256": "4cb0891664f1921813403e74feaa9b6e0043913b17269d317ba8f099b6fec8d7"
+        },
+        {
+          "path": "docs/adr/20-report-the-authoring-hints-beside-the-verdict.md",
+          "sha256": "d245a5174ba0ae1681be8481e6c7a93a3346d68356d87272976a9d8e2d95df65"
+        },
+        {
+          "path": "docs/adr/21-review-the-plan-in-a-session-with-a-fresh-subagent.md",
+          "sha256": "6d7a90cd7f0a9d4e2ceb584aa417e0ea4de278181bd7fd54326c3b1dea854c85"
+        },
+        {
+          "path": "docs/adr/22-run-the-gate-with-speca.md",
+          "sha256": "ed988e688e9859d13164d8bb7e4f6672a2ed23b5083aa1353c2f8e1f187edb87"
+        },
+        {
+          "path": "docs/adr/23-drive-the-implementation-loop-with-specrun.md",
+          "sha256": "76f133bdf1d569fa7c0006341952dc2357be18207191aca0356785cc5f3e8428"
+        },
+        {
+          "path": "docs/adr/24-declare-handoffs-between-packages.md",
+          "sha256": "a4cf37944bed37997810e08403ee970982830c0a68d930a6d67cb480b18c9e5c"
+        },
+        {
+          "path": "docs/adr/25-group-specrun-logs-by-run.md",
+          "sha256": "bbe4995e7396ef18db482db3a0b03a19fa32f1a31b6ee791c01b3c9deca551c2"
+        },
+        {
+          "path": "docs/adr/26-close-a-task-on-evidence.md",
+          "sha256": "fd1cd1571de39f71f84a5f4739a35388c45e901c6a0ebcb3e116b7fe6dd02700"
+        },
+        {
+          "path": "docs/adr/27-diagnose-a-stopped-step-and-say-how-to-continue.md",
+          "sha256": "10a35c43b929b469266cbb25f66bacd474e27ccfd4213620b9c21f4993a0f73d"
+        },
+        {
+          "path": "docs/adr/28-size-a-package-by-the-time-it-takes-to-land.md",
+          "sha256": "02ad6f1a181f056730753c517d5db36c83ed50a47e0dbcb8f413c9bbf1569c62"
+        },
+        {
+          "path": "docs/adr/29-number-packages-in-implementation-order.md",
+          "sha256": "8acd566eb21f7aa27dc5c5d05511a4f0ac4656f9ccb26043a1fc782b8b0deb3b"
+        },
+        {
+          "path": "docs/adr/29-stop-the-loop-between-steps-on-an-interrupt.md",
+          "sha256": "0b0411a751915a17a231530f91c991751de3c1292f05448384497c4396a8f720"
+        },
+        {
+          "path": "docs/adr/30-write-the-documentation-once-and-fix-a-branchs-defects-before-it-lands.md",
+          "sha256": "0a2bf7d23c1e52ac6055abd39d08cdd8619fe505dc328971c240f6de3e1578e1"
+        },
+        {
+          "path": "docs/adr/31-stop-af-impl-at-the-pushed-branch.md",
+          "sha256": "43100679f3aac2233dba94b6f9fd3456d7f132bb66502b3fe95368297fbee770"
+        },
+        {
+          "path": "docs/adr/32-keep-prd-documents-in-a-package-and-a-command-of-their-own.md",
+          "sha256": "300a7ec211d8ac2f5944c7d50fbcf704ee1e140a8459b326e683738e04a6f27f"
+        },
+        {
+          "path": "docs/adr/33-import-a-markdown-prd-by-its-headings-and-list-entries.md",
+          "sha256": "141b2369ce1473651a144a2dbf132d3b2e8c3acaa24b0ca27ebebce7ebacd9f6"
+        },
+        {
+          "path": "docs/adr/34-take-a-prd-document-as-specs-input-and-its-split-as-advice.md",
+          "sha256": "18be9f978534e5c0fc2b72a19e7bdffbd6b49a27afccc534db60799a7bcb80e7"
+        },
+        {
+          "path": "docs/adr/35-inspect-what-changed-between-the-failing-and-the-passing-run.md",
+          "sha256": "a9d31929577d4e11d68c76d29cd64dc69de8dd2c261f5c9852e613bc4b60f56f"
+        },
+        {
+          "path": "docs/adr/36-record-what-activation-fixed-in-the-progress-file.md",
+          "sha256": "92430fceadfdff062c3bdc77319bd0647d87365e6ca6fe3450ac762fa5bf19d1"
+        },
+        {
+          "path": "docs/adr/37-compare-the-progress-file-before-writing-it.md",
+          "sha256": "89b706f7cb59a6ba13b92e73ca6f0c57793d40881eaa02abfd44774c7c19039e"
+        },
+        {
+          "path": "docs/adr/38-put-back-a-save-that-fails-midway.md",
+          "sha256": "8cee6dd29d7a97e74e12dde333ae47ad01afdd993215406d59b74109f1096e7b"
+        },
+        {
+          "path": "docs/adr/39-key-specrun-state-by-the-repository-path.md",
+          "sha256": "d2e20ca7b854c3958fc04627657e0fc11a9ef610bb88fd445aaaec430c21571e"
+        },
+        {
+          "path": "docs/adr/40-ask-of-every-check-whether-a-wrong-implementation-passes-it.md",
+          "sha256": "b8909c3b37a9391b177ca029bb604c939114433f62e88579ff8e5dcd9b4e53ad"
+        },
+        {
+          "path": "docs/adr/41-check-the-evidence-of-every-package-at-a-landing.md",
+          "sha256": "b14ebe1d75ab25fadf34c819655ad5f4da7f353f9421dcacf21c3b00e749f82f"
+        },
+        {
+          "path": "docs/adr/42-record-the-checks-the-gate-cannot-run-where-they-run.md",
+          "sha256": "9f246b68dcba186a0ebcfb09086d74996c3a6ff640db2adaecb6f31f7c5d6e6b"
+        },
+        {
+          "path": "docs/adr/43-review-adversarially-by-default.md",
+          "sha256": "3b3593f2c5f6f7b8b3e0f68c6af45f77a559b2faca3584f4332aba077bccd4fa"
+        },
+        {
+          "path": "docs/adr/44-never-choose-a-superseded-package-as-the-next.md",
+          "sha256": "4e4d0d67fcbbaa449c34d0719fe6cfe934a7d22075dced54fab8fa1fecdff1fe"
+        },
+        {
+          "path": "docs/adr/45-review-a-finished-branch-in-a-session-that-did-not-write-it.md",
+          "sha256": "0ee8398557486330351c198997cf934abbc6c1522c5bcc451149b08d4b6a3f0b"
+        },
+        {
+          "path": "docs/api.md",
+          "sha256": "4e734bb8c563d52336c760aed92e299a2842cec2f65fe7bf7854420ff917ff0f"
+        },
+        {
+          "path": "docs/architecture.md",
+          "sha256": "5d4b3e3797f9708312c9becbbd40de5e1d4b0c4da26d5a26288f72f9615e5027"
+        },
+        {
+          "path": "docs/cli.md",
+          "sha256": "f5944e5e93269e1f3315812bdc4251558fa1059af6929233b99263f5e4a2e9a1"
+        },
+        {
+          "path": "docs/configuration.md",
+          "sha256": "67acd6ff75ca8ff66a5634a5046856d158f2c2ced1286c6e4299fb393217c174"
+        },
+        {
+          "path": "docs/controller.md",
+          "sha256": "fa6fa2a4ad94055605e9793d5cbdaefb460b1133d71609dcd468d8c8e39fc72e"
+        },
+        {
+          "path": "docs/generated/afspec.txt",
+          "sha256": "107de17bcfb52532f68b0dee3eb8729edb8f02e67c5b33a66d61f2ce65fbcfcb"
+        },
+        {
+          "path": "docs/generated/cmd/spec.txt",
+          "sha256": "0cf6ad04d8c989c95d5b05b173455520e8e77266745747c19366a03889a95e7b"
+        },
+        {
+          "path": "docs/generated/cmd/speca.txt",
+          "sha256": "c9f39ec495992918b3e9d07461c6c3f4f3280254f786fa49667c634680c2fc57"
+        },
+        {
+          "path": "docs/generated/cmd/specp.txt",
+          "sha256": "8f21e92194cbebd0a705ade918a706211a62ba0eef0bbe21d7cc8ef30c2e08b2"
+        },
+        {
+          "path": "docs/generated/cmd/specr.txt",
+          "sha256": "3d8af18209582739ed94282388d37caaee0bc3c852fc143c9669c836e7b2159e"
+        },
+        {
+          "path": "docs/generated/cmd/specrun.txt",
+          "sha256": "54192f42a5430f812af1891a2d7f35e3529116f0f0a91dc9cc76477de39c83b7"
+        },
+        {
+          "path": "docs/generated/envelope.txt",
+          "sha256": "56e9259457454b1af2b22d273911a55edab4ad878f8e3b96054924b227cfa25a"
+        },
+        {
+          "path": "docs/generated/prddoc.txt",
+          "sha256": "32147afc252e65058020ae2e2a2ce4c839291688d9963dde5cb4095f2a91bdad"
+        },
+        {
+          "path": "docs/generated/spec.txt",
+          "sha256": "656236e6b77674273a4d1a2ab20c8deb8a03405ca9f454f7ffd7c00bab003bdf"
+        },
+        {
+          "path": "docs/generated/specgen.txt",
+          "sha256": "f524244696530ed69512412f8a8ee1426500089d9dfd1b809278f14edda66811"
+        },
+        {
+          "path": "docs/open-items.md",
+          "sha256": "2f2ebc94cddc8c63cfdb38f190eaf9acf9bd76d13a04f7052c5710190290c80a"
+        },
+        {
+          "path": "docs/specrun.md",
+          "sha256": "45caeb55123fca6452092590f5e6d175fc5418e1c8604f7bfd7347a3fd2460e7"
+        },
+        {
+          "path": "internal/specrun/ledger.go",
+          "sha256": "17d2bfabd2f9f59f2f1b79e0f6d35e09ceb8efda5830bc9561af23a6c0e60ea8"
+        },
+        {
+          "path": "internal/specrun/ledger_test.go",
+          "sha256": "fd5e0e00c20a36e45579632106d9a7a426a3feaa39133a20bb5aef019ac12815"
+        },
+        {
+          "path": "internal/specrun/main_test.go",
+          "sha256": "8e3c17d413f2fe3fffc1866bc1b83e607bc2e9cec763f8c2414e4b81c051c77f"
+        },
+        {
+          "path": "internal/specrun/review.go",
+          "sha256": "e9810700cd421b9db798a31f3233d03c25ff4201f86553041615a14c55f34836"
+        },
+        {
+          "path": "internal/specrun/session.go",
+          "sha256": "6d8dbde8b0d9bb04d0df92c42aa9f49af2ab524e3e62129cc23156570c012f03"
+        },
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "add209a9481f0a42edd35093839eb3125d7c60deb81ea8695b671a16dc70984f"
+        },
+        {
+          "path": "internal/specrun/testdata/fakeclaude/main.go",
+          "sha256": "9968feb22d884c304d2fadc1a8b7c00fa680966aa0e0e557bc500f3da7a661f9"
+        },
+        {
+          "path": "internal/specrun/testdata/stream-sample.jsonl",
+          "sha256": "7a1b21dfb3f17a6d5a0eb0707ec5a8d4ab34235ee173757b3cff2316d00eb70d"
+        },
+        {
+          "path": "specification/schemas/specrun-ledger.v1.json",
+          "sha256": "6f35c523c3185320c53f856c9a199479cf62664eba30a3c390df1a9331073d91"
+        }
+      ]
     },
     {
       "id": 6,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestMain_FilesTheIssuesAndTheTrailerOfALandedPackage",
+              "passed": {
+                "at": "2026-12-22T03:42:30Z",
+                "tree": "114566ae81ae3543f925fd2ad716b5fd4e95c0f9"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/main_test.go",
+              "red": "8e3c17d413f2fe3fffc1866bc1b83e607bc2e9cec763f8c2414e4b81c051c77f"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -22,9 +22,9 @@ type runTrailer struct {
 // readTrailer reads the AF-Run trailer of the commit at HEAD, the merge
 // commit at the tip of the base branch. It warns trailer_missing, naming the
 // commit, when there is none or its value is not one JSON object.
-func (r *run) readTrailer() (runTrailer, bool) {
+func (r *run) readTrailer(commit string) (runTrailer, bool) {
 	// The commit and its trailer in one git process.
-	out, err := gitOutput(r.root, "log", "-1", "--format=%H%n%(trailers:key=AF-Run,valueonly,unfold)", "HEAD")
+	out, err := gitOutput(r.root, "log", "-1", "--format=%H%n%(trailers:key=AF-Run,valueonly,unfold)", commit)
 	commit, value, _ := strings.Cut(out, "\n")
 	var t runTrailer
 	value = strings.TrimSpace(value)

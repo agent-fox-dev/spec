@@ -49,7 +49,8 @@ type Diagnosis struct {
 	WorkBranch *WorkBranch `json:"work_branch,omitempty"`
 }
 
-// WorkBranch is the feature branch of a package, as af-impl names it.
+// WorkBranch is the work branch of a package, specrun/<NN_name>, which its
+// implementing session works on and specrun lands.
 type WorkBranch struct {
 	Name string `json:"name"`
 	// Exists says whether the branch exists here; the rest is absent when not.
@@ -129,7 +130,7 @@ func (r *run) diagnose(step *runningStep) *Diagnosis {
 		d.BaseLastMove = lastMove(r.root, r.base)
 	}
 	if step != nil && step.Kind == kindImplement && step.SpecDir != "" {
-		d.WorkBranch = r.workBranch(step.SpecDir, d.BaseHead)
+		d.WorkBranch = r.workBranch(step.SpecDir, d.BaseHead, step.Head)
 	}
 	d.Cause = d.cause(step)
 	return d
@@ -233,30 +234,33 @@ func continueWith(d *Diagnosis, step *runningStep) string {
 	}
 	w := d.WorkBranch
 	switch {
+	case step.Phase != "" && step.Phase != phaseImplement && w != nil:
+		return fmt.Sprintf("take up %s again: specrun continues the step at its %s phase, round %d, on %s", step.Subject, step.Phase, step.Round, w.Name)
 	case w == nil || !w.Exists:
 		return fmt.Sprintf("run %s again from its first task", step.Subject)
 	case !w.Merged && w.TasksDone == w.TasksTotal:
-		return fmt.Sprintf("take up %s again: af-impl continues %s, finds every task done, and goes on to conformance and the merge", step.Subject, w.Name)
+		return fmt.Sprintf("take up %s again: specrun continues the step on %s, where af-impl finds every task done and goes on to conformance, and then reviews and lands it", step.Subject, w.Name)
 	default:
-		return fmt.Sprintf("take up %s again: af-impl continues %s from its first open task", step.Subject, w.Name)
+		return fmt.Sprintf("take up %s again: specrun continues the step on %s, where af-impl goes on from its first open task", step.Subject, w.Name)
 	}
 }
 
-// workBranch reads the package's feature branch: whether it exists, is
+// workBranch reads the package's work branch: whether it exists, is
 // pushed and merged, and how many of its tasks are done on it, from the
-// progress file the branch holds.
-func (r *run) workBranch(specDir, baseHead string) *WorkBranch {
+// progress file the branch holds. A branch still at start, the commit the
+// step started from, holds nothing of its own to be merged.
+func (r *run) workBranch(specDir, baseHead, start string) *WorkBranch {
 	spec, err := afspec.LoadSpec(filepath.Join(r.root, filepath.FromSlash(specDir)))
 	if err != nil {
 		return nil
 	}
-	w := &WorkBranch{Name: "feature/" + spec.SpecID + "-" + spec.SpecName}
+	w := &WorkBranch{Name: workPrefix + filepath.Base(specDir)}
 	if w.Head = commitOf(r.root, "refs/heads/"+w.Name); w.Head == "" {
 		return w
 	}
 	w.Exists = true
 	w.Pushed = commitOf(r.root, "refs/remotes/origin/"+w.Name) == w.Head
-	w.Merged = baseHead != "" && isAncestor(r.root, w.Head, baseHead)
+	w.Merged = baseHead != "" && w.Head != start && isAncestor(r.root, w.Head, baseHead)
 	spec.Progress = nil
 	if b, err := gitOutput(r.root, "show", w.Name+":"+specDir+"/"+afspec.ProgressFileName); err == nil {
 		var p afspec.ProgressV3Json
@@ -370,10 +374,10 @@ func sessionReport(final string, n int) string {
 }
 
 // watchBase watches the base branch while a session runs, and warns as soon
-// as it stops holding the commit the session started from: a session cannot
-// land on a base branch that was rewritten under it, and finds out only at
-// its merge, hours later. A person warned at once can put the branch back
-// before then. The returned function ends the watch and keeps its warnings.
+// as it stops holding the commit the session started from: specrun cannot
+// land the step on a base branch that was rewritten under it, and finds out
+// only at the landing, hours later. A person warned at once can put the
+// branch back before then. The returned function ends the watch and keeps its warnings.
 func (r *run) watchBase(ctx context.Context, subject string) func() {
 	every := r.host.baseWatch
 	start := ""
@@ -410,7 +414,7 @@ func (r *run) watchBase(ctx context.Context, subject string) func() {
 			if now == "" {
 				what = "was deleted"
 			}
-			msg := fmt.Sprintf("the base branch %s %s while %s runs; the session cannot land on it: put %s back (git branch -f %s origin/%s) before the session reaches its merge",
+			msg := fmt.Sprintf("the base branch %s %s while %s runs; specrun cannot land the step on it: put %s back (git branch -f %s origin/%s) before the step reaches its landing",
 				r.base, what, subject, r.base, r.base, r.base)
 			found = append(found, envelope.Warning{Code: warnBaseRewritten, Severity: envelope.SeverityHigh, Stage: "land", Message: msg})
 			fmt.Fprintf(r.stderr, "%s: warning: %s\n", tool, msg)

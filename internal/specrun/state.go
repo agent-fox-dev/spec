@@ -41,6 +41,9 @@ type state struct {
 	SinceReconcile int `json:"since_reconcile"`
 	// RepairQueue is the rest of the repairs the last reconcile queued.
 	RepairQueue []queued `json:"repair_queue,omitempty"`
+	// OwedIssues are the open items of landed packages that the forge has
+	// not yet taken as issues: the next start files them first.
+	OwedIssues []owedIssue `json:"owed_issues,omitempty"`
 }
 
 // pendingComment is a comment a label rule owes an issue.
@@ -68,6 +71,39 @@ type runningStep struct {
 	Head      string `json:"head"`
 	PID       int    `json:"pid"`
 	RunID     string `json:"run_id,omitempty"`
+	// Phase is the phase of an implement step under way, recorded before
+	// it begins, and Round the review round it belongs to; Files are the
+	// result files the step has read and writes; WorkTip is the work
+	// branch's tip the landing merges; BindingFindings is the binding count
+	// of each review so far, and ReworkItems the open items of each rework.
+	// A step written by a specrun that records no phase has none of them.
+	// Sessions are the step's sessions no ledger line has counted yet.
+	Sessions        []sessionRecord `json:"sessions,omitempty"`
+	Phase           string          `json:"phase,omitempty"`
+	Round           int             `json:"round,omitempty"`
+	Files           *stepFiles      `json:"files,omitempty"`
+	WorkTip         string          `json:"work_tip,omitempty"`
+	BindingFindings []int           `json:"binding_findings,omitempty"`
+	ReworkItems     [][]openItem    `json:"rework_items,omitempty"`
+}
+
+// sessionRecord is a session of an implement step: its kind (implement,
+// review or rework), the file its stream went to, and its minutes by the
+// clock.
+type sessionRecord struct {
+	Kind    string  `json:"kind"`
+	Stream  string  `json:"stream"`
+	Minutes float64 `json:"minutes"`
+}
+
+// stepFiles are the result files of an implement step: the implementing
+// session's result, the round's review result, and the findings and result
+// of the round's rework.
+type stepFiles struct {
+	Result       string `json:"result,omitempty"`
+	ReviewResult string `json:"review_result,omitempty"`
+	Findings     string `json:"findings,omitempty"`
+	ReworkResult string `json:"rework_result,omitempty"`
 }
 
 // repoKey names a repository in the state and cache directories: its
@@ -231,6 +267,10 @@ func (r *run) resume() (*afspec.NextPackage, *Stopped) {
 		r.saveState()
 		return nil, nil
 	}
+	// A step that records its phase is taken up there.
+	if run.Kind == kindImplement && run.Phase != "" {
+		return &afspec.NextPackage{Dir: run.SpecDir, Spec: spec}, nil
+	}
 	if len(spec.OpenTasks()) == 0 && r.movedPast(run.Head) {
 		var check evidenceCheck
 		reason, detail := r.droppedTasks(run.SpecDir)
@@ -254,7 +294,7 @@ func (r *run) resume() (*afspec.NextPackage, *Stopped) {
 		line := ledgerLine{Kind: run.Kind, Subject: run.Subject, StartedAt: run.StartedAt,
 			EndedAt: ended.Format(time.RFC3339), WallMinutes: minutes, Outcome: outcomeLanded, ResumedFrom: run.RunID}
 		line.withEvidence(check)
-		if t, ok := r.readTrailer(); ok {
+		if t, ok := r.readTrailer("HEAD"); ok {
 			line.Gate, line.OpenItems = t.Gate, t.OpenItems
 		}
 		r.record(line)

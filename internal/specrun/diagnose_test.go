@@ -10,11 +10,11 @@ import (
 )
 
 // rewrittenBase is the plan of a session that finishes the package on its
-// branch and pushes it while someone replaces main with an unrelated commit,
-// so that the session cannot merge; it says so, and stops.
+// work branch and pushes it while someone replaces main with an unrelated
+// commit, so that specrun cannot land it.
 func rewrittenBase() map[string]any {
-	return map[string]any{"events": 1, "actions": []string{"branch", "done", "push", "rewrite_base"},
-		"result": "01_a is finished and pushed on feature/01-a, but it is not merged.\nmain no longer shares history with origin/main.\n\nDetails follow."}
+	return map[string]any{"events": 1, "actions": []string{"done", "push", "rewrite_base"}, "writes": map[string]any{},
+		"result": "01_a is finished and pushed on specrun/01_a.\nIts result is written.\n\nDetails follow."}
 }
 
 // A step that stops on a landing check is explained from the repository:
@@ -35,28 +35,29 @@ func TestDiagnose_ExplainsAStoppedStepAndHowToContinue(t *testing.T) {
 				t.Errorf("diagnosis %+v, work branch %+v", d, w)
 			}
 		}, []string{"the base branch main was rewritten during the step", "no history shared with origin/main",
-			"01_a is finished on feature/01-a", "pushed) but not merged into main"},
+			"01_a is finished on specrun/01_a", "pushed) but not merged into main"},
 			[]string{"git branch -f main origin/main", "specrun"}},
-		"a package left with one task done": {map[string]any{"events": 1, "actions": []string{"branch", "done_one"}}, func(t *testing.T, d *Diagnosis) {
+		"a package left with one task done": {map[string]any{"events": 1, "actions": []string{"done_one"}}, func(t *testing.T, d *Diagnosis) {
 			if w := d.WorkBranch; d.BaseSinceStart != "unchanged" || d.BaseVsOrigin != "same" || w == nil || w.TasksDone != 1 || w.TasksTotal < 2 || w.Pushed {
 				t.Errorf("diagnosis %+v, work branch %+v", d, d.WorkBranch)
 			}
-		}, []string{"01_a has 1 of", "tasks done on feature/01-a"}, []string{"specrun"}},
-		"a merge that leaves an untracked file": {map[string]any{"events": 1, "actions": []string{"land", "dirty"}}, func(t *testing.T, d *Diagnosis) {
-			if d.Clean || !slices.Equal(d.Uncommitted, []string{"stray.txt"}) || d.BaseSinceStart != "advanced" || !d.WorkBranch.Merged {
-				t.Errorf("diagnosis %+v", d)
+		}, []string{"01_a has 1 of", "tasks done on specrun/01_a"}, []string{"specrun"}},
+		"a session left on main with an untracked file": {map[string]any{"events": 1, "actions": []string{"done", "push", "switch_main", "dirty"}, "writes": map[string]any{}}, func(t *testing.T, d *Diagnosis) {
+			if d.Clean || d.Branch != "main" || !slices.Equal(d.Uncommitted, []string{"stray.txt"}) || d.BaseSinceStart != "unchanged" ||
+				!d.WorkBranch.Pushed || d.WorkBranch.Merged {
+				t.Errorf("diagnosis %+v, work branch %+v", d, d.WorkBranch)
 			}
 		}, []string{"the working tree on main has uncommitted changes (stray.txt)"}, []string{"git status", "specrun"}},
-		"a task left unfinished in the working tree": {map[string]any{"events": 1, "actions": []string{"branch", "done_one", "dirty"}}, func(t *testing.T, d *Diagnosis) {
-			if d.Clean || d.Branch != "feature/01-a" || !slices.Equal(d.Uncommitted, []string{"stray.txt"}) {
+		"a task left unfinished in the working tree": {map[string]any{"events": 1, "actions": []string{"done_one", "dirty"}}, func(t *testing.T, d *Diagnosis) {
+			if d.Clean || d.Branch != "specrun/01_a" || !slices.Equal(d.Uncommitted, []string{"stray.txt"}) {
 				t.Errorf("diagnosis %+v", d)
 			}
-		}, []string{"the working tree on feature/01-a has uncommitted changes (stray.txt)"}, []string{"git stash push --include-untracked", "specrun"}},
+		}, []string{"the working tree on specrun/01_a has uncommitted changes (stray.txt)"}, []string{"git stash push --include-untracked", "specrun"}},
 		"a session that does nothing": {map[string]any{"events": 1}, func(t *testing.T, d *Diagnosis) {
-			if d.WorkBranch == nil || d.WorkBranch.Exists {
-				t.Errorf("work branch %+v; want one that does not exist", d.WorkBranch)
+			if w := d.WorkBranch; w == nil || !w.Exists || w.TasksDone != 0 || w.Pushed {
+				t.Errorf("work branch %+v; want the one specrun made, with nothing done and nothing pushed", d.WorkBranch)
 			}
-		}, []string{"there is no branch feature/01-a"}, []string{"specrun"}},
+		}, []string{"01_a has 0 of", "tasks done on specrun/01_a"}, []string{"specrun"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -102,11 +103,12 @@ func TestDiagnose_ExplainsAStoppedStepAndHowToContinue(t *testing.T) {
 
 // Doing what the recovery says continues the stopped step: a dry run first
 // names the step it takes up and why it stopped, and once main is back on
-// origin's, the next start lands the package from its branch.
+// origin's, the next start lands the package from its work branch at the
+// landing it stopped in, without a session.
 func TestDiagnose_FollowingTheRecoveryContinuesTheStep(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
-	f.plan(t, rewrittenBase(), map[string]any{"events": 1, "actions": []string{"checkout", "merge"}, "trailer": minimalTrailer})
+	f.plan(t, rewrittenBase(), implementing(0, map[string]any{}))
 	env, code, _ := runMain(t)
 	if code != 1 || env.Result.Recovery == nil {
 		t.Fatalf("code %d, result %+v; want a stop with a recovery", code, env.Result)
@@ -118,7 +120,7 @@ func TestDiagnose_FollowingTheRecoveryContinuesTheStep(t *testing.T) {
 		dry.Result.Diagnosis == nil || !strings.Contains(dry.Summary, "was rewritten") {
 		t.Fatalf("dry run: code %d, summary %q, next step %+v; want it to take up 01_a again, saying why", code, dry.Summary, n)
 	}
-	if len(f.starts(t)) != 1 {
+	if len(f.starts(t)) != 2 {
 		t.Fatal("the dry run started a session")
 	}
 
@@ -136,21 +138,21 @@ func TestDiagnose_FollowingTheRecoveryContinuesTheStep(t *testing.T) {
 	if code != 0 || !slices.Equal(env.Result.Landed, []string{"01_a"}) || !env.Result.AllDone {
 		t.Fatalf("after the recovery: code %d, result %+v, error %+v\n%s", code, env.Result, env.Error, stderr)
 	}
-	if got := specDirs(f.starts(t)); !slices.Equal(got, []string{".specs/01_a", ".specs/01_a"}) {
-		t.Errorf("sessions %v; want 01_a taken up again", got)
+	if got := modes(f.starts(t)); !slices.Equal(got[:min(2, len(got))], []string{"implement", "review"}) || slices.Contains(got[2:], "implement") {
+		t.Errorf("sessions %v; want 01_a's landing taken up without its sessions again", got)
 	}
 }
 
 // While a session runs, a base branch that stops holding the commit the
 // session started from is warned about at once, not hours later at the
-// merge; a base branch the session only moves forward is not.
+// landing; a base branch left alone is not.
 func TestDiagnose_WarnsWhileASessionRunsWhenTheBaseIsRewritten(t *testing.T) {
 	for name, tc := range map[string]struct {
 		plan map[string]any
 		warn bool
 	}{
-		"main rewritten":   {rewrittenBase(), true},
-		"main merged into": {map[string]any{"events": 1, "actions": []string{"land"}, "trailer": minimalTrailer}, false},
+		"main rewritten":  {rewrittenBase(), true},
+		"main left alone": {land(0), false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -185,7 +187,7 @@ func TestDiagnose_WarnsWhileASessionRunsWhenTheBaseIsRewritten(t *testing.T) {
 func TestDiagnose_AStartOnAnUncleanTreeSaysHowToSetTheChangesAside(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
-	f.plan(t, map[string]any{"events": 1, "actions": []string{"branch", "done_one", "dirty"}}, land(0))
+	f.plan(t, map[string]any{"events": 1, "actions": []string{"done_one", "dirty"}}, land(0))
 	if _, code, _ := runMain(t); code != 1 {
 		t.Fatalf("code %d; want the step to stop", code)
 	}
@@ -195,7 +197,7 @@ func TestDiagnose_AStartOnAnUncleanTreeSaysHowToSetTheChangesAside(t *testing.T)
 		!strings.Contains(env.Error.Message, "01_a has 1 of") || len(rec) != 2 || rec[0].Run != "git stash push --include-untracked" {
 		t.Fatalf("code %d, error %+v, recovery %+v; want a preflight stop naming the step's branch and the stash first\n%s", code, env.Error, rec, stderr)
 	}
-	if len(f.starts(t)) != 1 || git(t, f.root, "branch", "--show-current") != "feature/01-a" {
+	if len(f.starts(t)) != 1 || git(t, f.root, "branch", "--show-current") != "specrun/01_a" {
 		t.Fatal("the start changed something: a session started or the branch moved")
 	}
 	git(t, f.root, "stash", "push", "--include-untracked")

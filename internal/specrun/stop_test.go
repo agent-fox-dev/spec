@@ -82,9 +82,9 @@ func TestStop_TheNextStartChecksTheLastLandedPackageAgain(t *testing.T) {
 			first := lastStop
 			env, code, _ := runMain(t)
 			s := env.Result.Stopped
-			if code != 1 || s == nil || len(f.starts(t)) != 1 || first == nil || s.Reason != first.Reason || s.Step != first.Step ||
+			if code != 1 || s == nil || len(f.starts(t)) != 2 || first == nil || s.Reason != first.Reason || s.Step != first.Step ||
 				s.Kind != first.Kind || s.Subject != first.Subject || len(s.Issues) != 1 || s.Issues[0] != first.Issues[0] {
-				t.Fatalf("the second call: code %d, stopped %+v, %d sessions; want the first stop %+v again and no session", code, s, len(f.starts(t)), first)
+				t.Fatalf("the second call: code %d, stopped %+v, %d sessions; want the first stop %+v again and no session after the first step's two", code, s, len(f.starts(t)), first)
 			}
 			tc.act(f, n)
 			if _, code, stderr := runMain(t, append([]string{"--max", "1"}, tc.flags...)...); code != 0 {

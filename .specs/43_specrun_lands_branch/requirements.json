@@ -194,6 +194,8 @@
         },
         {
           "id": "REQ-3.3",
+          "amends": ["37:REQ-4.2", "37:REQ-4.3", "39:REQ-2.2", "39:REQ-2.3", "40:REQ-3.5"],
+          "amends_reason": "A full gate or evidence check that fails on the merged tree is now a binding finding the work branch's rework answers, not a stop: with no round left the loop stops with reason review unresolved, the faults in the finding's text, environment tests still left out. The tests of the earlier stop were renamed for the new behaviour.",
           "pattern": "unwanted",
           "condition": "on the merged tree the full gate's verdict is not `pass`, or the evidence check's verdict is `fail`, or `not_run` while a package requires evidence",
           "action": "reset the base branch to the commit it had before the merge, check out the work branch at origin's tip, send a rework one binding finding of source `gate` whose `output` holds the failing command's `tail`, the evidence check's faults one per line, or the reason a check did not run, count it as a round, and review again after the rework",

@@ -111,6 +111,20 @@ type Stopped struct {
 	// Log the file that holds all of it; absent when it said nothing.
 	SessionReport string `json:"session_report,omitempty"`
 	Log           string `json:"log,omitempty"`
+	// Findings are what a review left unresolved: the binding findings of
+	// the last review, the findings a rework failed, or the finding of a
+	// merge that conflicted or a merged tree that failed its checks.
+	Findings []StopFinding `json:"findings,omitempty"`
+	// Branch is the work branch a review left unresolved, which origin
+	// keeps.
+	Branch string `json:"branch,omitempty"`
+}
+
+// StopFinding is one finding a stop names.
+type StopFinding struct {
+	ID        string `json:"id"`
+	Criterion string `json:"criterion,omitempty"`
+	Text      string `json:"text"`
 }
 
 // StopIssue is an open defect the stop rule names.
@@ -437,6 +451,9 @@ func (r *run) loop() int {
 		if stop != nil {
 			return r.stop(stop)
 		}
+		if stop := r.fileOwedAtStart(); stop != nil {
+			return r.stop(stop)
+		}
 		if stop := r.recheckLabels(); stop != nil {
 			return r.stop(stop)
 		}
@@ -609,7 +626,7 @@ func stopStage(reason string) string {
 	if strings.HasPrefix(reason, reasonSessionError) || strings.HasPrefix(reason, reasonAPIError) {
 		return "session"
 	}
-	if strings.HasPrefix(reason, "serious defects:") {
+	if strings.HasPrefix(reason, "serious defects:") || strings.HasPrefix(reason, reasonIssuesOwed) {
 		return "forge"
 	}
 	for _, rule := range []string{ruleIncompleteLabels, ruleAwaitsFinished, ruleAdoptionUnsettled, ruleDeviationAccepted, ruleDeviationRejected, "reconcile:"} {
@@ -670,7 +687,7 @@ func (r *run) syncBase() (string, *envelope.ErrorInfo) {
 			return "", r.baseFailure("the base branch %s could not be checked out: %v", r.base, err)
 		}
 	}
-	if _, err := gitOutput(r.root, "pull", "--quiet", "--ff-only", "origin", r.base); err != nil {
+	if _, err := gitOutput(r.root, "pull", "--quiet", "--ff-only", "origin", r.base); err != nil && !r.landingCutShort() {
 		// The repository is left as it was found.
 		if was != "" && was != r.base {
 			_, _ = gitOutput(r.root, "switch", "--quiet", was)
@@ -682,6 +699,15 @@ func (r *run) syncBase() (string, *envelope.ErrorInfo) {
 		return "", failure("preflight", "input", "%v", err)
 	}
 	return head, nil
+}
+
+// landingCutShort reports whether the state keeps an implement step cut
+// short at its landing: the base branch may hold its merge, unchecked and
+// unpushed, while origin's moved on, and taking the landing up puts it back
+// on origin's.
+func (r *run) landingCutShort() bool {
+	run := r.state.Running
+	return run != nil && run.Kind == kindImplement && run.Phase == phaseLand
 }
 
 // baseFailure is the preflight's failure to make the base branch ready,
@@ -700,9 +726,10 @@ func (r *run) baseFailure(format string, args ...any) *envelope.ErrorInfo {
 	return f
 }
 
-// implement runs the step that implements the package next: one session,
-// its stream and final message saved, then the landing checks, and the
-// step's ledger line. It returns the stop, or nil when the package landed.
+// implement runs the step that implements the package next: the
+// implementing session on the package's work branch, its review by a session
+// of its own, and the landing, which specrun does itself; then the step's
+// ledger line. It returns the stop, or nil when the package landed.
 func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	earlier, _ := readLedger(r.logDir)
 	subject := filepath.Base(next.Dir)
@@ -715,43 +742,29 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: why}
 	}
 	started := r.host.now().UTC().Truncate(time.Second)
-	r.startStep(kindImplement, next, before, started)
-
-	// Nobody watches a package session, so af-impl gives each task a
-	// fresh context instead of one that grows with the package.
-	o, reason := r.runSession(step, "/af-impl "+next.Dir+" --unattended")
-	if reason == "" {
-		reason = o.explain(r.landed(filepath.Join(r.root, filepath.FromSlash(next.Dir)), before))
-	}
-	// A package that passed the landing checks is landed only once what it
-	// dropped is accounted for and the evidence of every package holds on the
-	// base branch.
-	var check evidenceCheck
-	detail := ""
-	if reason == "" {
-		reason, detail = r.droppedTasks(next.Dir)
-	}
-	if reason == "" {
-		check = r.verifyEvidence()
-		reason, detail = check.reason, check.detail
-	}
-
-	ended := r.host.now().UTC().Truncate(time.Second)
-	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),
-		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
-		ClaudeSessionID: o.sessionID}
+	st, resumedFrom := r.beginStep(next, step, before, started)
+	reason, detail, check := r.runPackage(st)
+	line := r.stepLine(st, started, resumedFrom)
 	line.withEvidence(check)
 	short := ""
-	var labelErr error
+	var labelErr, issuesErr error
 	var serious []StopIssue
 	switch reason {
 	case "":
-		if t, ok := r.readTrailer(); ok {
+		merge := st.merge
+		if merge == "" {
+			merge = "HEAD"
+		}
+		if t, ok := r.readTrailer(merge); ok {
 			line.Gate, line.OpenItems = t.Gate, t.OpenItems
 			short = trailerSummary(t)
 		}
-		serious, labelErr = r.afterLanding(next.Dir)
-		line.Issues = serious
+		// The open items were owed their issues the moment the package
+		// landed: kept in the state, they survive a forge that refuses.
+		if issuesErr = r.fileOwed(); issuesErr == nil {
+			serious, labelErr = r.afterLanding(next.Dir)
+			line.Issues = serious
+		}
 	case reasonStalled:
 		line.Outcome = outcomeStalled
 	default:
@@ -761,7 +774,14 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	if reason != "" {
 		r.releaseStep()
 		fmt.Fprintf(r.stderr, "%s: %s %s in %.1f min: %s\n", tool, step, line.Outcome, line.WallMinutes, withDetail(reason, detail))
-		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason, Detail: detail}
+		s := &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason, Detail: detail}
+		if reason == reasonUnresolved {
+			s.Branch = st.branch
+			for _, f := range st.unresolved {
+				s.Findings = append(s.Findings, StopFinding{ID: f.ID, Criterion: f.Criterion, Text: f.Text})
+			}
+		}
+		return s
 	}
 	r.finishStep(kindImplement, subject)
 	r.result.Landed = append(r.result.Landed, subject)
@@ -769,6 +789,14 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	if median, slow := slowerThanUsual(earlier, line.WallMinutes); slow {
 		fmt.Fprintf(r.stderr, "%s: warning: %s took %.1f min, more than twice the median of %.1f min of the packages landed before it\n",
 			tool, subject, line.WallMinutes, median)
+	}
+	if issuesErr != nil {
+		// The label rules wait for the issues they judge.
+		r.state.LabelCheck = next.Dir
+		r.saveState()
+		reason := owedReason(r, issuesErr)
+		fmt.Fprintf(r.stderr, "%s: %s: %s\n", tool, step, reason)
+		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason}
 	}
 	if labelErr != nil {
 		reason := labelErr.Error()
@@ -789,6 +817,43 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 		return s
 	}
 	return nil
+}
+
+// beginStep is the implement step of the package, recorded as running: the
+// step an earlier run cut short goes on at its phase, as this run's from
+// here, with the run it was taken up from; any other starts.
+func (r *run) beginStep(next *afspec.NextPackage, step, before string, started time.Time) (*pkgStep, string) {
+	st := r.newPkgStep(next.Dir, step)
+	run := r.state.Running
+	if run == nil || run.Kind != kindImplement || run.SpecDir != next.Dir || run.Phase == "" {
+		r.startStep(kindImplement, next, before, started)
+		return st, ""
+	}
+	st.takeUp(run)
+	from := run.RunID
+	// The ledger line times this run's part of the step.
+	run.StartedAt = started.Format(time.RFC3339)
+	run.Head, run.PID, run.RunID = before, os.Getpid(), r.runID
+	r.saveState()
+	fmt.Fprintf(r.stderr, "%s: %s taken up at its %s phase\n", tool, st.subject, st.phase)
+	return st, from
+}
+
+// stepLine is the ledger line of the step that ended now, landed until the
+// caller says otherwise: its times, its reviews and reworks, and what each
+// of its sessions spent, which no later line counts again.
+func (r *run) stepLine(st *pkgStep, started time.Time, resumedFrom string) ledgerLine {
+	ended := r.host.now().UTC().Truncate(time.Second)
+	reviews, reworks := len(st.binding), st.reworks
+	line := ledgerLine{Kind: kindImplement, Subject: st.subject, StartedAt: started.Format(time.RFC3339),
+		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
+		ClaudeSessionID: st.sessionID, ResumedFrom: resumedFrom,
+		ReviewRounds: &reviews, BindingFindings: st.binding, ReworkRounds: &reworks, Sessions: r.measured(st)}
+	if run := r.state.Running; run != nil {
+		run.Sessions = nil
+		r.saveState()
+	}
+	return line
 }
 
 // afterLanding applies the label rules for the package in specDir, which

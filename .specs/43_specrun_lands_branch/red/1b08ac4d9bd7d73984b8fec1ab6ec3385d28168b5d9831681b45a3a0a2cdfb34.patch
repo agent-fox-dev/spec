@@ -1,0 +1,1141 @@
+diff --git a/internal/specrun/helpers_test.go b/internal/specrun/helpers_test.go
+index 843b670..2cb9c72 100644
+--- a/internal/specrun/helpers_test.go
++++ b/internal/specrun/helpers_test.go
+@@ -121,9 +121,14 @@ func TestMain(m *testing.M) {
+ 		_ = os.Setenv("HOME", home)
+ 		// No git a test starts runs maintenance or gc in the background:
+ 		// they cost processes and repositories this small never need them.
+-		for k, v := range map[string]string{"GIT_CONFIG_COUNT": "2",
++		// specrun commits its merges with the identity the user's git
++		// configuration gives, which the empty HOME does not hold.
++		for k, v := range map[string]string{"GIT_CONFIG_COUNT": "5",
+ 			"GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+-			"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0"} {
++			"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
++			"GIT_CONFIG_KEY_2": "user.name", "GIT_CONFIG_VALUE_2": "Specrun Test",
++			"GIT_CONFIG_KEY_3": "user.email", "GIT_CONFIG_VALUE_3": "specrun@example.com",
++			"GIT_CONFIG_KEY_4": "commit.gpgsign", "GIT_CONFIG_VALUE_4": "false"} {
+ 			_ = os.Setenv(k, v)
+ 		}
+ 		// A run that is given the process's own host by mistake finds no
+@@ -339,16 +344,42 @@ func (f *fixture) commit(t *testing.T, message string) string {
+ 	return git(t, f.root, "rev-parse", "HEAD")
+ }
+ 
+-// plan writes the fake claude's plan, one entry per start.
++// plan writes the fake claude's plan, one entry per implementing start.
+ func (f *fixture) plan(t *testing.T, runs ...map[string]any) {
+ 	t.Helper()
+-	b, err := json.Marshal(map[string]any{"runs": runs})
++	f.plans(t, map[string]any{"runs": runs})
++}
++
++// plans writes the fake claude's whole script: the plans of each mode.
++func (f *fixture) plans(t *testing.T, script map[string]any) {
++	t.Helper()
++	b, err := json.Marshal(script)
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+ 	writeFile(t, f.script, string(b))
+ }
+ 
++// land is the plan of an implementing session that marks every task done,
++// pushes the work branch and writes a complete result, exiting with code.
++// The review that follows has no plan, and finds nothing.
++func land(code int) map[string]any {
++	return implementing(code, map[string]any{}, "done", "push")
++}
++
++// implementing is the plan of an implementing session that does the actions
++// and writes a complete result with the members given over it, exiting with
++// code.
++func implementing(code int, writes map[string]any, actions ...string) map[string]any {
++	return map[string]any{"events": 2, "actions": actions, "result": "implemented", "exit": code, "writes": writes}
++}
++
++// untestedItem is an open item of kind untested, as a result carries it.
++func untestedItem(title string) map[string]any {
++	return map[string]any{"kind": "untested", "title": title, "missing": "a test of " + title, "why": "no seam",
++		"ids": []any{"REQ-1.1"}, "evidence": []any{"a.go:1"}, "closes": "a test of " + title}
++}
++
+ // starts is what the fake claude was started with, one entry per session.
+ func (f *fixture) starts(t *testing.T) []fakeStart {
+ 	t.Helper()
+@@ -375,22 +406,41 @@ type fakeStart struct {
+ 	Cwd    string   `json:"cwd"`
+ 	WaitMS string   `json:"wait_ms"`
+ 	Head   string   `json:"head"`
++	Branch string   `json:"branch"`
++	Mode   string   `json:"mode"`
+ 	RunID  string   `json:"run_id"`
+ }
+ 
+-// specDirs is the spec_dir each session was started for.
++// prompt is the start's prompt, the argument after -p.
++func (s fakeStart) prompt() string {
++	for i, a := range s.Argv {
++		if a == "-p" && i+1 < len(s.Argv) {
++			return s.Argv[i+1]
++		}
++	}
++	return ""
++}
++
++// specDirs is the spec_dir each implementing session was started for.
+ func specDirs(starts []fakeStart) []string {
+ 	var out []string
+ 	for _, s := range starts {
+-		for _, a := range s.Argv {
+-			if strings.HasPrefix(a, "/af-impl ") && !strings.HasPrefix(a, "/af-impl --") {
+-				out = append(out, strings.TrimSuffix(strings.TrimPrefix(a, "/af-impl "), " --unattended"))
+-			}
++		if fields := strings.Fields(s.prompt()); s.Mode == "implement" && len(fields) > 1 {
++			out = append(out, fields[1])
+ 		}
+ 	}
+ 	return out
+ }
+ 
++// modes is the mode of each session, in order.
++func modes(starts []fakeStart) []string {
++	var out []string
++	for _, s := range starts {
++		out = append(out, s.Mode)
++	}
++	return out
++}
++
+ // runMain runs specrun on the test's fixture, in its repository, and decodes
+ // its envelope.
+ func runMain(t *testing.T, argv ...string) (envelope.Envelope[*Result], int, string) {
+@@ -614,19 +664,22 @@ func processAlive(pid int) bool {
+ }
+ 
+ // prompts is each session's prompt, a reconcile's shortened to
+-// "reconcile", a package's to its spec_dir.
++// "reconcile", a package's implementing session to its spec_dir and its
++// review and rework to "review" or "rework" and its spec_dir.
+ func prompts(starts []fakeStart) []string {
+ 	var out []string
+ 	for _, s := range starts {
+-		for _, a := range s.Argv {
+-			switch {
+-			case strings.HasPrefix(a, "/af-impl --reconcile "):
+-				out = append(out, "reconcile")
+-			case strings.HasPrefix(a, "/af-impl --repair "):
+-				out = append(out, "repair "+strings.TrimPrefix(a, "/af-impl --repair "))
+-			case strings.HasPrefix(a, "/af-impl "):
+-				out = append(out, strings.TrimSuffix(strings.TrimPrefix(a, "/af-impl "), " --unattended"))
+-			}
++		a := s.prompt()
++		fields := strings.Fields(a)
++		switch {
++		case strings.HasPrefix(a, "/af-impl --reconcile "):
++			out = append(out, "reconcile")
++		case strings.HasPrefix(a, "/af-impl --repair "):
++			out = append(out, "repair "+strings.TrimPrefix(a, "/af-impl --repair "))
++		case s.Mode == "review" || s.Mode == "rework":
++			out = append(out, s.Mode+" "+fields[1])
++		case len(fields) > 1:
++			out = append(out, fields[1])
+ 		}
+ 	}
+ 	return out
+@@ -887,23 +940,74 @@ func (f *fixture) requireEvidence(t *testing.T, dir string) {
+ 
+ // fakeSpeca puts a speca first on the PATH of the fixture's specrun. Each
+ // call notes its directory, its arguments, whether a session had started by
+-// then and whether the ledger was written, on one line; then it does what
++// then, whether the ledger was written and the commit HEAD was at, on one
++// line. A call of --gate full then does what the gate's body says, which
++// passes until a test sets it with fakeGate, and every other call what
+ // body, a piece of shell, says.
+ func (f *fixture) fakeSpeca(t *testing.T, body string) {
+ 	t.Helper()
++	writeFile(t, filepath.Join(f.scratch, "speca-body"), body+"\n")
++	if !exists(filepath.Join(f.scratch, "speca-gate")) {
++		f.fakeGate(t, f.gateAnswer(t, "pass", ""))
++	}
+ 	bin := filepath.Join(f.scratch, "bin")
+ 	mustMkdir(t, bin)
+ 	script := `#!/bin/sh
+ [ -s '` + f.record + `' ] && s=after-session || s=before-session
+ [ -e '` + filepath.Join(f.logDir(), "ledger.jsonl") + `' ] && l=ledger-written || l=ledger-unwritten
+-printf '%s\t%s\t%s %s\n' "$PWD" "$*" "$s" "$l" >> '` + filepath.Join(f.scratch, "speca-calls") + `'
+-` + body + "\n"
++printf '%s\t%s\t%s %s\t%s\n' "$PWD" "$*" "$s" "$l" "$(git rev-parse HEAD 2>/dev/null)" >> '` + filepath.Join(f.scratch, "speca-calls") + `'
++case " $* " in
++*" --gate full "*) . '` + filepath.Join(f.scratch, "speca-gate") + `' ;;
++*) . '` + filepath.Join(f.scratch, "speca-body") + `' ;;
++esac
++`
+ 	if err := os.WriteFile(filepath.Join(bin, "speca"), []byte(script), 0o755); err != nil {
+ 		t.Fatal(err)
+ 	}
+ 	f.setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+ }
+ 
++// fakeGate sets what the fake speca does for a call of --gate full: body, a
++// piece of shell.
++func (f *fixture) fakeGate(t *testing.T, body string) {
++	t.Helper()
++	writeFile(t, filepath.Join(f.scratch, "speca-gate"), body+"\n")
++}
++
++// gateAnswer is the body of a fake speca that answers a full gate with the
++// verdict, a failing command's tail or a not_run's reason, and exits 0.
++func (f *fixture) gateAnswer(t *testing.T, verdict, detail string) string {
++	t.Helper()
++	gate := map[string]any{"level": "full", "verdict": verdict, "clean_env": false, "commands": []any{}, "seconds": 0.1}
++	switch verdict {
++	case "fail":
++		gate["commands"] = []any{map[string]any{"name": "all_tests", "exit_code": 1, "seconds": 0.1, "tail": detail}}
++	case "not_run":
++		gate["reason"] = detail
++	}
++	b, err := json.Marshal(map[string]any{"tool": "speca", "ok": true, "exit_code": 0, "result": map[string]any{"gate": gate}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	out := filepath.Join(f.scratch, "speca-gate-"+verdict+".json")
++	writeFile(t, out, string(b))
++	return fmt.Sprintf("cat '%s'\nexit 0", out)
++}
++
++// specaHeads are the commit HEAD was at for each call the fake speca noted,
++// with the call's arguments: [arguments, head].
++func (f *fixture) specaHeads(t *testing.T) [][2]string {
++	t.Helper()
++	var out [][2]string
++	for _, line := range f.specaCalls(t) {
++		parts := strings.Split(line, "\t")
++		if len(parts) == 4 {
++			out = append(out, [2]string{parts[1], parts[3]})
++		}
++	}
++	return out
++}
++
+ // specaCalls are the calls the fake speca noted, one line each.
+ func (f *fixture) specaCalls(t *testing.T) []string {
+ 	t.Helper()
+diff --git a/internal/specrun/loop_test.go b/internal/specrun/loop_test.go
+index feaa668..b144bf1 100644
+--- a/internal/specrun/loop_test.go
++++ b/internal/specrun/loop_test.go
+@@ -1,6 +1,7 @@
+ package specrun
+ 
+ import (
++	"encoding/json"
+ 	"fmt"
+ 	"maps"
+ 	"os"
+@@ -11,6 +12,8 @@ import (
+ 	"strings"
+ 	"testing"
+ 	"time"
++
++	"github.com/agent-fox-dev/spec/afspec"
+ )
+ 
+ // With nothing open, specrun starts no package: every package is done. The
+@@ -156,18 +159,12 @@ func TestLoop_DryRunChangesNothing(t *testing.T) {
+ 	}
+ }
+ 
+-// land is a plan for one session that implements its package and merges it
+-// into main, exiting with code.
+-// The merge commit carries the AF-Run trailer af-impl writes.
+-func land(code int) map[string]any {
+-	return map[string]any{"events": 2, "actions": []string{"land"}, "result": "landed", "exit": code, "trailer": minimalTrailer}
+-}
+-
+ // minimalTrailer is an AF-Run trailer with nothing counted.
+ const minimalTrailer = `AF-Run: {"gate":{"full":{"runs":0,"seconds":0,"reused":0},"task":{"runs":0,"seconds":0,"reused":0}},"open_items":{"opened":{},"closed":{},"passed_on":{},"reclassified":{}}}`
+ 
+-// The loop brings the base branch up to date and starts one session for the
+-// package afspec names next, with af-impl's command line, in the repository.
++// The loop brings the base branch up to date, makes the package's work
++// branch from its tip and starts the implementing session for the package
++// afspec names next on it, with af-impl's command line, in the repository.
+ func TestLoop_StartsTheSessionForTheNextPackageOnAnUpToDateBase(t *testing.T) {
+ 	f := newFixture(t)
+ 	f.addPackage(t, "01_a", "01", "pending")
+@@ -187,19 +184,222 @@ func TestLoop_StartsTheSessionForTheNextPackageOnAnUpToDateBase(t *testing.T) {
+ 		t.Fatalf("code %d, error %+v\n%s", code, env.Error, stderr)
+ 	}
+ 	starts := f.starts(t)
+-	if len(starts) != 1 {
+-		t.Fatalf("%d sessions; want one", len(starts))
++	if len(starts) == 0 {
++		t.Fatal("no session started")
+ 	}
+-	want := []string{"-p", "/af-impl .specs/01_a --unattended", "--output-format", "stream-json", "--verbose",
+-		"--permission-mode", "bypassPermissions", "--disallowedTools", "ScheduleWakeup,CronCreate"}
++	result := filepath.Join(env.Result.RunDir, "0001-implement-01_a-result.json")
++	want := []string{"-p", "/af-impl .specs/01_a --no-merge --external-review --unattended --result " + result,
++		"--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions", "--disallowedTools", "ScheduleWakeup,CronCreate"}
+ 	if s := starts[0]; strings.Join(s.Argv, "\x00") != strings.Join(want, "\x00") {
+ 		t.Errorf("argv %q; want %q", s.Argv, want)
+ 	}
+ 	if cwd, _ := filepath.EvalSymlinks(starts[0].Cwd); cwd != realPath(t, f.root) {
+ 		t.Errorf("the session ran in %s; want %s", starts[0].Cwd, f.root)
+ 	}
+-	if starts[0].WaitMS != "1800000" || starts[0].Head != upstream {
+-		t.Errorf("wait %q, head %s; want 1800000 and origin's %s", starts[0].WaitMS, starts[0].Head, upstream)
++	if s := starts[0]; s.WaitMS != "1800000" || s.Head != upstream || s.Branch != "specrun/01_a" {
++		t.Errorf("wait %q, head %s on %q; want 1800000 and origin's %s on specrun/01_a", s.WaitMS, s.Head, s.Branch, upstream)
++	}
++}
++
++// workCommit commits a file of its own on the branch checked out in dir and
++// returns the commit.
++func workCommit(t *testing.T, dir, name string) string {
++	t.Helper()
++	writeFile(t, filepath.Join(dir, name), name)
++	git(t, dir, "add", "-A")
++	git(t, dir, "commit", "-q", "-m", name)
++	return git(t, dir, "rev-parse", "HEAD")
++}
++
++// A step takes up the work branch that exists, here, on origin or both, at
++// the tip that loses no commit of either.
++func TestLoop_TakesUpAWorkBranchThatExists(t *testing.T) {
++	for name, tc := range map[string]struct {
++		setup func(t *testing.T, f *fixture) string // makes the branches and returns the tip to start on
++	}{
++		"on origin only": {func(t *testing.T, f *fixture) string {
++			git(t, f.root, "switch", "-q", "-c", "specrun/01_a")
++			tip := workCommit(t, f.root, "one.txt")
++			git(t, f.root, "push", "-q", "origin", "specrun/01_a")
++			git(t, f.root, "switch", "-q", "main")
++			git(t, f.root, "branch", "-q", "-D", "specrun/01_a")
++			git(t, f.root, "update-ref", "-d", "refs/remotes/origin/specrun/01_a")
++			return tip
++		}},
++		"local only, one commit beyond the base": {func(t *testing.T, f *fixture) string {
++			git(t, f.root, "switch", "-q", "-c", "specrun/01_a")
++			tip := workCommit(t, f.root, "one.txt")
++			git(t, f.root, "switch", "-q", "main")
++			return tip
++		}},
++		"local and origin at the same commit": {func(t *testing.T, f *fixture) string {
++			git(t, f.root, "switch", "-q", "-c", "specrun/01_a")
++			tip := workCommit(t, f.root, "one.txt")
++			git(t, f.root, "push", "-q", "origin", "specrun/01_a")
++			git(t, f.root, "switch", "-q", "main")
++			return tip
++		}},
++		"local one commit behind origin": {func(t *testing.T, f *fixture) string {
++			git(t, f.root, "switch", "-q", "-c", "specrun/01_a")
++			first := workCommit(t, f.root, "one.txt")
++			tip := workCommit(t, f.root, "two.txt")
++			git(t, f.root, "push", "-q", "origin", "specrun/01_a")
++			git(t, f.root, "switch", "-q", "main")
++			git(t, f.root, "branch", "-q", "-f", "specrun/01_a", first)
++			return tip
++		}},
++		"local one commit ahead of origin": {func(t *testing.T, f *fixture) string {
++			git(t, f.root, "switch", "-q", "-c", "specrun/01_a")
++			workCommit(t, f.root, "one.txt")
++			git(t, f.root, "push", "-q", "origin", "specrun/01_a")
++			tip := workCommit(t, f.root, "two.txt")
++			git(t, f.root, "switch", "-q", "main")
++			return tip
++		}},
++	} {
++		t.Run(name, func(t *testing.T) {
++			f := newFixture(t)
++			f.addPackage(t, "01_a", "01", "pending")
++			tip := tc.setup(t, f)
++			// The session does nothing and writes no result: the step stops
++			// where it started.
++			f.plan(t, map[string]any{"events": 1})
++			_, _, stderr := runMain(t, "--max", "1")
++			starts := f.starts(t)
++			if len(starts) == 0 || starts[0].Head != tip || starts[0].Branch != "specrun/01_a" {
++				t.Fatalf("starts %+v; want the session on specrun/01_a at %s\n%s", starts, tip, stderr)
++			}
++			if at := git(t, f.root, "rev-parse", "refs/heads/specrun/01_a"); at != tip {
++				t.Errorf("specrun/01_a is at %s; want %s", at, tip)
++			}
++		})
++	}
++}
++
++// A work branch whose local and origin's tips each hold a commit the other
++// lacks stops the step before any session: neither can be taken up without
++// losing a commit.
++func TestLoop_StopsOnAWorkBranchThatDiverged(t *testing.T) {
++	f := newFixture(t)
++	f.addPackage(t, "01_a", "01", "pending")
++	base := git(t, f.root, "rev-parse", "HEAD")
++	git(t, f.root, "switch", "-q", "-c", "specrun/01_a")
++	theirs := workCommit(t, f.root, "theirs.txt")
++	git(t, f.root, "push", "-q", "origin", "specrun/01_a")
++	git(t, f.root, "reset", "-q", "--hard", base)
++	ours := workCommit(t, f.root, "ours.txt")
++	git(t, f.root, "switch", "-q", "main")
++	f.plan(t, land(0))
++
++	env, code, stderr := runMain(t)
++	r := env.Result
++	if code != 1 || r == nil || r.Stopped == nil || !strings.HasPrefix(r.Stopped.Reason, "work branch diverged") {
++		t.Fatalf("code %d, result %+v, error %+v; want a stop: work branch diverged\n%s", code, r, env.Error, stderr)
++	}
++	if !strings.Contains(r.Stopped.Reason, short(ours)) || !strings.Contains(r.Stopped.Reason, short(theirs)) {
++		t.Errorf("reason %q; want both %s and %s named", r.Stopped.Reason, short(ours), short(theirs))
++	}
++	if n := len(f.starts(t)); n != 0 {
++		t.Errorf("%d sessions; want none", n)
++	}
++}
++
++// originTip is the commit origin's branch is at.
++func (f *fixture) originTip(t *testing.T, branch string) string {
++	t.Helper()
++	return git(t, f.origin, "rev-parse", "refs/heads/"+branch)
++}
++
++// A session that ends without an error of its own and leaves no result, or
++// one that is not valid against the published schema, stops the step: the
++// repository alone does not say how the session ended.
++func TestLoop_StopsWithoutAResultItCanRead(t *testing.T) {
++	for name, tc := range map[string]struct {
++		plan    map[string]any
++		reason  string
++		pointer string
++	}{
++		"writes no result file": {map[string]any{"events": 1, "actions": []string{"done", "push"}}, "no result", ""},
++		"writes {}":             {map[string]any{"events": 1, "actions": []string{"done", "push"}, "raw_result": "{}"}, "invalid result", ""},
++		"writes an outcome that is not one": {implementing(0, map[string]any{"outcome": "finished"}, "done", "push"),
++			"invalid result", "/outcome"},
++	} {
++		t.Run(name, func(t *testing.T) {
++			f := newFixture(t)
++			f.addPackage(t, "01_a", "01", "pending")
++			before := f.originTip(t, "main")
++			f.plan(t, tc.plan)
++			env, code, stderr := runMain(t)
++			r := env.Result
++			if code != 1 || r == nil || r.Stopped == nil || !strings.HasPrefix(r.Stopped.Reason, tc.reason) {
++				t.Fatalf("code %d, result %+v, error %+v; want a stop: %s\n%s", code, r, env.Error, tc.reason, stderr)
++			}
++			if !strings.Contains(r.Stopped.Reason, "0001-implement-01_a-result.json") || !strings.Contains(r.Stopped.Reason, tc.pointer) {
++				t.Errorf("reason %q; want the file and the pointer %q named", r.Stopped.Reason, tc.pointer)
++			}
++			if n := len(f.starts(t)); n != 1 {
++				t.Errorf("%d sessions; want one", n)
++			}
++			if f.originTip(t, "main") != before {
++				t.Error("origin's main moved")
++			}
++		})
++	}
++}
++
++// A result that says the run did not finish stops the step with its outcome
++// and its reason, and nothing is reviewed or merged.
++func TestLoop_StopsOnAResultThatDidNotFinish(t *testing.T) {
++	refusal := func(outcome, reason string) map[string]any {
++		return map[string]any{"outcome": outcome, "reason": reason, "package": nil, "tasks": nil, "deviations": nil,
++			"open_items": nil, "summary": nil, "run": nil}
++	}
++	parked := func(reason string) map[string]any {
++		w := map[string]any{"outcome": "parked", "parked": map[string]any{"task": 1, "output": "FAIL TestX"}, "summary": nil, "run": nil}
++		if reason != "" {
++			w["reason"] = reason
++		}
++		return w
++	}
++	gateFailed := func(reason string) map[string]any {
++		w := map[string]any{"outcome": "gate_failed", "gate": map[string]any{"verdict": "fail", "commands": []any{}}}
++		if reason != "" {
++			w["reason"] = reason
++		}
++		return w
++	}
++	const why = "the package does not validate"
++	for name, tc := range map[string]struct {
++		writes map[string]any
++		reason string
++	}{
++		"refused_branch":        {refusal("refused_branch", why), "refused_branch: " + why},
++		"refused_dependency":    {refusal("refused_dependency", why), "refused_dependency: " + why},
++		"refused_dirty":         {refusal("refused_dirty", why), "refused_dirty: " + why},
++		"refused_package":       {refusal("refused_package", why), "refused_package: " + why},
++		"push_failed":           {map[string]any{"outcome": "push_failed", "reason": why}, "push_failed: " + why},
++		"parked":                {parked(""), "parked"},
++		"parked with a reason":  {parked("r"), "parked: r"},
++		"gate_failed":           {gateFailed(""), "gate_failed"},
++		"gate_failed, a reason": {gateFailed("r"), "gate_failed: r"},
++	} {
++		t.Run(name, func(t *testing.T) {
++			f := newFixture(t)
++			f.addPackage(t, "01_a", "01", "pending")
++			before := f.originTip(t, "main")
++			f.plan(t, implementing(0, tc.writes, "done", "push"))
++			env, code, stderr := runMain(t)
++			r := env.Result
++			if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != tc.reason {
++				t.Fatalf("code %d, result %+v, error %+v; want a stop: %s\n%s", code, r, env.Error, tc.reason, stderr)
++			}
++			if n := len(f.starts(t)); n != 1 {
++				t.Errorf("%d sessions; want one", n)
++			}
++			if f.originTip(t, "main") != before {
++				t.Error("origin's main moved")
++			}
++		})
+ 	}
+ }
+ 
+@@ -227,23 +427,25 @@ func TestLoop_GoesOnWhenAPackageLandedWhateverTheExitCode(t *testing.T) {
+ 	}
+ }
+ 
+-// A step that fails a landing check stops the loop, naming the check, and no
+-// further session starts.
++// A complete result is taken on the repository's word only: the work branch
++// checked out, the tree clean, origin's work branch at HEAD and no task open,
++// checked in that order. The first that fails stops the step, naming it, and
++// nothing is reviewed.
+ func TestLoop_StopsAtTheFirstLandingCheckThatFails(t *testing.T) {
+ 	for name, tc := range map[string]struct {
+ 		actions []string
+ 		reason  string
+ 	}{
+-		"stays on the feature branch":         {[]string{"branch", "done"}, "not on the base branch"},
+-		"merges and leaves an untracked file": {[]string{"land", "dirty"}, "working tree not clean"},
+-		"changes nothing":                     {nil, "HEAD did not move"},
+-		"merges with a task left pending":     {[]string{"branch", "leave_pending", "merge"}, "tasks still open"},
++		"left on main with an untracked file":      {[]string{"done", "push", "switch_main", "dirty"}, "not on the work branch"},
++		"an untracked file and an unpushed commit": {[]string{"done", "dirty"}, "working tree not clean"},
++		"an unpushed commit and task 2 pending":    {[]string{"done_one"}, "work branch not pushed"},
++		"task 2 pending":                           {[]string{"done_one", "push"}, "tasks still open"},
+ 	} {
+ 		t.Run(name, func(t *testing.T) {
+ 			f := newFixture(t)
+ 			f.addPackage(t, "01_a", "01", "pending")
+ 			f.addPackage(t, "02_b", "02", "pending")
+-			f.plan(t, map[string]any{"events": 1, "actions": tc.actions, "exit": 0})
++			f.plan(t, implementing(0, map[string]any{}, tc.actions...))
+ 			env, code, _ := runMain(t)
+ 			r := env.Result
+ 			if code != 1 || env.OK || r == nil || r.Stopped == nil || r.Stopped.Reason != tc.reason {
+@@ -260,26 +462,24 @@ func TestLoop_StopsAtTheFirstLandingCheckThatFails(t *testing.T) {
+ }
+ 
+ // A dropped task is work the package does not do: a package lands with one
+-// only when another task is done and an open issue of the package tracks what
+-// was left out. A session that drops every task has implemented nothing.
++// only when another task is done and its result carries an open item for
++// what was left out, checked before anything is merged. A session that drops
++// every task has implemented nothing.
+ func TestLoop_HoldsALandingToTheTasksItDropped(t *testing.T) {
+ 	for name, tc := range map[string]struct {
+ 		action string
+-		issue  []string // the labels of an open issue, when there is one
++		writes map[string]any
+ 		reason string
+ 	}{
+-		"every task dropped":                            {"drop", []string{"af:defect", "af:severity-minor", "af:from-01"}, "no task done"},
+-		"one task dropped, nothing opened":              {"drop_one", nil, "tasks dropped with no open item"},
+-		"one task dropped, an issue of another package": {"drop_one", []string{"af:defect", "af:severity-minor", "af:from-02"}, "tasks dropped with no open item"},
+-		"one task dropped, an open item tracks it":      {"drop_one", []string{"af:defect", "af:severity-minor", "af:from-01"}, ""},
++		"every task dropped":                   {"drop", map[string]any{}, "no task done"},
++		"task 2 dropped and no open item":      {"drop:2", map[string]any{}, "tasks dropped with no open item"},
++		"task 2 dropped and an item tracks it": {"drop:2", map[string]any{"outcome": "complete_with_open_items", "open_items": []any{untestedItem("what task 2 left out")}}, ""},
+ 	} {
+ 		t.Run(name, func(t *testing.T) {
+ 			f := newFixture(t)
+ 			f.addPackage(t, "01_a", "01", "pending")
+-			if tc.issue != nil {
+-				f.forge.add("what task 1 left out", "open", tc.issue...)
+-			}
+-			f.plan(t, map[string]any{"events": 1, "actions": []string{"branch", tc.action, "merge"}, "exit": 0})
++			before := f.originTip(t, "main")
++			f.plan(t, implementing(0, tc.writes, tc.action, "push"))
+ 			env, code, stderr := runMain(t, "--stop-on", "")
+ 			r := env.Result
+ 			if tc.reason == "" {
+@@ -291,8 +491,11 @@ func TestLoop_HoldsALandingToTheTasksItDropped(t *testing.T) {
+ 			if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != tc.reason || len(r.Landed) != 0 {
+ 				t.Fatalf("code %d, result %+v, error %+v; want a stop: %s\n%s", code, r, env.Error, tc.reason, stderr)
+ 			}
+-			if !strings.Contains(r.Stopped.Detail, "task") {
+-				t.Errorf("detail %q; want the dropped tasks named", r.Stopped.Detail)
++			if !strings.Contains(r.Stopped.Detail, "2") {
++				t.Errorf("detail %q; want task 2 named", r.Stopped.Detail)
++			}
++			if f.originTip(t, "main") != before {
++				t.Error("origin's main moved")
+ 			}
+ 			if lines := f.ledgerLines(t); len(lines) != 1 || lines[0]["outcome"] != "stopped" {
+ 				t.Errorf("ledger %v; want one line, stopped", lines)
+@@ -301,6 +504,217 @@ func TestLoop_HoldsALandingToTheTasksItDropped(t *testing.T) {
+ 	}
+ }
+ 
++// A package whose implementing session finished is reviewed by a session of
++// its own before anything is merged, on the tip that session pushed.
++func TestLoop_ReviewsACompletePackageBeforeItLands(t *testing.T) {
++	f := newFixture(t)
++	f.addPackage(t, "01_a", "01", "pending")
++	f.plan(t, land(0))
++	env, code, stderr := runMain(t, "--max", "1")
++	if code != 0 {
++		t.Fatalf("code %d, error %+v\n%s", code, env.Error, stderr)
++	}
++	s := f.starts(t)
++	if len(s) != 2 {
++		t.Fatalf("%d sessions; want the implementing session and its review", len(s))
++	}
++	rd := env.Result.RunDir
++	want := "/af-impl .specs/01_a --review --base main --findings " + filepath.Join(rd, "0001-implement-01_a-review-1.json") +
++		" --result " + filepath.Join(rd, "0001-implement-01_a-review-1-result.json") +
++		" --run-result " + filepath.Join(rd, "0001-implement-01_a-result.json")
++	if got := s[1].prompt(); got != want {
++		t.Errorf("review prompt %q; want %q", got, want)
++	}
++	if tip := git(t, f.origin, "rev-parse", "refs/heads/main^2"); s[1].Head != tip || s[1].Branch != "specrun/01_a" {
++		t.Errorf("the review started at %s on %q; want the pushed tip %s on specrun/01_a", s[1].Head, s[1].Branch, tip)
++	}
++}
++
++// A review session reads and changes nothing: one that moved HEAD, checked
++// out another branch or left the tree dirty, or whose result is missing, not
++// valid or a refusal, stops the step before any rework or merge.
++func TestLoop_StopsWhenTheReviewCannotBeTaken(t *testing.T) {
++	refused := func(outcome string) map[string]any {
++		return map[string]any{"writes": map[string]any{"outcome": outcome, "reason": "r", "base": nil, "findings": nil, "discrimination": nil}}
++	}
++	for name, tc := range map[string]struct {
++		review map[string]any
++		reason string
++	}{
++		"commits a file":            {map[string]any{"actions": []string{"commit"}, "writes": map[string]any{}}, "review changed the repository"},
++		"checks out main":           {map[string]any{"actions": []string{"switch_main"}, "writes": map[string]any{}}, "review changed the repository"},
++		"leaves an untracked file":  {map[string]any{"actions": []string{"dirty"}, "writes": map[string]any{}}, "review changed the repository"},
++		"writes no result":          {map[string]any{"events": 1}, "no review result"},
++		"writes an outcome of none": {map[string]any{"writes": map[string]any{"outcome": "done"}}, "invalid review result"},
++		"refused_open_tasks":        {refused("refused_open_tasks"), "review refused_open_tasks: r"},
++		"refused_branch":            {refused("refused_branch"), "review refused_branch: r"},
++		"refused_dirty":             {refused("refused_dirty"), "review refused_dirty: r"},
++		"refused_package":           {refused("refused_package"), "review refused_package: r"},
++	} {
++		t.Run(name, func(t *testing.T) {
++			f := newFixture(t)
++			f.addPackage(t, "01_a", "01", "pending")
++			before := f.originTip(t, "main")
++			f.plans(t, map[string]any{"runs": []any{land(0)}, "review": []any{tc.review}})
++			env, code, stderr := runMain(t)
++			r := env.Result
++			if code != 1 || r == nil || r.Stopped == nil || !strings.HasPrefix(r.Stopped.Reason, tc.reason) {
++				t.Fatalf("code %d, result %+v, error %+v; want a stop: %s\n%s", code, r, env.Error, tc.reason, stderr)
++			}
++			if tc.reason == "invalid review result" && !strings.Contains(r.Stopped.Reason, "/outcome") {
++				t.Errorf("reason %q; want the pointer /outcome named", r.Stopped.Reason)
++			}
++			if n := len(f.starts(t)); n != 2 {
++				t.Errorf("%d sessions; want two", n)
++			}
++			if f.originTip(t, "main") != before {
++				t.Error("origin's main moved")
++			}
++		})
++	}
++}
++
++// pushFromClone is a script a fake session runs: it pushes a commit adding
++// name to origin's main from a clone of its own, as a person working beside
++// the loop would, and writes the commit to the file at.
++func (f *fixture) pushFromClone(t *testing.T, name, at string) string {
++	t.Helper()
++	script := filepath.Join(f.scratch, "push-"+name+".sh")
++	clone := filepath.Join(f.scratch, "clone-"+name)
++	writeFile(t, script, fmt.Sprintf(`set -e
++git clone -q '%s' '%s'
++cd '%s'
++echo other > '%s'
++git add -A
++git commit -q -m 'add %s'
++git push -q origin HEAD:main
++git rev-parse HEAD > '%s'
++`, f.origin, clone, clone, name, name, at))
++	return "script:" + script
++}
++
++// A clean review lands the work branch without a model: specrun merges it
++// into the up-to-date base branch with the result's summary and run, gates
++// the merged tree and verifies the evidence on it, pushes the base branch
++// and deletes the work branch.
++func TestLoop_LandsTheBranchOfACleanReview(t *testing.T) {
++	f := newFixture(t)
++	dir := f.addPackage(t, "01_a", "01", "pending")
++	spec, err := afspec.LoadSpec(dir)
++	if err != nil {
++		t.Fatal(err)
++	}
++	otherAt := filepath.Join(f.scratch, "other-commit")
++	run := map[string]any{"gate": map[string]any{"full": map[string]any{"runs": 2, "seconds": 41.5, "reused": 1},
++		"task": map[string]any{"runs": 2, "seconds": 20, "reused": 0}},
++		"open_items": map[string]any{"opened": map[string]any{}, "closed": map[string]any{}, "passed_on": map[string]any{}, "reclassified": map[string]any{}}}
++	const summary = "## Tasks\n\n1. The first task, done.\n2. The second task, done."
++	f.plan(t, implementing(0, map[string]any{"summary": summary, "run": run}, "done", f.pushFromClone(t, "OTHER.md", otherAt), "push"))
++
++	env, code, stderr := runMain(t, "--max", "1")
++	if code != 0 || env.Result == nil || strings.Join(env.Result.Landed, ",") != "01_a" {
++		t.Fatalf("code %d, result %+v, error %+v\n%s", code, env.Result, env.Error, stderr)
++	}
++	c := f.originTip(t, "main")
++	other, err := os.ReadFile(otherAt)
++	if err != nil {
++		t.Fatal(err)
++	}
++	reviewed := f.starts(t)[1].Head
++	if parents := git(t, f.origin, "log", "-1", "--format=%P", c); parents != strings.TrimSpace(string(other))+" "+reviewed {
++		t.Errorf("the merge's parents are %s; want the OTHER.md commit and the reviewed tip %s", parents, reviewed)
++	}
++	if subject := git(t, f.origin, "log", "-1", "--format=%s", c); subject != "Merge 01_a: "+spec.Title {
++		t.Errorf("subject %q", subject)
++	}
++	body := git(t, f.origin, "log", "-1", "--format=%b", c)
++	if !strings.Contains(body, summary) || !strings.Contains(body, "Reviews: 1, binding findings: [0]") {
++		t.Errorf("body %q; want the summary and the review line", body)
++	}
++	var trailer map[string]any
++	if err := json.Unmarshal([]byte(git(t, f.origin, "log", "-1", "--format=%(trailers:key=AF-Run,valueonly,unfold)", c)), &trailer); err != nil ||
++		!reflect.DeepEqual(trailer, roundTrip(t, run)) {
++		t.Errorf("trailer %v (%v); want %v", trailer, err, run)
++	}
++	if out := git(t, f.root, "ls-remote", "origin", "refs/heads/specrun/*"); out != "" {
++		t.Errorf("origin still has %s", out)
++	}
++	if out := git(t, f.root, "branch", "--list", "specrun/*"); out != "" {
++		t.Errorf("the repository still has %s", out)
++	}
++	var calls []string
++	for _, h := range f.specaHeads(t) {
++		calls = append(calls, h[0])
++		if h[1] != c {
++			t.Errorf("speca %s ran at %s; want the merge %s", h[0], h[1], c)
++		}
++	}
++	if want := []string{".specs/01_a --gate full", "--verify-evidence --all"}; !slices.Equal(calls, want) {
++		t.Errorf("speca calls %q; want %q", calls, want)
++	}
++}
++
++// roundTrip is v as JSON reads it back.
++func roundTrip(t *testing.T, v any) any {
++	t.Helper()
++	b, err := json.Marshal(v)
++	if err != nil {
++		t.Fatal(err)
++	}
++	var out any
++	if err := json.Unmarshal(b, &out); err != nil {
++		t.Fatal(err)
++	}
++	return out
++}
++
++// refuseOn installs a pre-receive hook in the fixture's origin that refuses
++// every update of a ref the pattern matches, as a case pattern of sh, that
++// the test of the hook holds: "delete" for a deletion, "any" for every
++// update.
++func (f *fixture) refuseOn(t *testing.T, pattern, which string) {
++	t.Helper()
++	test := `[ "$new" = 0000000000000000000000000000000000000000 ]`
++	if which == "any" {
++		test = "true"
++	}
++	hook := filepath.Join(f.origin, "hooks", "pre-receive")
++	writeFile(t, hook, `#!/bin/sh
++while read old new ref; do
++	case "$ref" in
++	`+pattern+`) if `+test+`; then echo "refused: $ref"; exit 1; fi ;;
++	esac
++done
++exit 0
++`)
++	if err := os.Chmod(hook, 0o755); err != nil {
++		t.Fatal(err)
++	}
++}
++
++// A work branch origin will not delete after the landing is kept, with a
++// warning: the package landed all the same.
++func TestLoop_KeepsAWorkBranchOriginWillNotDelete(t *testing.T) {
++	f := newFixture(t)
++	f.addPackage(t, "01_a", "01", "pending")
++	f.refuseOn(t, "refs/heads/specrun/*", "delete")
++	f.plan(t, land(0))
++	env, code, stderr := runMain(t, "--max", "1")
++	if code != 0 || env.Result == nil || strings.Join(env.Result.Landed, ",") != "01_a" {
++		t.Fatalf("code %d, result %+v, error %+v\n%s", code, env.Result, env.Error, stderr)
++	}
++	found := false
++	for _, w := range env.Warnings {
++		found = found || w.Code == "work_branch_kept" && strings.Contains(w.Message, "specrun/01_a")
++	}
++	if !found {
++		t.Errorf("warnings %+v; want work_branch_kept naming specrun/01_a", env.Warnings)
++	}
++	if lines := f.ledgerLines(t); len(lines) == 0 || lines[0]["outcome"] != "landed" {
++		t.Errorf("ledger %v; want the package landed", lines)
++	}
++}
++
+ // --max N ends the loop once N packages have landed in this run.
+ func TestLoop_EndsAfterMaxPackagesLanded(t *testing.T) {
+ 	for _, n := range []int{1, 2, 5} {
+diff --git a/internal/specrun/testdata/fakeclaude/main.go b/internal/specrun/testdata/fakeclaude/main.go
+index dee9af7..73bfa67 100644
+--- a/internal/specrun/testdata/fakeclaude/main.go
++++ b/internal/specrun/testdata/fakeclaude/main.go
+@@ -21,10 +21,14 @@ import (
+ // trailer is the paragraph the merge commit of this start ends with.
+ var trailer string
+ 
+-// script is one plan per start; a start past the last uses the last. A
+-// reconcile session follows the reconcile plans, counted apart.
++// script is one plan per start; a start past the last uses the last. The
++// implementing sessions of a package follow the runs, and its review and
++// rework sessions, the reconcile and the repair sessions follow plans of
++// their own, each counted apart.
+ type script struct {
+ 	Runs      []run       `json:"runs"`
++	Review    []run       `json:"review"`
++	Rework    []run       `json:"rework"`
+ 	Reconcile []reconcile `json:"reconcile"`
+ 	Repair    []repair    `json:"repair"`
+ }
+@@ -69,41 +73,84 @@ type run struct {
+ 	Exit       int      `json:"exit"`
+ 	// Trailer is a paragraph the merge commit's message ends with.
+ 	Trailer string `json:"trailer"`
++	// Writes is the result the session writes at the path after --result: a
++	// complete document of its mode with these members over it, a member
++	// set to null taken out; RawResult is written as it is instead. With
++	// neither, no result is written.
++	Writes    map[string]any `json:"writes"`
++	RawResult *string        `json:"raw_result"`
++	// Findings are what a review finds, written at the path after
++	// --findings when there is at least one; its result counts them.
++	Findings []map[string]any `json:"findings"`
+ }
+ 
+-// record is one line of the record file.
++// record is one line of the record file: the start's command line, where it
++// started, the branch checked out ("" when HEAD is detached) and its mode.
+ type record struct {
+ 	Argv   []string `json:"argv"`
+ 	Cwd    string   `json:"cwd"`
+ 	WaitMS string   `json:"wait_ms"`
+ 	Head   string   `json:"head"`
++	Branch string   `json:"branch"`
++	Mode   string   `json:"mode"`
+ 	RunID  string   `json:"run_id"`
+ }
+ 
++// The modes of a start, by its prompt.
++const (
++	modeImplement = "implement"
++	modeReview    = "review"
++	modeRework    = "rework"
++	modeReconcile = "reconcile"
++	modeRepair    = "repair"
++)
++
++// modeOf is the mode a prompt starts af-impl in.
++func modeOf(prompt string) string {
++	switch {
++	case strings.HasPrefix(prompt, "/af-impl --repair "):
++		return modeRepair
++	case strings.HasPrefix(prompt, "/af-impl --reconcile "):
++		return modeReconcile
++	case strings.Contains(prompt, " --review"):
++		return modeReview
++	case strings.Contains(prompt, " --rework "):
++		return modeRework
++	}
++	return modeImplement
++}
++
++// startRecord is the record of this start.
++func startRecord(cwd, prompt string) record {
++	return record{Argv: os.Args[1:], Cwd: cwd, WaitMS: os.Getenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"),
++		Head: gitOut("rev-parse", "HEAD"), Branch: gitOut("branch", "--show-current"), Mode: modeOf(prompt),
++		RunID: os.Getenv("SPECRUN_RUN_ID")}
++}
++
+ func main() {
+ 	if len(os.Args) > 1 && os.Args[1] == "--version" {
+ 		fmt.Println("2.1.322 (Claude Code)")
+ 		return
+ 	}
+ 	cwd, _ := os.Getwd()
+-	if len(os.Args) > 2 && strings.HasPrefix(os.Args[2], "/af-impl --repair ") {
+-		appendJSON(os.Getenv("SPECRUN_FAKE_RECORD"), record{Argv: os.Args[1:], Cwd: cwd,
+-			WaitMS: os.Getenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), Head: gitOut("rev-parse", "HEAD"), RunID: os.Getenv("SPECRUN_RUN_ID")})
+-		repairSession(os.Args[2])
+-		return
++	prompt := ""
++	if len(os.Args) > 2 {
++		prompt = os.Args[2]
+ 	}
+-	if len(os.Args) > 2 && strings.HasPrefix(os.Args[2], "/af-impl --reconcile ") {
+-		appendJSON(os.Getenv("SPECRUN_FAKE_RECORD"), record{Argv: os.Args[1:], Cwd: cwd,
+-			WaitMS: os.Getenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), Head: gitOut("rev-parse", "HEAD"), RunID: os.Getenv("SPECRUN_RUN_ID")})
+-		reconcileSession(os.Args[2])
++	mode := modeOf(prompt)
++	// The starts of this mode before this one choose its plan.
++	starts := countMode(os.Getenv("SPECRUN_FAKE_RECORD"), mode)
++	appendJSON(os.Getenv("SPECRUN_FAKE_RECORD"), startRecord(cwd, prompt))
++	switch mode {
++	case modeRepair:
++		repairSession(prompt)
++		return
++	case modeReconcile:
++		reconcileSession(prompt)
+ 		return
+ 	}
+-	starts := countLines(os.Getenv("SPECRUN_FAKE_RECORD")) - countPrompts(os.Getenv("SPECRUN_FAKE_RECORD"), "/af-impl --reconcile ") -
+-		countPrompts(os.Getenv("SPECRUN_FAKE_RECORD"), "/af-impl --repair ")
+-	appendJSON(os.Getenv("SPECRUN_FAKE_RECORD"), record{Argv: os.Args[1:], Cwd: cwd,
+-		WaitMS: os.Getenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), Head: gitOut("rev-parse", "HEAD"), RunID: os.Getenv("SPECRUN_RUN_ID")})
+ 
+-	r := plan(starts)
++	r := plan(mode, starts)
+ 	if r.SessionID != "" {
+ 		fmt.Printf(`{"type":"system","subtype":"init","session_id":%q}`+"\n", r.SessionID)
+ 	}
+@@ -111,16 +158,26 @@ func main() {
+ 		time.Sleep(time.Duration(r.EventGapMS) * time.Millisecond)
+ 		fmt.Printf(`{"type":"assistant","n":%d}`+"\n", i+1)
+ 	}
++	fields := strings.Fields(prompt)
+ 	specDir := ""
+-	for _, a := range os.Args[1:] {
+-		if strings.HasPrefix(a, "/af-impl ") {
+-			specDir = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(a, "/af-impl ")), " --unattended")
+-		}
++	if len(fields) > 1 {
++		specDir = fields[1]
+ 	}
+ 	trailer = r.Trailer
+ 	for _, a := range r.Actions {
+ 		act(a, specDir)
+ 	}
++	if path := after(fields, "--findings"); path != "" && len(r.Findings) > 0 {
++		writeJSON(path, map[string]any{"findings": r.Findings})
++	}
++	if path := after(fields, "--result"); path != "" {
++		switch {
++		case r.RawResult != nil:
++			_ = os.WriteFile(path, []byte(*r.RawResult), 0o644)
++		case r.Writes != nil:
++			writeJSON(path, resultOf(mode, specDir, fields, r))
++		}
++	}
+ 	if r.Child || r.Detached || r.Silence > 0 {
+ 		if r.Child || r.Detached {
+ 			child := exec.Command("sleep", "60")
+@@ -143,16 +200,136 @@ func main() {
+ 	os.Exit(r.Exit)
+ }
+ 
+-func plan(starts int) run {
+-	b, err := os.ReadFile(os.Getenv("SPECRUN_FAKE_SCRIPT"))
+-	if err != nil {
+-		return run{}
+-	}
++// plan is the plan of the start of the mode that follows starts of it. A
++// review with no plan writes a clean result.
++func plan(mode string, starts int) run {
+ 	var s script
+-	if json.Unmarshal(b, &s) != nil || len(s.Runs) == 0 {
++	if b, err := os.ReadFile(os.Getenv("SPECRUN_FAKE_SCRIPT")); err == nil {
++		_ = json.Unmarshal(b, &s)
++	}
++	plans := s.Runs
++	switch mode {
++	case modeReview:
++		plans = s.Review
++		if len(plans) == 0 {
++			return run{Events: 1, Writes: map[string]any{}, Result: ptr("reviewed")}
++		}
++	case modeRework:
++		plans = s.Rework
++	}
++	if len(plans) == 0 {
+ 		return run{}
+ 	}
+-	return s.Runs[min(starts, len(s.Runs)-1)]
++	return plans[min(starts, len(plans)-1)]
++}
++
++func ptr(s string) *string { return &s }
++
++// after is the field that follows flag, "" when there is none.
++func after(fields []string, flag string) string {
++	for i, f := range fields {
++		if f == flag && i+1 < len(fields) {
++			return fields[i+1]
++		}
++	}
++	return ""
++}
++
++// resultOf is the result of a session of the mode that followed the plan: a
++// complete document of the mode, as af-impl writes it, with the plan's
++// members over it. The branch, the commit and whether it is pushed are read
++// from the repository as the session leaves it.
++func resultOf(mode, specDir string, fields []string, r run) map[string]any {
++	head := gitOut("rev-parse", "HEAD")
++	branch := gitOut("branch", "--show-current")
++	doc := map[string]any{"skill": "af-impl", "branch": branch, "head": head,
++		"pushed": branch != "" && gitOut("ls-remote", "origin", "refs/heads/"+branch) != "" &&
++			strings.Fields(gitOut("ls-remote", "origin", "refs/heads/"+branch))[0] == head}
++	if spec, err := afspec.LoadSpec(specDir); err == nil {
++		profile := spec.Profile
++		if profile == "" {
++			profile = "full"
++		}
++		doc["package"] = map[string]any{"spec_dir": specDir, "spec_id": spec.SpecID, "spec_name": spec.SpecName,
++			"title": spec.Title, "status": spec.Status, "profile": profile}
++	}
++	switch mode {
++	case modeImplement:
++		doc["mode"], doc["outcome"] = "no_merge", "complete"
++		var tasks []any
++		if spec, err := afspec.LoadSpec(specDir); err == nil {
++			for _, t := range spec.Plan() {
++				entry := map[string]any{"number": t.Id, "outcome": string(t.State)}
++				if t.State == afspec.TaskStateDone {
++					entry["commit"], entry["verdict"] = head, "pass"
++				}
++				tasks = append(tasks, entry)
++			}
++		}
++		doc["tasks"], doc["deviations"], doc["open_items"] = tasks, []any{}, []any{}
++		doc["summary"] = "## Tasks\n\n1. done\n"
++		doc["run"] = map[string]any{"gate": map[string]any{"full": map[string]any{"runs": 0, "seconds": 0, "reused": 0},
++			"task": map[string]any{"runs": 0, "seconds": 0, "reused": 0}},
++			"open_items": map[string]any{"opened": map[string]any{}, "closed": map[string]any{}, "passed_on": map[string]any{}, "reclassified": map[string]any{}}}
++	case modeReview:
++		binding, other := 0, 0
++		for _, f := range r.Findings {
++			if f["binding"] == true {
++				binding++
++			} else {
++				other++
++			}
++		}
++		doc["mode"], doc["outcome"] = "review", "clean"
++		if binding > 0 {
++			doc["outcome"] = "findings"
++		}
++		doc["base"] = after(fields, "--base")
++		doc["findings"] = map[string]any{"binding": binding, "other": other}
++		doc["discrimination"] = map[string]any{"read": 0, "of": 0}
++	case modeRework:
++		doc["mode"], doc["outcome"] = "rework", "reworked"
++		var replies []any
++		if b, err := os.ReadFile(after(fields, "--rework")); err == nil {
++			var in struct {
++				Findings []map[string]any `json:"findings"`
++			}
++			_ = json.Unmarshal(b, &in)
++			for _, f := range in.Findings {
++				replies = append(replies, map[string]any{"id": f["id"], "action": "fixed", "text": "fixed", "commit": head})
++			}
++		}
++		doc["replies"], doc["open_items"] = replies, []any{}
++	}
++	for k, v := range r.Writes {
++		if v == nil {
++			delete(doc, k)
++			continue
++		}
++		doc[k] = v
++	}
++	return doc
++}
++
++func writeJSON(path string, v any) {
++	b, _ := json.MarshalIndent(v, "", "  ")
++	_ = os.WriteFile(path, append(b, '\n'), 0o644)
++}
++
++// countMode counts the starts of the mode in the record file.
++func countMode(path, mode string) int {
++	b, err := os.ReadFile(path)
++	if err != nil {
++		return 0
++	}
++	n := 0
++	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
++		var rec record
++		if json.Unmarshal([]byte(line), &rec) == nil && rec.Mode == mode {
++			n++
++		}
++	}
++	return n
+ }
+ 
+ // act does one thing to the repository, for the package in specDir.
+@@ -181,12 +358,12 @@ func act(action, specDir string) {
+ 		}
+ 		git("add", "-A")
+ 		git("commit", "-q", "-m", "feat: "+action+" "+specDir)
+-	case "drop", "drop_one":
++	case "drop", "drop_one", "drop:2":
+ 		// Every task dropped, or the first one dropped and the rest done.
+ 		plan := spec.Plan()
+ 		var rest []int
+ 		for i, t := range plan {
+-			if action == "drop_one" && i > 0 {
++			if action == "drop_one" && i > 0 || action == "drop:2" && t.Id != 2 {
+ 				rest = append(rest, t.Id)
+ 				continue
+ 			}
+@@ -218,7 +395,16 @@ func act(action, specDir string) {
+ 	case "dirty":
+ 		_ = os.WriteFile("stray.txt", []byte("stray"), 0o644)
+ 	case "push":
+-		git("push", "-q", "-u", "origin", branch)
++		// The branch checked out, as af-impl pushes its work branch.
++		git("push", "-q", "-u", "origin", "HEAD")
++	case "commit":
++		// A commit of a file of its own on the branch checked out.
++		name := fmt.Sprintf("work-%d.txt", time.Now().UnixNano())
++		_ = os.WriteFile(name, []byte("work"), 0o644)
++		git("add", "-A")
++		git("commit", "-q", "-m", "work on "+specDir)
++	case "switch_main":
++		git("switch", "-q", "main")
+ 	case "rewrite_base":
+ 		// What a person working beside the session may do: main replaced by
+ 		// a commit of its own, with no parent, written straight to the ref.
+@@ -256,14 +442,6 @@ func gitOut(args ...string) string {
+ 	return strings.TrimSpace(string(out))
+ }
+ 
+-func countLines(path string) int {
+-	b, err := os.ReadFile(path)
+-	if err != nil {
+-		return 0
+-	}
+-	return strings.Count(string(b), "\n")
+-}
+-
+ func appendJSON(path string, v any) {
+ 	b, _ := json.Marshal(v)
+ 	appendLine(path, string(b))

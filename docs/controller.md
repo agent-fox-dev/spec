@@ -173,8 +173,10 @@ answer every finding, in the file's order.
 | `--base <branch>` | `--no-merge`, `--rework` or `--review` | Names the base branch, a branch of `origin`; without it, the base is origin's default branch. The run fetches it and never checks it out: it tells the work branch from it and reads the work's diff from it (`origin/<base>...HEAD`), which `--no-merge`'s conformance pass measures; a rework rebases onto it for a finding of source `conflict`. |
 | `--result <file>` | `--no-merge`, `--rework` or `--review` | Writes the result file (below) at `<file>`. Given without them, the skill says `--result needs --no-merge, --rework or --review` and does nothing. |
 
-`af-impl` run without these arguments behaves as it always has, `specrun`'s
-`--unattended` call included. The sections below up to [Rework](#rework)
+`af-impl` run without these arguments behaves as it always has. `specrun`
+is a controller: it implements a package with `--no-merge --external-review
+--unattended --result`, reviews it with `--review`, reworks it with
+`--rework`, and lands it itself ([specrun.md](specrun.md#the-loop)). The sections below up to [Rework](#rework)
 describe `--no-merge`.
 
 ### Branches and commits

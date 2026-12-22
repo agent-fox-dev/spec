@@ -155,6 +155,7 @@ variable sets ([specrun.md](specrun.md#configuration)):
 |---|---|---|
 | `SPECRUN_MAX` | `--max` | no limit |
 | `SPECRUN_STALL` | `--stall` | `30m` |
+| `SPECRUN_REWORK_ROUNDS` | `--rework-rounds` | `2` reworks of a package whose review finds, 0 to 5; past them the loop stops with `review unresolved` |
 | `SPECRUN_LOG_DIR` | `--log-dir` | `agent-fox/specrun/<repository key>` under the cache directory (the directory's name and a hash of its path, see `docs/specrun.md`) |
 | `SPECRUN_RECONCILE_EVERY` | `--reconcile-every` | `5` |
 | `SPECRUN_STOP_ON` | `--stop-on` | `security,data-loss` |
