@@ -352,9 +352,8 @@ func executeEvidence(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	if refusal := checkCovers(name, spec, task, entries); refusal != nil {
 		return c.refused(dir, spec, refusal)
 	}
-	if unknown := progressUnknownKeys(spec.Validate().Errors); len(unknown) > 0 {
-		return c.refused(dir, spec, &cli.ErrorInfo{Stage: "validate", Category: envelope.CategoryInvalidSpec,
-			Message: fmt.Sprintf("%s holds keys the schema does not allow, and a save would delete them: %s; remove them yourself", name, strings.Join(unknown, ", "))})
+	if refusal := lossyWrite(name, spec.Validate().Errors, ""); refusal != nil {
+		return c.refused(dir, spec, refusal)
 	}
 
 	var tests []string

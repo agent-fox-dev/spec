@@ -59,6 +59,10 @@ const (
 	WarnEvidenceTouchesUnhashed WarnCode = "evidence_touches_unhashed"
 	WarnEvidenceNoTree          WarnCode = "evidence_no_tree"
 	WarnTaskEvidenceForced      WarnCode = "task_evidence_forced"
+	// The mutation run of a close: its tests killed few of the mutants of
+	// the task's change, or no measure was taken.
+	WarnEvidenceMutationLow    WarnCode = "evidence_mutation_low"
+	WarnEvidenceMutationNotRun WarnCode = "evidence_mutation_not_run"
 	// specr's codes.
 	WarnSpecInvalid   WarnCode = "spec_invalid"
 	WarnSectionAbsent WarnCode = "section_absent"

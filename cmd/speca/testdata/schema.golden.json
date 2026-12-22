@@ -658,6 +658,24 @@
                   "type": "string",
                   "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
                 },
+                "mutation": {
+                  "type": "object",
+                  "description": "speca's report only, never specr: how many mutants of the lines the task changed its tests killed when it closed, from progress.json; absent for a task whose close measured none, and removed when the task moves to pending",
+                  "properties": {
+                    "killed": {
+                      "type": "integer",
+                      "description": "the counted mutants a test failed on, or did not end on"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"
+                    }
+                  },
+                  "required": [
+                    "killed",
+                    "total"
+                  ]
+                },
                 "started_from": {
                   "type": "string",
                   "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
@@ -838,6 +856,24 @@
               "forced": {
                 "type": "string",
                 "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
+              },
+              "mutation": {
+                "type": "object",
+                "description": "speca's report only, never specr: how many mutants of the lines the task changed its tests killed when it closed, from progress.json; absent for a task whose close measured none, and removed when the task moves to pending",
+                "properties": {
+                  "killed": {
+                    "type": "integer",
+                    "description": "the counted mutants a test failed on, or did not end on"
+                  },
+                  "total": {
+                    "type": "integer",
+                    "description": "the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"
+                  }
+                },
+                "required": [
+                  "killed",
+                  "total"
+                ]
               },
               "started_from": {
                 "type": "string",
@@ -1137,6 +1173,24 @@
                 "type": "string",
                 "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
               },
+              "mutation": {
+                "type": "object",
+                "description": "speca's report only, never specr: how many mutants of the lines the task changed its tests killed when it closed, from progress.json; absent for a task whose close measured none, and removed when the task moves to pending",
+                "properties": {
+                  "killed": {
+                    "type": "integer",
+                    "description": "the counted mutants a test failed on, or did not end on"
+                  },
+                  "total": {
+                    "type": "integer",
+                    "description": "the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"
+                  }
+                },
+                "required": [
+                  "killed",
+                  "total"
+                ]
+              },
               "started_from": {
                 "type": "string",
                 "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
@@ -1209,6 +1263,54 @@
           "evidence_log": {
             "type": "string",
             "description": "the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"
+          },
+          "mutation": {
+            "type": "array",
+            "description": "for each task the call measured with the package's mutation_tests command, in task order, how many of the mutants on the lines the task changed its tests killed, and where the others are; absent when none was measured; a close on evidence only, --dry-run included",
+            "items": {
+              "type": "object",
+              "properties": {
+                "task": {
+                  "type": "integer",
+                  "description": "the task's id"
+                },
+                "killed": {
+                  "type": "integer",
+                  "description": "the counted mutants a test failed on, or did not end on"
+                },
+                "total": {
+                  "type": "integer",
+                  "description": "the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"
+                },
+                "survivors": {
+                  "type": "array",
+                  "description": "the lines of the mutants no test noticed, one entry per mutant, in file then line order, at most the first 20; [] when none survived",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "description": "the file, from the repository's top level"
+                      },
+                      "line": {
+                        "type": "integer",
+                        "description": "the line, from 1"
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "line"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "task",
+                "killed",
+                "total",
+                "survivors"
+              ]
+            }
           },
           "dry_run": {
             "type": "boolean",
@@ -1411,6 +1513,24 @@
                     "forced": {
                       "type": "string",
                       "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
+                    },
+                    "mutation": {
+                      "type": "object",
+                      "description": "speca's report only, never specr: how many mutants of the lines the task changed its tests killed when it closed, from progress.json; absent for a task whose close measured none, and removed when the task moves to pending",
+                      "properties": {
+                        "killed": {
+                          "type": "integer",
+                          "description": "the counted mutants a test failed on, or did not end on"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "description": "the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"
+                        }
+                      },
+                      "required": [
+                        "killed",
+                        "total"
+                      ]
                     },
                     "started_from": {
                       "type": "string",
@@ -1783,6 +1903,24 @@
                   "forced": {
                     "type": "string",
                     "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
+                  },
+                  "mutation": {
+                    "type": "object",
+                    "description": "speca's report only, never specr: how many mutants of the lines the task changed its tests killed when it closed, from progress.json; absent for a task whose close measured none, and removed when the task moves to pending",
+                    "properties": {
+                      "killed": {
+                        "type": "integer",
+                        "description": "the counted mutants a test failed on, or did not end on"
+                      },
+                      "total": {
+                        "type": "integer",
+                        "description": "the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"
+                      }
+                    },
+                    "required": [
+                      "killed",
+                      "total"
+                    ]
                   },
                   "started_from": {
                     "type": "string",

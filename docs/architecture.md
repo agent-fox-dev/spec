@@ -40,7 +40,7 @@ internal/
   cli/                      #   The shell: input, envelope, flags, progress
   codeindex/                #   The run's code-search index, linked by cmd/spec alone
   compactjson/              #   One-line JSON without HTML escaping, for envelope and internal/cli
-  evidence/                 #   speca's evidence runner: a package's tests through evidence_tests or go test
+  evidence/                 #   speca's evidence runner: a package's tests through evidence_tests or go test, its mutants through mutation_tests
   gate/                     #   speca's gate: run linter and all_tests, record and reuse a pass
   pathcmp/                  #   Whether two paths are one directory, for afspec and specpkg
   project/                  #   Language detection, the test-command audit, steering
@@ -418,7 +418,10 @@ every level, and reads the `pass`, `fail` and `skip` events of those tests,
 `FailedBuild` and `build-fail` making every test of the package an `error`. Both
 write the output to one log under the gate's log directory, and a run that
 cannot reach its end is a `*Failure` of its kind (no runner, not started,
-unsplittable, timed out). `cmd/speca` judges the statuses: the evidence form the
+unsplittable, timed out). `MutationRunner` starts a package's `mutation_tests` the
+same way, once, reads a JSON line per mutant, and `CountMutants` counts those on
+changed lines (ADR 49); `cmd/speca/mutation.go` finds the changed files and
+lines against the rebuilt tree of the earliest failing run. `cmd/speca` judges the statuses: the evidence form the
 failing runs (`judgeFirstRun`), the close the passing ones (`closeOnEvidence`,
 inside the task form's move plan, so that a refused close writes nothing for
 any task), and the verify form the verdict.

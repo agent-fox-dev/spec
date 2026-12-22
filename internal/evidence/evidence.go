@@ -162,7 +162,7 @@ func (r Runner) runCommand(ctx context.Context, tests []string, log io.Writer, l
 				r.Command, afspec.EvidenceTestsPlaceholder)}
 	}
 	full := append(append(append([]string{}, argv[:at]...), tests...), argv[at+1:]...)
-	stdout, failed, err := run(ctx, r.Dir, r.Command, full, log, limit)
+	stdout, failed, err := run(ctx, r.Dir, "evidence", r.Command, full, log, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -172,9 +172,10 @@ func (r Runner) runCommand(ctx context.Context, tests []string, log io.Writer, l
 // run starts argv in dir with no shell, in a process group of its own, and
 // returns its stdout once it has ended, and whether it ended in failure: an
 // exit code that is not 0, or a signal. stdout and stderr also go to log.
-// command names the run in a failure, and limit is the time limit ctx
+// kind and command name the run in a failure (the evidence command, the
+// mutation command), and limit is the time limit ctx
 // carries.
-func run(ctx context.Context, dir, command string, argv []string, log io.Writer, limit time.Duration) ([]byte, bool, error) {
+func run(ctx context.Context, dir, kind, command string, argv []string, log io.Writer, limit time.Duration) ([]byte, bool, error) {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.WaitDelay = dir, 2*time.Second
 	gate.Isolate(cmd)
@@ -182,14 +183,14 @@ func run(ctx context.Context, dir, command string, argv []string, log io.Writer,
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&stdout, log), log
 	if err := cmd.Start(); err != nil {
 		return nil, false, &Failure{Kind: NotStarted, Command: command,
-			Message: fmt.Sprintf("the evidence command %q could not start: %v", command, err)}
+			Message: fmt.Sprintf("the %s command %q could not start: %v", kind, command, err)}
 	}
 	err := cmd.Wait()
 	gate.EndGroup(cmd)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, false, &Failure{Kind: TimedOut, Command: command,
-			Message: fmt.Sprintf("the evidence command %q timed out: it was still running after %s, the --timeout, and was ended with every process it started",
-				command, limit)}
+			Message: fmt.Sprintf("the %s command %q timed out: it was still running after %s, the --timeout, and was ended with every process it started",
+				kind, command, limit)}
 	}
 	// Any other end is the caller's to read with the output: a runner exits
 	// with a failure when a test fails, so the failure alone decides nothing

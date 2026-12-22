@@ -860,3 +860,33 @@ func TestAnImplementerOpensATaskClosesItInACommitAndFollowsNext(t *testing.T) {
 		t.Fatalf("the call next named: code %d, error %+v, result %+v; want task 2 in progress from the close's commit", code, next.Error, next.Result)
 	}
 }
+
+// An implementer closes a task of a package that names a mutation command:
+// the close counts the mutants of the line the task changed, and the report
+// shows the count afterwards.
+func TestAnImplementerLearnsHowManyMutantsTheTestsKill(t *testing.T) {
+	r := newCalcRepoWith(t, func(dir string) {
+		root := filepath.Dir(filepath.Dir(dir))
+		var lines strings.Builder
+		for _, status := range []string{"killed", "survived", "killed", "survived", "killed"} {
+			lines.WriteString("echo '" + `{"file":"calc/calc.go","line":4,"status":"` + status + `"}` + "'\n")
+		}
+		writeFile(t, filepath.Join(root, "mutate.sh"), "#!/bin/sh\n[ \"$1\" = calc/calc.go ] && [ \"$2\" = ./calc:TestAdd ] || exit 3\n"+lines.String()+"exit 1\n")
+		setMutationCommand(t, dir, "sh mutate.sh {files} {tests}")
+	})
+	r.recordEvidence(t)
+	r.setAdd(t, "a + b")
+	_, closed := succeeds(t, r.root, "05", "--task", "1", "--state", "done")
+	if len(closed.Mutation) != 1 || closed.Mutation[0].Task != 1 || len(closed.Mutation[0].Survivors) != 2 {
+		t.Errorf("the close reports %+v; want task 1 with two survivors", closed.Mutation)
+	}
+
+	stored := loadSpec(t, r.dir).TaskMutation(1)
+	if onDisk(t, r.dir)[1] != "done" || stored == nil || stored.Killed != 3 || stored.Total != 5 {
+		t.Fatalf("task 1 is %s with the mutation %+v; want done, 3 of 5", onDisk(t, r.dir)[1], stored)
+	}
+	_, report := succeeds(t, r.root, "05")
+	if got := report.Tasks[0].Mutation; got == nil || got.Killed != 3 || got.Total != 5 {
+		t.Errorf("the report shows the mutation %+v; want 3 of 5", got)
+	}
+}

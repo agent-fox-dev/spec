@@ -24,9 +24,11 @@ import (
 // an implement task has a failing run or is exempt; every test, run now, is
 // pass. When every task to close passes, each test's passing run is recorded
 // in the progress the call writes; when one does not, the whole call is
-// refused, naming every fault. --force closes a task without the checks, with
-// a high warning, and leaves its evidence as it is. A package that does not
-// require evidence is left as it is.
+// refused, naming every fault. Then the package's mutation command, if it
+// names one, measures the tests of each implement task (ADR 49). --force
+// closes a task without the checks, with a high warning, and leaves its
+// evidence as it is. A package that does not require evidence is left as it
+// is.
 func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (string, *cli.ErrorInfo) {
 	if !spec.RequiresEvidence() {
 		return "", nil
@@ -38,6 +40,7 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 			setEvidence(plan.after, m.id, nil)
 			setTouched(plan.after, m.id, nil)
 			setForced(plan.after, m.id, nil)
+			setMutation(plan.after, m.id, nil)
 		case afspec.TaskStateDone:
 			if c.opts.force {
 				plan.moves[i].forced = true
@@ -85,6 +88,10 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 			Message: fmt.Sprintf("%s: %s cannot close on the evidence, so no task was changed: %s; record the evidence with --evidence, "+
 				"make the tests pass, or give --force to close without the checks (a high task_evidence_forced warning)",
 				name, noun, strings.Join(faults, ". "))}
+	}
+
+	if refusal := c.measureTasks(name, spec, closing, elsewhere, plan); refusal != nil {
+		return "", refusal
 	}
 
 	passed := &afspec.EvidenceRun{At: ran.at, Tree: ran.tree}
@@ -338,6 +345,16 @@ func setForced(p *afspec.ProgressV3Json, id int, at *string) {
 	for i := range p.Tasks {
 		if p.Tasks[i].Id == id {
 			p.Tasks[i].Forced = at
+		}
+	}
+}
+
+// setMutation sets the count of the mutation run of the task with the given id
+// in p, nil for none.
+func setMutation(p *afspec.ProgressV3Json, id int, count *afspec.MutationCount) {
+	for i := range p.Tasks {
+		if p.Tasks[i].Id == id {
+			p.Tasks[i].Mutation = count
 		}
 	}
 }

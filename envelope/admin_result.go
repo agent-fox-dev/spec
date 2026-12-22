@@ -47,9 +47,10 @@ type AdminResult struct {
 	WouldCommit  []string  `json:"would_commit,omitzero" description:"the finish form under --dry-run only: the paths the commit would hold, every path that differs from HEAD or is untracked, from the repository's top level"`
 	MarkdownFile string    `json:"markdown_file,omitempty" description:"the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"`
 
-	Changes     []Change `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
-	EvidenceLog string   `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
-	DryRun      bool     `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`
+	Changes     []Change       `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
+	EvidenceLog string         `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
+	Mutation    []TaskMutation `json:"mutation,omitempty" description:"for each task the call measured with the package's mutation_tests command, in task order, how many of the mutants on the lines the task changed its tests killed, and where the others are; absent when none was measured; a close on evidence only, --dry-run included"`
+	DryRun      bool           `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`
 
 	Packages []PackageInfo `json:"packages,omitzero" description:"one entry for every package under the spec root in number order, then with --all those under archive/; [] when there are none; --list only"`
 
@@ -187,6 +188,26 @@ type Change struct {
 	Forced bool   `json:"forced,omitempty" description:"task: true when --force set a state the task state machine would have refused; absent otherwise"`
 	Spec   string `json:"spec,omitempty" description:"supersedes: the spec_id of the replacing package, whose supersedes list was changed"`
 	Added  string `json:"added,omitempty" description:"supersedes: the spec_id that was added to that list, the package that was superseded"`
+}
+
+// TaskMutation is what the mutation run at the close of one task counted.
+type TaskMutation struct {
+	Task int `json:"task" description:"the task's id"`
+	MutationCount
+	Survivors []SourceLine `json:"survivors" description:"the lines of the mutants no test noticed, one entry per mutant, in file then line order, at most the first 20; [] when none survived"`
+}
+
+// MutationCount is how many mutants of a task's change were counted, and how
+// many of them its tests killed.
+type MutationCount struct {
+	Killed int `json:"killed" description:"the counted mutants a test failed on, or did not end on"`
+	Total  int `json:"total" description:"the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"`
+}
+
+// SourceLine is a line of a file of the repository.
+type SourceLine struct {
+	File string `json:"file" description:"the file, from the repository's top level"`
+	Line int    `json:"line" description:"the line, from 1"`
 }
 
 // AmendedCriterion is a criterion of a package that later packages amend.

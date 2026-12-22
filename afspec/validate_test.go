@@ -1079,6 +1079,119 @@ func TestValidate_ChecksThePlaceholderOfTheEvidenceCommand(t *testing.T) {
 	}
 }
 
+// A mutation command holds {files} and {tests} once each, as arguments of
+// their own, and one that does is kept as written by a save; any other is the
+// one error that names the command and both placeholders.
+func TestValidate_ChecksThePlaceholdersOfTheMutationCommand(t *testing.T) {
+	for command, valid := range map[string]bool{
+		"mutate {files} -- {tests}":        true,
+		"mutate --run {tests} {files}":     true,
+		"mutate '{files}' {tests}":         true,
+		"mutate {tests}":                   false,
+		"mutate {files}":                   false,
+		"mutate {files} {files} {tests}":   false,
+		"mutate {files} {tests} {tests}":   false,
+		"mutate --files={files} {tests}":   false,
+		"mutate {files} --run={tests}":     false,
+		"mutate {files} {tests} x={files}": false,
+		`mutate {files} {tests} "open`:     false,
+	} {
+		t.Run(command, func(t *testing.T) {
+			dir := copyFixture(t, fixtureValidSpec)
+			editRaw(t, filepath.Join(dir, TasksFileName), func(m map[string]any) {
+				m["test_commands"].(map[string]any)["mutation_tests"] = command
+			})
+			s := loadFixture(t, dir)
+			v := s.Validate()
+			if !valid {
+				if v.Valid || len(v.Errors) != 1 || v.Errors[0].Check != "mutation_tests_placeholder" {
+					t.Fatalf("errors %v; want exactly one mutation_tests_placeholder", v.Errors)
+				}
+				e := v.Errors[0]
+				if e.Artifact != TasksFileName || e.EntityID != "test_commands.mutation_tests" {
+					t.Errorf("error %+v; want it on tasks.json, test_commands.mutation_tests", e)
+				}
+				// What is left without the command names the placeholders itself.
+				rest := strings.Replace(e.Message, strconv.Quote(command), "", 1)
+				if rest == e.Message || !strings.Contains(rest, "{files}") || !strings.Contains(rest, "{tests}") {
+					t.Errorf("message %q; want it to name the command, {files} and {tests}", e.Message)
+				}
+				return
+			}
+			if !v.Valid {
+				t.Fatalf("errors %v; want valid", v.Errors)
+			}
+			if err := s.Save(dir); err != nil {
+				t.Fatal(err)
+			}
+			var saved struct {
+				TestCommands map[string]string `json:"test_commands"`
+			}
+			data, err := os.ReadFile(filepath.Join(dir, TasksFileName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if got := saved.TestCommands["mutation_tests"]; got != command {
+				t.Errorf("mutation_tests saved as %q; want %q", got, command)
+			}
+		})
+	}
+}
+
+// A task's mutation is exactly two counts of 0 or more. It is read as the file
+// has it: a count that is not there is not one of 0, and a key too many is not
+// dropped. A save keeps a well-formed one.
+func TestValidate_HoldsATasksMutationToItsTwoCounts(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mutation map[string]any
+		valid    bool
+	}{
+		"both counts":           {map[string]any{"killed": 3.0, "total": 5.0}, true},
+		"nothing counted":       {map[string]any{"killed": 0.0, "total": 0.0}, true},
+		"a negative count":      {map[string]any{"killed": -1.0, "total": 5.0}, false},
+		"a negative total":      {map[string]any{"killed": 0.0, "total": -5.0}, false},
+		"no total":              {map[string]any{"killed": 3.0}, false},
+		"no killed":             {map[string]any{"total": 5.0}, false},
+		"a key too many":        {map[string]any{"killed": 3.0, "total": 5.0, "score": 0.6}, false},
+		"no mutation, as today": {nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := copyFixture(t, fixtureValidSpec)
+			if err := loadFixture(t, dir).Save(dir); err != nil {
+				t.Fatal(err)
+			}
+			rawProgress(t, dir, func(tasks []map[string]any) {
+				if tc.mutation != nil {
+					tasks[0]["mutation"] = tc.mutation
+				}
+			})
+			s := loadFixture(t, dir)
+			v := s.Validate()
+			if v.Valid != tc.valid {
+				t.Fatalf("valid %v, errors %v; want valid %v", v.Valid, v.Errors, tc.valid)
+			}
+			if !tc.valid {
+				if !slices.ContainsFunc(v.Errors, func(e ValidationEntry) bool {
+					return e.Check == "json_schema" && e.Artifact == ProgressFileName && strings.Contains(e.Message, "mutation")
+				}) {
+					t.Errorf("errors %v; want a json_schema error on progress.json naming the mutation", v.Errors)
+				}
+				return
+			}
+			if err := s.SaveProgress(dir); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := readRawTasks(t, dir)[0]["mutation"].(map[string]any)
+			if !reflect.DeepEqual(got, tc.mutation) {
+				t.Errorf("a save left the mutation %v; want %v", got, tc.mutation)
+			}
+		})
+	}
+}
+
 // An affected-tests command holds the placeholder {base} exactly once; an
 // empty one is a schema error.
 func TestValidate_ChecksTheBaseOfTheAffectedTestsCommand(t *testing.T) {

@@ -134,13 +134,67 @@ func (s *Snapshot) prefix(dir string) (string, error) {
 	return p, nil
 }
 
+// Files are the files of the snapshot by their path from the top of the work
+// tree, each as git holds it: its mode and the id of its content.
+func (s *Snapshot) Files() (map[string]TreeFile, error) { return s.files(s.ID) }
+
+// FilesAt are the files of the tree that patch, a file that holds a patch as
+// Diff gives it or "" for none, makes of commit. Both sides of a comparison
+// with Files are as git stores them, whatever line endings or filters the
+// repository converts in its work tree. Nothing is written to the repository.
+func (s *Snapshot) FilesAt(commit, patch string) (map[string]TreeFile, error) {
+	index := "GIT_INDEX_FILE=" + filepath.Join(s.tmp, "index-at")
+	if _, err := s.gitWith(index, "read-tree", commit); err != nil {
+		return nil, err
+	}
+	if patch != "" {
+		if _, err := s.gitWith(index, "-c", "apply.whitespace=nowarn", "apply", "--cached", "--binary", patch); err != nil {
+			return nil, err
+		}
+	}
+	id, err := s.gitWith(index, "write-tree")
+	if err != nil {
+		return nil, err
+	}
+	return s.files(strings.TrimSpace(string(id)))
+}
+
+// TreeFile is a file of a tree: its mode and the id of its content.
+type TreeFile struct{ Mode, ID string }
+
+func (s *Snapshot) files(tree string) (map[string]TreeFile, error) {
+	out, err := s.git("ls-tree", "-r", "-z", "--full-tree", tree)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]TreeFile{}
+	for entry := range strings.SplitSeq(string(out), "\x00") {
+		// An entry is "<mode> <type> <id>\t<path>".
+		about, path, ok := strings.Cut(entry, "\t")
+		if f := strings.Fields(about); ok && len(f) == 3 {
+			files[path] = TreeFile{Mode: f[0], ID: f[2]}
+		}
+	}
+	return files, nil
+}
+
+// Content is the content of a file of the snapshot or of FilesAt, as git
+// stores it.
+func (s *Snapshot) Content(f TreeFile) ([]byte, error) { return s.git("cat-file", "blob", f.ID) }
+
 // git runs git at the top of the snapshot's work tree, reading the
 // snapshot's objects and the repository's, and returns its output as it is.
-func (s *Snapshot) git(args ...string) ([]byte, error) {
+func (s *Snapshot) git(args ...string) ([]byte, error) { return s.gitWith("", args...) }
+
+// gitWith is git with one more variable in its environment, "" for none.
+func (s *Snapshot) gitWith(env string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = s.Top
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
 		"GIT_OBJECT_DIRECTORY="+s.objects, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+s.alternates)
+	if env != "" {
+		cmd.Env = append(cmd.Env, env)
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

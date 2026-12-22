@@ -463,7 +463,7 @@ and no integration task is stored (§8.4).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `test_commands` | object | yes | `all_tests` and `linter` required; `spec_tests` optional; `affected_tests` optional, the command that runs the tests a change can affect, holding the placeholder `{base}` (the commit the change starts from) exactly once (rule `affected_tests_base`); `evidence_tests` optional, the command that runs the tests it is given and prints, on stdout, one line per test, `{"test": <identifier>, "status": "pass" \| "fail" \| "error" \| "missing" \| "skipped"}`, and nothing else there: the tests' own output goes to stderr, so that no test can print a result line. A test the command reports no line for is `missing` when the command exits 0 and `error` when it ends in failure. The command holds the placeholder `{tests}` exactly once as an argument of its own once the command is split on white space and quotes (rule `evidence_tests_placeholder`), which the tools replace with one argument per test identifier. Without `evidence_tests`, a repository with a `go.mod` uses the tools' own Go runner, whose identifiers are `<package>:<Test>[/<subtest>]`. Must use the project's real tooling. |
+| `test_commands` | object | yes | `all_tests` and `linter` required; `spec_tests` optional; `affected_tests` optional, the command that runs the tests a change can affect, holding the placeholder `{base}` (the commit the change starts from) exactly once (rule `affected_tests_base`); `evidence_tests` optional, the command that runs the tests it is given and prints, on stdout, one line per test, `{"test": <identifier>, "status": "pass" \| "fail" \| "error" \| "missing" \| "skipped"}`, and nothing else there: the tests' own output goes to stderr, so that no test can print a result line. A test the command reports no line for is `missing` when the command exits 0 and `error` when it ends in failure. The command holds the placeholder `{tests}` exactly once as an argument of its own once the command is split on white space and quotes (rule `evidence_tests_placeholder`), which the tools replace with one argument per test identifier. Without `evidence_tests`, a repository with a `go.mod` uses the tools' own Go runner, whose identifiers are `<package>:<Test>[/<subtest>]`. `mutation_tests` optional, the command that mutates the files it is given, runs the tests it is given against each mutant and prints, on stdout, one line per mutant, `{"file": <path as given>, "line": <integer from 1>, "status": "killed" \| "survived" \| "timeout" \| "invalid"}`; the tools ignore any other line, and its exit code once it printed one. It holds the placeholders `{files}` and `{tests}` exactly once each, as arguments of their own (rule `mutation_tests_placeholder`), which the tools replace with one argument per file, from the repository's top level, and one per test identifier. Without it nothing is measured. Must use the project's real tooling. |
 | `dependencies` | array | yes | Cross-spec dependencies, as v2 §8.2. May be empty. |
 | `tasks` | array | yes | Task objects (§7.2). At least one. |
 
@@ -594,6 +594,7 @@ task is the first `in_progress` task in id order, else the first ready one.
 | `tasks[].evidence[].changed_after_red` | string | no | 1 to 500 characters: the declaration that a file of the entry changed after its failing run, with the reason. |
 | `tasks[].touched` | array | no | At most 200: the files the task's `touches` (§7.2) name, as they were when its evidence was recorded, sorted by path. Each is `{path, sha256}` or, for a path that named nothing, `{path, absent: true}`. A move to `pending` removes it. |
 | `tasks[].forced` | string | no | When the task was closed without the checks of its evidence, RFC 3339. A move to `pending` removes it. |
+| `tasks[].mutation` | object | no | What the mutation run at the task's close counted: `{killed, total}`, both required, integers of 0 or more. Absent when no measure was taken; removed by a move to `pending`. |
 | `tasks[].started_from` | string | no | The 40-digit lowercase hex commit `HEAD` named when `speca <package> --task N --begin` opened the task: the base the task's `--finish` runs its task gate from. Absent for a task not opened with `--begin`. Every save keeps it; a move to `pending` removes it. |
 
 The file is written by every save of the package, and `Spec.SaveProgress`
@@ -629,6 +630,16 @@ between a test's failing run and its passing one:
 The second and third need a git work tree; outside one a tool applies
 neither and says so. An entry that names no `files` is allowed, and a tool
 says so too.
+
+**Whether the tests notice a wrong change.** When the package names
+`mutation_tests`, the close of an implement task whose checks all pass runs
+that command once, on the files the task changed since its earliest failing
+run, less its test files, with the tests the close ran. The mutants on lines
+the task added or replaced count: `killed` and `timeout` as killed,
+`survived` as not killed, `invalid` as none. The tools store the count as the
+task's `mutation`. A low count, and a measure that could not be taken, are
+warnings and never refuse the close. The command leaves the work
+tree as it found it, ignored files aside: a tool refuses the close otherwise.
 
 ### 8.4 The integration task
 

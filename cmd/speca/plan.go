@@ -35,6 +35,9 @@ type movePlan struct {
 	moves    []move
 	after    *afspec.ProgressV3Json
 	warnings []plannedWarning
+	// measured is what the close of each task of a package with a mutation
+	// command learned from it, in plan order.
+	measured []measurement
 }
 
 // allowedFrom lists the states a task in state from may move to, in the order

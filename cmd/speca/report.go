@@ -97,6 +97,9 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 		if at := spec.TaskForced(r.Tasks[i].ID); at != nil {
 			r.Tasks[i].Forced = *at
 		}
+		if m := spec.TaskMutation(r.Tasks[i].ID); m != nil {
+			r.Tasks[i].Mutation = &envelope.MutationCount{Killed: m.Killed, Total: m.Total}
+		}
 		r.Tasks[i].StartedFrom = spec.TaskStartedFrom(r.Tasks[i].ID)
 	}
 	r.EvidenceSummary = evidenceSummary(spec)

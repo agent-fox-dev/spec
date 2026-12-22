@@ -154,7 +154,7 @@ Every one of these messages begins with `speca`.
 | `--verify-evidence --environment E` | `evidence_check`: the recorded tests whose check runs in the environment `E`, run where it is, each one's run recorded in `progress.json` |
 | `--replay-red --task N` | `replay`: task N's failing runs, each rebuilt from its commit and its patch and run again, with one verdict |
 | `--task N --begin` | the report on the package after the claim, with `task` (the task with its `started_from`), `resumed` for a task already opened, and `markdown_file` with `--markdown-file` |
-| `--task N --finish --message F` | the report on the package after the close, with `changes`, `gate`, `evidence_log` in a package that requires evidence, and `commit` |
+| `--task N --finish --message F` | the report on the package after the close, with `changes`, `gate`, `evidence_log` in a package that requires evidence, `mutation` in one with `mutation_tests`, and `commit` |
 | `--task N --finish --message F --dry-run` | the same checks, nothing written: `dry_run`, `gate` and `would_commit` |
 
 A call names one operation. `--validate` with `--list`, the task form or the
@@ -208,7 +208,7 @@ empty, except where the table says the empty list is written.
 | `amended_by` | the criteria of the package that later packages amend (format v3 §6.2.1): one entry per amended criterion, in criterion order, `{criterion, by}`, `by` the amending criteria (`06:REQ-1.1`) in spec order. Amending packages are those `active`, `sealed` or `archived`, under the spec root or under `archive/`; a draft or a superseded package amends nothing. Absent when none is amended; `spec.md` does not show it |
 | `environments` | for each environment a check of the package names (format v3 §6.3), in name order, `{name, criteria, current}`: the criteria whose check runs there (its own `environment`, or that of the check or the smoke check its `same_as` names), and those of them that are current: every task that owns the criterion is `done`, it has evidence, and every test of that evidence has a `pass` recorded in the environment that is not stale (see [the environments](#the-tests-of-an-environment)). Absent when no check names an environment |
 | `evidence_summary` | for a package that requires evidence, six counts of its record: `done_tasks`; `forced`, the tasks closed with `--force`; `no_red`, the exempt entries; `changed_after_red`, the entries that declare a changed test file; `files_unnamed`, the entries of implement tasks that name no `files`; `tests_without_failing_run`, the distinct tests of implement tasks never recorded failing. Absent otherwise |
-| `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, `forced`, the time of a close with `--force`, when the task was closed so, and `started_from`, the commit a task opened with `--begin` started from, until it is moved back to `pending`. `[]` when the plan has none |
+| `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, `forced`, the time of a close with `--force`, when the task was closed so, and `started_from`, the commit a task opened with `--begin` started from, until it is moved back to `pending`, and `mutation`, `{killed, total}`, when its close measured one (see [the mutants of a change](#the-mutants-of-a-change)). `[]` when the plan has none |
 | `task_counts` | `pending`, `in_progress`, `done`, `dropped` and `total`, the number of tasks, the integration task among them. A task whose state is none of the four (the package then does not validate) is in the total and in no count |
 | `next_task` | the task to work on now, as the entries of `tasks`: the first task in progress, otherwise the first ready task; absent when there is none |
 | `allowed_status` | the lifecycle states the package may move to from its status, in the order `draft`, `active`, `sealed`, `superseded`, `archived`. `[]` for a terminal status |
@@ -722,7 +722,7 @@ and every check and writes nothing, no patch included.
 |---|---|
 | `status` | the package cannot take a write (as the task form's step 4), its changed contract included |
 | `evidence` | the package is a draft, or has no `contract_hash`; the task is not `in_progress`; a `covers` the task does not own, or given twice (every one named, before any test runs); a test that had to fail is `pass` (it passes without the implementation, and needs `no_red` if the behaviour already existed), `error` (a build or collection failure, or a test command that failed before it reported the test, is not a failing test), `missing` or `skipped`, and an exempt test that is neither `pass` nor `fail` (every one named); the tests could not be run: no `evidence_tests` and no `go.mod`, a program not found, a command that cannot be split, a timeout |
-| `validate` | `progress.json` holds keys its schema does not allow, which the write would delete |
+| `validate` | `progress.json` holds keys its schema does not allow, which the write would delete, or a `mutation` that lacks a count, which the write would store as 0 |
 
 `--evidence` without `--task`, with `--state` or `--force`, with more than one
 task id, `next` or `all`, and a file that does not exist, is over 1 MiB, is not
@@ -780,8 +780,62 @@ running a test, keeps the evidence as it is, sets `forced: true` on the
 change, stores the time of the close as the task's `forced` in
 `progress.json`, which the report shows on the task, and raises a high
 `task_evidence_forced` warning. A move to `pending` removes the task's
-evidence, its `touched` and its `forced`; a move to `dropped` needs none.
-`--dry-run` runs the tests and the checks and writes nothing.
+evidence, its `touched`, its `mutation` and its `forced`; a move to `dropped`
+needs none. `--dry-run` runs the tests, the checks and the mutation command
+and writes nothing.
+
+### The mutants of a change
+
+A package may name a mutation command, `test_commands.mutation_tests`
+(format v3 §7.1), such as `./scripts/mutate {files} -- {tests}`. A close on
+evidence then measures whether the task's tests notice a wrong change
+([ADR 49](adr/49-measure-whether-a-tasks-tests-kill-mutants-of-its-change.md)).
+Once every check of the call has passed, it starts the command once for each
+implement task it closes, with no shell, in `--dir`, under `--timeout`.
+`{files}` becomes one argument per changed file and `{tests}` one per test of
+the task's evidence that the close ran, each once, in the order the entries
+name them.
+
+**The changed files** are those the task's `touches` name (a directory as the
+evidence form lists it) that differ from the tree of the task's earliest
+failing run, or that the tree does not hold, in path order, each from the
+repository's top level, also when `--dir` is below it. That tree is the run's
+commit with its patch, and both sides are compared as git stores them, so a
+converted line ending is no change. A file an
+entry names in `files`, a file that is gone, and the package's own
+`progress.json` and `red/` are left out.
+
+**The command prints one line per mutant** on stdout:
+
+```json
+{"file": "calc/calc.go", "line": 4, "status": "survived"}
+```
+
+`file` is one of the paths it was given, `line` counts from 1, and `status` is
+`killed`, `survived`, `timeout` or `invalid`. Any other line is ignored, and
+so is the exit code once a mutant was reported. Only a mutant on a line the
+task added or replaced since that failing run counts: `killed` and `timeout`
+as killed, `survived` as not, `invalid` as none.
+
+The count is written as the task's `mutation`, `{killed, total}`, with its
+state, and `result.mutation` lists each task measured, in task order, as
+`{task, killed, total, survivors}`: `survivors` the `{file, line}` of the
+first 20 mutants no test noticed, by file and line. A command that reported
+mutants and none on a changed line gives `{0, 0}`.
+
+| Warning | Severity | When |
+|---|---|---|
+| `evidence_mutation_low` | medium | 5 mutants or more counted, under 60 % of them killed: the task, `killed/total` and each listed survivor as `file:line` |
+| `evidence_mutation_not_run` | low | the measure was not taken, with the reason: the command timed out (it is ended with every process it started), could not start or printed no mutant line; or it was not started, because no file changed outside the tests, the task has no failing run or its earliest one records no commit, the repository does not hold that commit, its patch is missing or was not stored, the `touches` name more than 200 files, a git filter changes the number of lines of a changed file, or the close ran none of the task's tests |
+
+Neither refuses the close. One thing does, at stage `evidence`: a work tree
+that is not as it was before the command ran, ignored files left out. It may
+hold a mutant, and it is not the tree the tests passed on. The message names
+up to 10 of the files changed, added or removed. Have the command mutate a
+copy of the tree and write its output to an ignored directory.
+
+No command is run for the integration task, for a close with `--force`, for
+one the checks refuse, or in a package that names none.
 
 ## Opening and closing a task: `--begin` and `--finish`
 
@@ -1842,7 +1896,7 @@ if env.Result.NextTask != nil {
 | `load` | `input` | `afspec.LoadSpec` refused the package (a missing artifact, malformed JSON or YAML), naming the directory and the library's reason; or `--list`, `--next`, `--render` or `--migrate` with no input on a spec root that cannot be read, with `fix_hint.flag` `--specs-dir`. The status form: also the `--by` package (the message names `--by`), a package in a format version other than 3 (the message names `speca <package> --migrate`), and a package that was written but cannot be read back (its `result` carries the changes) |
 | `status` | `lifecycle` | the task form or the evidence form on a package that cannot take a write: sealed, superseded or archived, or active with a drifted `## Intent` or with contract files that no longer match its `contract_hash` (the message names each file); or `Save` refused it as such. No `fix_hint`; `--force` and `--dry-run` change nothing. The status form: a move the lifecycle does not allow (`fix_hint` is `{flag: "--status", valid: [the moves allowed]}`, none when there are none); an activation with no `## Intent`; sealing a package whose intent drifted (no `fix_hint`) or that has a task open (`fix_hint.flag` `--force`); a replacing package that is superseded or archived (`fix_hint.flag` `--by`); keys the schema does not allow (`fix_hint.flag` `--force`); or a lifecycle or intent error that reached the write. `--force` reaches only the ones with a `fix_hint.flag` of `--force` |
 | `task` | `lifecycle` | the task state machine does not allow a named move. The message names every refused task with its state and the target, cites format v3 §8.1 and says where each may go; `fix_hint` is `{flag: "--state", valid: [the first refused task's targets]}`, none when that task is `dropped`, and the message then says `--force` with `done` or `pending` is the only way out. Nothing was changed |
-| `validate` | `invalid_spec` | the task form: the write would delete keys of `progress.json` the schema does not allow, and `--force` was not given. The message lists each key; no `fix_hint`. The status form: an activation of a package that does not validate (the message names the failing rules; `fix_hint.flag` `--force`) |
+| `validate` | `invalid_spec` | the task form: the write would delete keys of `progress.json` the schema does not allow, or store 0 for a count its `mutation` lacks, and `--force` was not given. The message lists each; no `fix_hint`. The status form: an activation of a package that does not validate (the message names the failing rules; `fix_hint.flag` `--force`) |
 | `write` | `disk` | `SaveProgress` could not write `progress.json`. Not retryable; see "The write" above. The status form: `Transition` or `Supersede` could not, with the library's message and no `result`. The render form: `spec.md` could not be written |
 | `archive` | `disk` | the status form: the archive destination is taken, before anything was written (no `result`, not resumable); or the move under `archive/` failed after the status was written (**resumable**, with a `result` and a `next`) |
 | `migrate` | `input` | the migrate form on one package: it could not be read as version 2 or 3, it has a gap the conversion refuses (a criterion no test verifies, a path no smoke test verifies), or it could not be written; the message is the library's reason, and nothing was written. The sweep never fails this way: such a package is an entry |
@@ -1874,7 +1928,7 @@ else.
 |---|---|---|---|
 | `specs_dir_unreadable` | low | preflight | the spec root (or, for `--list --all` and `--next`, `archive/`) could not be read. The report goes without `dependents`, the verdict without the cross-spec rules, the list without the archived packages, and `--next` takes no dependency to be finished for being under `archive/` |
 | `steering_malformed` | high | preflight | `--validate` only: the spec root's `steering.md` opens with frontmatter that breaks one of its rules ([configuration.md](configuration.md#the-steering)), each named in the message. The verdict is the one an unversioned steering gives |
-| `spec_invalid` | high | validate | the package is in a format version other than 3: its progress and tasks are not read, and the warning names `speca <package> --migrate`. For the task form: `--force` writes over keys of `progress.json` the schema does not allow, which the warning names |
+| `spec_invalid` | high | validate | the package is in a format version other than 3: its progress and tasks are not read, and the warning names `speca <package> --migrate`. For the task form: `--force` writes over keys of `progress.json` the schema does not allow, or stores 0 for a count a `mutation` lacks, which the warning names |
 | `spec_invalid` | low | validate | the task form went ahead on a package that does not validate, which the warning names by rule. A call raises at most one `spec_invalid` |
 | `spec_invalid` | high | validate | the status form: `--force` activated a package that does not validate (naming the rules, and the keys the write drops), or wrote a package that holds keys the schema does not allow (naming them) |
 | `tasks_open` | high | status | `--force` sealed a package with a task `pending` or `in_progress`. The warning lists each task with its state |
@@ -1889,6 +1943,8 @@ else.
 | `evidence_files_unnamed` | low | task | a task closed with an entry of an implement task that names no `files`: one per entry |
 | `evidence_touches_unhashed` | low | task | the evidence form found more than 200 files under the task's `touches` and recorded none, giving the count |
 | `evidence_no_tree` | low | task | a task closed on its evidence where no git tree could be read, so neither the tree nor the touched files were compared: one per call |
+| `evidence_mutation_low` | medium | task | a task closed whose tests killed under 60 % of 5 or more mutants of the lines it changed: one per task, naming the count and the listed survivors (see [the mutants of a change](#the-mutants-of-a-change)) |
+| `evidence_mutation_not_run` | low | task | a task of a package with `mutation_tests` closed and its mutants were not measured: one per task, with the reason |
 | `task_evidence_forced` | high | task | `--state done --force` closed a task of a package that requires evidence without the checks of its evidence, one for each such task; or `--status sealed --force` sealed a package with such tasks, one naming them |
 | `gate_not_recorded` | low | gate | the gate ran and answered, but its result is not recorded for reuse: there is no tree id (`--dir` is not in a git work tree, or git is not installed), or the state directory cannot be written (the message names the path, or says that neither `$XDG_STATE_HOME` nor the home directory is set; the commands ran without a `log`), or the work tree changed while the gate ran (the pass is of neither tree), or the pass or the run could not be written |
 

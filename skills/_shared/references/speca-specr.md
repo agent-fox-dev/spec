@@ -111,7 +111,12 @@ Both commands use the same three:
   task only when every criterion has an entry and every test passes, each
   named file is as it was (or its entry says why not, in
   `changed_after_red`), and something other than tests changed since the
-  failing run.
+  failing run. When the package names `mutation_tests`, the close also runs
+  it on the files the task changed and answers in `result.mutation`, per
+  task, `killed`, `total` and `survivors` (`file`, `line`). Under 60 % of 5
+  or more is a medium `evidence_mutation_low`; a measure not taken is a low
+  `evidence_mutation_not_run` with the reason. Neither refuses the close; a
+  file the command changed, added or removed in the work tree does.
 - `speca <package> --verify-evidence` — runs every recorded test of every
   done task once on the tree as it is and answers in `result.evidence_check`:
   `verdict` (`pass`, `fail` or `not_run`, with `reason`) and each test's

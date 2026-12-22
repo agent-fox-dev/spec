@@ -124,6 +124,15 @@ type EvidenceTest struct {
 	Test string `json:"test" yaml:"test" mapstructure:"test"`
 }
 
+type MutationCount struct {
+	// The counted mutants the task's tests failed on, or ran out of time on.
+	Killed int `json:"killed" yaml:"killed" mapstructure:"killed"`
+
+	// The mutants counted: those on lines the task changed, the invalid ones left
+	// out.
+	Total int `json:"total" yaml:"total" mapstructure:"total"`
+}
+
 // Schema for progress.json, the state of a package's tasks (format version 3).
 // Written by the tools, never part of the contract.
 type ProgressV3Json struct {
@@ -166,6 +175,11 @@ type TaskProgress struct {
 
 	// Id corresponds to the JSON schema field "id".
 	Id int `json:"id" yaml:"id" mapstructure:"id"`
+
+	// The count of the close's mutation run: the mutants of the lines the task
+	// changed. Absent for a task whose close measured none. A move to pending removes
+	// it.
+	Mutation *MutationCount `json:"mutation,omitempty,omitzero" yaml:"mutation,omitempty" mapstructure:"mutation,omitempty"`
 
 	// The commit HEAD named when speca <package> --task N --begin opened the task:
 	// the base its --finish runs the task gate from. Absent for a task not opened

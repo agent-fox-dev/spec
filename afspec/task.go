@@ -359,6 +359,7 @@ func (t *TasksV3Json) deepCopy() *TasksV3Json {
 		et := *t.TestCommands.EvidenceTests
 		newTasks.TestCommands.EvidenceTests = &et
 	}
+	newTasks.TestCommands.MutationTests = cloneOf(t.TestCommands.MutationTests)
 
 	return &newTasks
 }

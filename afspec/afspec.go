@@ -107,6 +107,11 @@ type Spec struct {
 	readProgress    *ProgressV3Json
 	readIntegration int
 
+	// malformed are the faults of the progress LoadSpec read that its decode
+	// hides (malformedMutations); they stand while Progress is still that
+	// object, readProgress.
+	malformed []ValidationEntry
+
 	// seen is the progress file as LoadSpec read it, or as the last save of
 	// this Spec or a copy of it wrote it; nil for a Spec not read from disk.
 	// A save compares the file with it before it writes (stale.go).
@@ -169,13 +174,13 @@ func LoadSpec(dir string) (*Spec, error) {
 	}
 	reqPath := filepath.Join(dir, RequirementsFileName)
 	var req RequirementsV3Json
-	if err := loadJSONArtifact(reqPath, &req, unknown, extensions); err != nil {
+	if _, err := loadJSONArtifact(reqPath, &req, unknown, extensions); err != nil {
 		return nil, err
 	}
 
 	tasksPath := filepath.Join(dir, TasksFileName)
 	var tasks TasksV3Json
-	if err := loadJSONArtifact(tasksPath, &tasks, unknown, extensions); err != nil {
+	if _, err := loadJSONArtifact(tasksPath, &tasks, unknown, extensions); err != nil {
 		return nil, err
 	}
 
@@ -193,13 +198,15 @@ func LoadSpec(dir string) (*Spec, error) {
 		}
 	}
 	var progress *ProgressV3Json
+	var malformed []ValidationEntry
 	progressPath := filepath.Join(dir, ProgressFileName)
 	if _, statErr := os.Stat(progressPath); statErr == nil {
 		var p ProgressV3Json
-		if err := loadJSONArtifact(progressPath, &p, unknown, extensions); err != nil {
+		raw, err := loadJSONArtifact(progressPath, &p, unknown, extensions)
+		if err != nil {
 			return nil, err
 		}
-		progress = &p
+		progress, malformed = &p, malformedMutations(raw)
 	} else if !errors.Is(statErr, fs.ErrNotExist) {
 		return nil, &LoadError{
 			Msg:  fmt.Sprintf("cannot read %s: %s", ProgressFileName, statErr),
@@ -239,6 +246,7 @@ func LoadSpec(dir string) (*Spec, error) {
 		unknown:         unknown,
 		extensions:      extensions,
 		fromDisk:        true,
+		malformed:       malformed,
 		seen:            &seen,
 	}
 	if progress != nil {
@@ -263,11 +271,12 @@ func LoadSpec(dir string) (*Spec, error) {
 
 // loadJSONArtifact reads and unmarshals a JSON artifact file, and records in
 // unknown the keys its schema does not allow and in extensions its extension
-// keys. Returns a LoadError wrapping SpecError on failure.
-func loadJSONArtifact(path string, target interface{}, unknown map[string][]string, extensions map[string]extensionSet) error {
+// keys. It returns the artifact as decoded JSON, or a LoadError wrapping
+// SpecError on failure.
+func loadJSONArtifact(path string, target interface{}, unknown map[string][]string, extensions map[string]extensionSet) (any, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return &LoadError{
+		return nil, &LoadError{
 			Msg:  fmt.Sprintf("cannot read %s: %s", filepath.Base(path), err),
 			File: path,
 			Err:  &SpecError{Msg: fmt.Sprintf("cannot read %s: %s", filepath.Base(path), err)},
@@ -275,7 +284,7 @@ func loadJSONArtifact(path string, target interface{}, unknown map[string][]stri
 	}
 
 	if err := json.Unmarshal(data, target); err != nil {
-		return &LoadError{
+		return nil, &LoadError{
 			Msg:  fmt.Sprintf("cannot parse %s: %s", filepath.Base(path), err),
 			File: path,
 			Err:  &SpecError{Msg: fmt.Sprintf("cannot parse %s: %s", filepath.Base(path), err)},
@@ -296,7 +305,7 @@ func loadJSONArtifact(path string, target interface{}, unknown map[string][]stri
 			extensions[filepath.Base(path)] = set
 		}
 	}
-	return nil
+	return raw, nil
 }
 
 // Save atomically writes all spec artifacts to the given directory, the
@@ -462,7 +471,7 @@ func (s *Spec) progressArtifact() *ProgressV3Json {
 	}
 	for _, t := range s.Plan() {
 		p.Tasks = append(p.Tasks, TaskProgress{Id: t.Id, State: t.State, Evidence: s.TaskEvidence(t.Id),
-			Touched: s.TaskTouched(t.Id), Forced: s.TaskForced(t.Id), StartedFrom: s.startedFrom(t.Id)})
+			Touched: s.TaskTouched(t.Id), Forced: s.TaskForced(t.Id), Mutation: s.TaskMutation(t.Id), StartedFrom: s.startedFrom(t.Id)})
 	}
 	return p
 }
