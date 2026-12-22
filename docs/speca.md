@@ -793,9 +793,10 @@ Each takes a package and `--task` with exactly one task id.
 **`--begin`** claims a `pending` task as `--state in_progress` does, records
 the commit `HEAD` names as the task's `started_from` in `progress.json`, and
 answers the report with `task`, the task with its `started_from`. With
-`--markdown-file` it then writes the task's scoped render, the Markdown
+`--markdown-file` it first writes the task's scoped render, the Markdown
 `specr <spec> --task N` writes, to the file, and names it in
-`markdown_file`. A task already `in_progress` with a `started_from` is
+`markdown_file`; the claim follows, and a claim that fails takes back a
+render file it created. A task already `in_progress` with a `started_from` is
 answered as it stands, with `resumed: true`, and its render written again;
 the call writes nothing else. `next` is empty: the implementer works from
 the render.
@@ -804,8 +805,8 @@ the render.
 |---|---|---|
 | `task` | `input` | the task is `in_progress` and has no `started_from`: it was claimed with `--state`, and the message names `--state done` to close it |
 | `task` | `lifecycle` | the task is `done` or `dropped`, or another refusal of the state machine |
-| `git` | `input` | the root is in no git work tree, or the repository has no commit |
-| `disk` | `disk` | the render could not be written; the claim stays |
+| `git` | `input` | the root is in no git work tree, the package is not in that work tree (a `--specs-dir` in another repository), or the repository has no commit |
+| `disk` | `disk` | the render could not be written; nothing is claimed |
 
 **`--finish`** closes a task `--begin` opened. After the package's own
 refusals, as the task form makes them, it checks, cheapest first, and the
@@ -814,6 +815,7 @@ first that fails refuses with nothing written and nothing committed:
 | Stage | Category | When |
 |---|---|---|
 | `task` | `input` | the task is not `in_progress`, or has no `started_from` (claimed with `--state`; the message names `--state done`) |
+| `git` | `input` | the root is in no git work tree, or the package is not in it |
 | `message` | `input` | the `--message` file does not exist, holds only white space, is over 65536 bytes, or lies inside the work tree, where the commit would take it in |
 | `nothing_changed` | `input` | no file outside the package changed since `started_from`, committed or not |
 | `spec_changed` | `input` | a file of the package other than `progress.json` and those under `red/` changed since `started_from`, added and removed files included; the message names each, from the top level |
@@ -824,8 +826,9 @@ first that fails refuses with nothing written and nothing committed:
 When every check passes, the task is recorded `done` as `--state done`
 records it, and every change of the work tree (`git add -A`) is committed
 with the message file's text, to which the trailer
-`Spec: <NN_name>, task <N>` is added: appended to the last paragraph when
-every line of it is a trailer (`Key: value`), after a blank line otherwise.
+`Spec: <NN_name>, task <N>` is added by `git interpret-trailers`: at the end
+of the trailer block git reads in the message, or after a blank line when
+it has none.
 `result.commit` is the new commit, `result.gate` the gate's answer, and
 `next` opens the next ready task with `--begin`, or is empty when no task is
 ready.
@@ -842,7 +845,8 @@ the repository's top level, sorted. `next` is the same call without
 report shows. Neither form takes `--state`, `--evidence` or `--force`, and
 the two never go together: each is a usage error, exit 2, naming the
 flags. `--message` goes with `--finish` alone, `--markdown-file` with
-`--begin` alone. A task claimed with `--state in_progress` keeps the task
+`--begin` alone, and neither form goes with another operation (`--gate`,
+`--render`, `--validate`, `--verify-evidence`, `--status`, …). A task claimed with `--state in_progress` keeps the task
 form's close (`--gate task`, `--state done`, a commit of one's own).
 
 ## The verify form: `speca <spec> --verify-evidence`

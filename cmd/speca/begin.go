@@ -41,6 +41,9 @@ func executeBegin(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	}
 	id := wanted.ids[0]
 
+	if _, refusal := repositoryOf(c.root, dir); refusal != nil {
+		return c.refused(dir, spec, refusal)
+	}
 	head, refusal := headCommit(c.root)
 	if refusal != nil {
 		return c.refused(dir, spec, refusal)
@@ -62,13 +65,20 @@ func executeBegin(c *call, dir string) (*Result, *cli.ErrorInfo) {
 		started = head
 	}
 
+	existed := false
+	if c.opts.markdownFile.given {
+		_, err := os.Lstat(c.opts.markdownFile.value)
+		existed = err == nil
+	}
 	path, refusal := c.writeTaskRender(spec, id)
 	if refusal != nil {
 		return c.refused(dir, spec, refusal)
 	}
 	r, failure := c.applyMoves(dir, name, spec, moves)
 	if failure != nil {
-		if path != "" {
+		// A render the claim did not follow is taken back, unless a file was
+		// there before it.
+		if path != "" && !existed {
 			_ = os.Remove(path)
 		}
 		return r, failure

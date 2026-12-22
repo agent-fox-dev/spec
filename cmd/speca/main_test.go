@@ -286,6 +286,14 @@ func TestUsageErrors(t *testing.T) {
 		"--begin --force":                 {[]string{in, "--task", "1", "--begin", "--force"}, []string{"--begin", "--force"}, nil},
 		"--finish --force":                {[]string{in, "--task", "1", "--finish", "--message", "m", "--force"}, []string{"--finish", "--force"}, nil},
 		"--begin --dry-run":               {[]string{in, "--task", "1", "--begin", "--dry-run"}, []string{"--begin", "--dry-run"}, nil},
+		"--begin --gate":                  {[]string{in, "--task", "1", "--begin", "--gate", "task"}, []string{"--begin", "--gate"}, nil},
+		"--finish --render":               {[]string{in, "--task", "1", "--finish", "--message", "m", "--render"}, []string{"--finish", "--render"}, nil},
+		"--begin --validate":              {[]string{in, "--task", "1", "--begin", "--validate"}, []string{"--begin", "--validate"}, nil},
+		"--finish --verify-evidence":      {[]string{in, "--task", "1", "--finish", "--message", "m", "--verify-evidence"}, []string{"--finish", "--verify-evidence"}, nil},
+		"--begin --replay-red":            {[]string{in, "--task", "1", "--begin", "--replay-red"}, []string{"--begin", "--replay-red"}, nil},
+		"--finish --gate-report":          {[]string{in, "--task", "1", "--finish", "--message", "m", "--gate-report"}, []string{"--finish", "--gate-report"}, nil},
+		"--begin --migrate":               {[]string{in, "--task", "1", "--begin", "--migrate"}, []string{"--begin", "--migrate"}, nil},
+		"--begin --status":                {[]string{in, "--task", "1", "--begin", "--status", "sealed"}, []string{"--begin", "--status"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := refusedAsUsage(t, root, append([]string{"--dir", root}, tc.argv...), tc.want...)

@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -53,7 +52,7 @@ func executeFinish(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	if refusal != nil {
 		return c.refused(dir, spec, refusal)
 	}
-	top, refusal := workTreeTop(c.root)
+	top, refusal := repositoryOf(c.root, dir)
 	if refusal != nil {
 		return c.refused(dir, spec, refusal)
 	}
@@ -95,7 +94,16 @@ func executeFinish(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	}
 	r.EvidenceLog, r.Gate = evidenceLog, g.Gate
 
-	commit, err := commitAll(top, withSpecTrailer(message, filepath.Base(dir), id))
+	full, err := withSpecTrailer(top, message, filepath.Base(dir), id)
+	var commit string
+	committed := false
+	if err == nil {
+		commit, committed, err = commitAll(top, full)
+	}
+	if err != nil && committed {
+		return c.onDisk(dir, &cli.ErrorInfo{Stage: "commit", Category: envelope.CategoryDisk, Message: fmt.Sprintf(
+			"%s: task %d is done and committed, but the commit's id could not be read: %v", name, id, err)})
+	}
 	if err != nil {
 		if werr := os.WriteFile(progressPath, before, 0o644); werr != nil {
 			err = fmt.Errorf("%v; and progress.json could not be put back: %v", err, werr)
@@ -281,58 +289,74 @@ func (c *call) wouldCommit(dir string, spec *afspec.Spec, top string, g *Result)
 	return r, nil
 }
 
-// trailerLine is a git trailer: a token, a colon and a value.
-var trailerLine = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*:\s`)
-
 // withSpecTrailer is the message with the trailer Spec: <dirName>, task <id>
-// added to its trailer block: appended to its last paragraph when every line
-// of it is a trailer, else after a blank line.
-func withSpecTrailer(message, dirName string, id int) string {
-	text := strings.TrimRight(message, " \t\r\n")
-	trailer := fmt.Sprintf("Spec: %s, task %d", dirName, id)
-	last := text
-	if i := strings.LastIndex(text, "\n\n"); i >= 0 {
-		last = text[i+2:]
+// added to its trailer block, as git interpret-trailers adds one: git's own
+// parser decides where the block is, so the trailer lands where git reads
+// the message's trailers.
+func withSpecTrailer(top, message, dirName string, id int) (string, error) {
+	cmd := exec.Command("git", "interpret-trailers", "--where", "end", "--if-exists", "add",
+		"--trailer", fmt.Sprintf("Spec: %s, task %d", dirName, id))
+	cmd.Dir = top
+	cmd.Stdin = strings.NewReader(message)
+	var out, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("git interpret-trailers: %v: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	block := strings.Contains(text, "\n\n")
-	for _, line := range strings.Split(last, "\n") {
-		if !trailerLine.MatchString(line) {
-			block = false
-		}
-	}
-	if block {
-		return text + "\n" + trailer + "\n"
-	}
-	return text + "\n\n" + trailer + "\n"
+	return out.String(), nil
 }
 
 // commitAll commits every change of the work tree at top with the message,
-// and returns the new commit. When git refuses, the index is put back as it
-// was and git's output is the error.
-func commitAll(top, message string) (string, error) {
+// and returns the new commit and whether one was made. When git refuses, the
+// index is put back as it was and git's output is the error; an index git
+// cannot write as a tree (unmerged entries) is refused before anything is
+// staged.
+func commitAll(top, message string) (string, bool, error) {
 	file, err := os.CreateTemp("", "speca-message-")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	defer func() { _ = os.Remove(file.Name()) }()
 	if _, err := file.WriteString(message); err != nil {
 		_ = file.Close()
-		return "", err
+		return "", false, err
 	}
 	if err := file.Close(); err != nil {
-		return "", err
+		return "", false, err
 	}
-	index, indexErr := gitIn(top, "write-tree")
-	if _, err := gitIn(top, "add", "-A"); err != nil {
-		return "", err
+	index, err := gitIn(top, "write-tree")
+	if err != nil {
+		return "", false, err
 	}
-	if _, err := gitIn(top, "commit", "-q", "-F", file.Name()); err != nil {
-		if indexErr == nil {
-			_, _ = gitIn(top, "read-tree", index)
-		}
-		return "", err
+	_, err = gitIn(top, "add", "-A")
+	if err == nil {
+		_, err = gitIn(top, "commit", "-q", "-F", file.Name())
 	}
-	return gitIn(top, "rev-parse", "HEAD")
+	if err != nil {
+		_, _ = gitIn(top, "read-tree", index)
+		return "", false, err
+	}
+	commit, err := gitIn(top, "rev-parse", "HEAD")
+	return commit, true, err
+}
+
+// repositoryOf is the top level of the git work tree that holds root, which
+// must also hold the package at dir: the start commit and the close's commit
+// are that repository's. Anything else is refused at stage git.
+func repositoryOf(root, dir string) (string, *cli.ErrorInfo) {
+	top, refusal := workTreeTop(root)
+	if refusal != nil {
+		return "", refusal
+	}
+	pkg := dir
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		pkg = resolved
+	}
+	if rel, err := filepath.Rel(top, pkg); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", &cli.ErrorInfo{Stage: "git", Category: envelope.CategoryInput, Message: fmt.Sprintf(
+			"the package %s is not in the git work tree %s of the root: a task is opened and closed in the repository that holds its package", dir, top)}
+	}
+	return top, nil
 }
 
 // gitIn runs git in dir and returns its output, trimmed of the white space

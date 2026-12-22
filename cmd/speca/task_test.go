@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -1936,6 +1937,85 @@ func TestTask_FinishRefusesAChangeToTheSpec(t *testing.T) {
 			}
 		})
 	}
+
+	// The package check comes before the gate: a gate that would fail is
+	// never run.
+	t.Run("before a gate that fails", func(t *testing.T) {
+		g := newGateRepo(t)
+		g.setCommands(t, g.script(t, "linter", ""), g.script(t, "all_tests", "exit 1"))
+		activate(t, g.dir)
+		g.commit(t, "activate")
+		g.begin(t, "1")
+		writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+		editCriterionAction(t, g.dir)
+		env, code := g.finish(t, "1", messageFile(t, "feat: a change\n"))
+		if e := env.Error; code != cli.ExitFailed || e == nil || e.Stage != "spec_changed" {
+			t.Fatalf("code %d, error %+v; want stage spec_changed", code, e)
+		}
+		if n := g.allTestsRuns(t); n != 0 {
+			t.Errorf("all_tests ran %d times; want none", n)
+		}
+	})
+}
+
+// A package that is not in the git work tree of the root is refused by both
+// forms: the start commit and the close's commit would be another
+// repository's.
+func TestTask_BeginAndFinishRefuseAPackageOutsideTheRootsRepository(t *testing.T) {
+	g := newTaskRepo(t)
+	other := t.TempDir()
+	writeFile(t, filepath.Join(other, "a.go"), "package a\n")
+	gitInit(t, other)
+	specs := filepath.Join(g.root, ".specs")
+	refused := func(flags ...string) {
+		t.Helper()
+		env, code, _ := run(t, append([]string{"--dir", other, "--specs-dir", specs, "05", "--task", "1"}, flags...)...)
+		if e := env.Error; code != cli.ExitFailed || e == nil || e.Stage != "git" || !strings.Contains(e.Message, "work tree") {
+			t.Errorf("%v: code %d, error %+v; want exit 1 at stage git", flags, code, e)
+		}
+	}
+	refused("--begin")
+	if progressEntry(t, g.dir, 1)["state"] != "pending" {
+		t.Errorf("--begin changed task 1's state")
+	}
+	// Opened in its own repository, the task is not closed from another.
+	g.begin(t, "1")
+	writeFile(t, filepath.Join(other, "a.go"), "package a // changed\n")
+	refused("--finish", "--message", messageFile(t, "feat: a change\n"))
+	if progressEntry(t, g.dir, 1)["state"] != "in_progress" {
+		t.Errorf("--finish changed task 1's state")
+	}
+}
+
+// The trailer goes into the block git itself reads as the message's
+// trailers, whatever their spelling.
+func TestTask_FinishAddsTheSpecTrailerToTheBlockGitReads(t *testing.T) {
+	for name, tc := range map[string]struct{ message, trailers string }{
+		"no space after the colon": {"feat: a change\n\nBody.\n\nDeviation:{\"key\":\"REQ-1.1\"}\n",
+			"Deviation: {\"key\":\"REQ-1.1\"}\nSpec: 05_gate, task 1"},
+		"a folded line": {"feat: a change\n\nBody.\n\nDeviation: {\"key\":\n  \"REQ-1.1\"}\n",
+			"Deviation: {\"key\": \"REQ-1.1\"}\nSpec: 05_gate, task 1"},
+		"no trailers": {"feat: a change\n\nBody.\n", "Spec: 05_gate, task 1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newTaskRepo(t)
+			g.begin(t, "1")
+			writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
+			if env, code := g.finish(t, "1", messageFile(t, tc.message)); code != cli.ExitOK {
+				t.Fatalf("code %d, error %+v", code, env.Error)
+			}
+			msg := git(t, g.root, "log", "-1", "--format=%B")
+			cmd := exec.Command("git", "interpret-trailers", "--parse")
+			cmd.Stdin = strings.NewReader(msg)
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.TrimSpace(string(out)); got != tc.trailers {
+				t.Errorf("git reads the trailers\n%s\nwant\n%s\nof the message\n%s", got, tc.trailers, msg)
+			}
+		})
+	}
 }
 
 // A close with no change outside the package since the start commit is
@@ -1953,6 +2033,15 @@ func TestTask_FinishRefusesACloseThatChangedNothing(t *testing.T) {
 	if progressEntry(t, g.dir, 1)["state"] != "in_progress" {
 		t.Errorf("task 1 changed state")
 	}
+
+	// A change to the spec alone is still nothing changed: that check comes
+	// first.
+	editCriterionAction(t, g.dir)
+	env, code = g.finish(t, "1", messageFile(t, "feat: nothing\n"))
+	if e := env.Error; code != cli.ExitFailed || e == nil || e.Stage != "nothing_changed" {
+		t.Fatalf("with the spec changed and nothing else: code %d, error %+v; want stage nothing_changed", code, e)
+	}
+	git(t, g.root, "checkout", "--", ".specs/05_gate/requirements.json")
 
 	writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
 	g.commit(t, "the work, committed mid-task")
@@ -1980,9 +2069,17 @@ func TestTask_FinishRefusesAMessageItCannotCommit(t *testing.T) {
 			writeFile(t, path, "feat: a change\n")
 			return path
 		}, "inside the work tree"},
+		"inside the work tree, above the root": {func(g *gateRepo) string {
+			path := filepath.Join(filepath.Dir(g.root), "message")
+			writeFile(t, path, "feat: a change\n")
+			return path
+		}, "inside the work tree"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newTaskRepo(t)
+			if strings.Contains(name, "above the root") {
+				g = nestedTaskRepo(t)
+			}
 			g.begin(t, "1")
 			writeFile(t, filepath.Join(g.root, "widget.go"), "package widget\n")
 			file := tc.file(g)
@@ -2036,6 +2133,25 @@ func TestTask_FinishUndoesTheCloseWhenGitRefusesTheCommit(t *testing.T) {
 	if !strings.Contains(git(t, g.root, "status", "--porcelain"), "widget.go") {
 		t.Errorf("the work is gone from the working tree")
 	}
+	if staged := git(t, g.root, "diff", "--cached", "--name-only"); staged != "" {
+		t.Errorf("the index holds %q; want it as before the close", staged)
+	}
+}
+
+// nestedTaskRepo is newTaskRepo with the package's root one directory below
+// the top level of its git work tree.
+func nestedTaskRepo(t *testing.T) *gateRepo {
+	t.Helper()
+	g := newGateDir(t)
+	parent := t.TempDir()
+	inner := filepath.Join(parent, "inner")
+	if err := os.Rename(g.root, inner); err != nil {
+		t.Fatal(err)
+	}
+	g.root, g.dir = inner, pkgDir(inner, "05_gate")
+	activate(t, g.dir)
+	gitInit(t, parent)
+	return g
 }
 
 // --finish is refused on a task that is not in progress, or is in progress

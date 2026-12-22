@@ -28,7 +28,8 @@ the checks between them are rules, not judgement.
   `progress.json` and `red/` alone, and the task gate from `started_from`;
   then it records the task done through the same move plan and close on
   evidence as `--state done`, and commits every change of the work tree
-  with the message and the `Spec: <NN_name>, task <N>` trailer. Every
+  with the message and the `Spec: <NN_name>, task <N>` trailer, which
+  `git interpret-trailers` adds where git reads the message's trailers. Every
   refusal leaves the task in progress and commits nothing; a commit git
   refuses puts `progress.json` and the index back.
 - **The start commit lives in `progress.json`**, the one file a task move
@@ -46,8 +47,10 @@ the checks between them are rules, not judgement.
   claim, the render, the gate, the record, the package check and the commit
   are no longer steps a session can do in the wrong order.
 - `speca` makes commits. It is the first `speca` form that writes outside
-  the package, and it writes nothing outside the work tree's index and
-  history, and only after every check passed.
+  the package: the work tree's index and history, besides the gate's record
+  and logs in the state directory, and only after every check passed. Both
+  forms refuse a package outside the root's work tree, whose commits would
+  be another repository's.
 - A message file inside the work tree is refused, since `git add -A` would
   commit it with the task.
 - `--finish --dry-run` answers whether a close would pass, with the paths

@@ -55,9 +55,9 @@ Both commands use the same three:
   the state machine, the integration task included. `result.changes` lists
   what changed.
 - `speca <package> --task N --begin [--markdown-file <file>]` — opens a task:
-  claims it when `pending` and records the commit `HEAD` names as its
-  `started_from`, then writes the task's scoped render, as
-  `specr <package> --task N` renders it, to the file. A task already opened
+  writes the task's scoped render, as `specr <package> --task N` renders it,
+  to the file, then claims the task when `pending` and records the commit
+  `HEAD` names as its `started_from`. A task already opened
   so is answered as it stands, with `resumed: true`; `result.task` is the
   task with its `started_from`. A task `in_progress` without one, claimed
   with `--state`, is refused at stage `task`; a root with no commit at stage

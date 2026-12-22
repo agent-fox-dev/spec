@@ -751,7 +751,11 @@ func (o *options) beginErrors(ref string) []error {
 		if o.state != "" {
 			errs = append(errs, fmt.Errorf("%s and --state are two operations: %s moves the task itself", f.name, f.name))
 		}
-		errs = append(errs, clashes(f.name, []namedFlag{{"--evidence", o.evidence.given}})...)
+		errs = append(errs, clashes(f.name, []namedFlag{
+			{"--evidence", o.evidence.given}, {"--validate", o.validate}, {"--list", o.list}, {"--next", o.next},
+			{"--render", o.render}, {"--migrate", o.migrate}, {"--gate", o.gate.given}, {"--gate-report", o.gateReport},
+			{"--verify-evidence", o.verifyEvidence}, {"--replay-red", o.replayRed}, {"the status form (--status, --by)", o.statusForm()},
+		})...)
 		if o.force {
 			errs = append(errs, fmt.Errorf("%s takes no --force: no check of a task's opening or close is relaxed", f.name))
 		}
