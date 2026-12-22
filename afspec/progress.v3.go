@@ -167,6 +167,11 @@ type TaskProgress struct {
 	// Id corresponds to the JSON schema field "id".
 	Id int `json:"id" yaml:"id" mapstructure:"id"`
 
+	// The commit HEAD named when speca <package> --task N --begin opened the task:
+	// the base its --finish runs the task gate from. Absent for a task not opened
+	// with --begin. A move to pending removes it.
+	StartedFrom *string `json:"started_from,omitempty,omitzero" yaml:"started_from,omitempty" mapstructure:"started_from,omitempty"`
+
 	// State corresponds to the JSON schema field "state".
 	State TaskProgressState `json:"state" yaml:"state" mapstructure:"state"`
 

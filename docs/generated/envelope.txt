@@ -316,6 +316,10 @@ type AdminResult struct {
 	Traceability *TraceReport      `json:"traceability,omitempty" description:"the derived coverage: criteria_covered, criteria_uncovered, paths_covered, paths_uncovered and criteria_unowned; --validate only"`
 	Hints        []ValidationItem  `json:"hints,omitzero" description:"the authoring hints, which are not the format's rules and never change valid: a vague word in a criterion (vague_language), a step or touches entry naming a line of a file (line_reference), and a test command from an ecosystem the repository does not have (foreign_test_command), each with its check, artifact, entity and message; [] when there are none; --validate only"`
 
+	Task         *TaskInfo `json:"task,omitempty" description:"the begin form only: the task --begin opened or resumed, with its state and its started_from"`
+	Resumed      bool      `json:"resumed,omitempty" description:"the begin form only: true when the task was in progress with a started_from already, so that --begin answered it as it stands and wrote nothing to the package"`
+	MarkdownFile string    `json:"markdown_file,omitempty" description:"the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"`
+
 	Changes     []Change `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
 	EvidenceLog string   `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
 	DryRun      bool     `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`
@@ -1158,6 +1162,8 @@ type TaskInfo struct {
 	Ready     bool           `json:"ready,omitempty" description:"true for a pending task whose dependencies are all done; absent otherwise"`
 	Evidence  []TaskEvidence `json:"evidence,omitempty" description:"speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none"`
 	Forced    string         `json:"forced,omitempty" description:"speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"`
+	// StartedFrom is the commit --begin recorded the task as starting from.
+	StartedFrom string `json:"started_from,omitempty" description:"speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"`
 }
     TaskInfo is one task of the plan, by id, without its body: a task of
     tasks.json, or the derived integration task.

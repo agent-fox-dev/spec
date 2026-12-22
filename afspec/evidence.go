@@ -85,6 +85,25 @@ func (s *Spec) TaskForced(id int) *string {
 	return nil
 }
 
+// TaskStartedFrom is the commit progress.json records the task with the given
+// id as started from, the one HEAD named when speca's --begin opened it, and
+// "" for a task that has none.
+func (s *Spec) TaskStartedFrom(id int) string {
+	if e := s.progressEntry(id); e != nil && e.StartedFrom != nil {
+		return *e.StartedFrom
+	}
+	return ""
+}
+
+// startedFrom is a copy of the start commit the task's entry holds, nil for
+// none.
+func (s *Spec) startedFrom(id int) *string {
+	if e := s.progressEntry(id); e != nil {
+		return cloneOf(e.StartedFrom)
+	}
+	return nil
+}
+
 // progressEntry is the entry progress.json holds for the task with the given
 // id, nil when it holds none.
 func (s *Spec) progressEntry(id int) *TaskProgress {

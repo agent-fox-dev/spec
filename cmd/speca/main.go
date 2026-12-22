@@ -7,6 +7,7 @@
 //	speca --list [--all]
 //	speca --next
 //	speca <spec> --task T --state S [--force] [--dry-run]
+//	speca <spec> --task N --begin [--markdown-file <file>]
 //	speca <spec> --status S [--by <spec>] [--force] [--dry-run]
 //	speca <spec> --render [--dry-run]
 //	speca --render [--all] [--dry-run]
@@ -99,6 +100,7 @@ Usage:
   speca --list [--all] [flags]
   speca --next [flags]
   speca <spec> --task T --state S [flags]
+  speca <spec> --task N --begin [--markdown-file <file>] [flags]
   speca <spec> --status S [--by <spec>] [flags]
   speca <spec> --render [--dry-run] [flags]
   speca --render [--all] [--dry-run] [flags]
@@ -204,6 +206,17 @@ Forms:
                            evidence) names every offending test or covers; the
                            run's log goes to the state directory (a low
                            evidence_log_not_written warning when it cannot)
+  speca <spec> --task N --begin [--markdown-file <file>]
+                           the begin form: open task N, claiming it as --state
+                           in_progress does and recording the commit HEAD names
+                           as its started_from, the base its --finish runs the
+                           task gate from; with --markdown-file, write the
+                           task's scoped render there first, the bytes specr
+                           <spec> --task N writes. A task in progress with a
+                           started_from is answered as it stands (resumed);
+                           one claimed without --begin, done or dropped is
+                           refused (stage task), and so is a directory outside
+                           a git work tree or with no commit (stage git)
   speca <spec> --status S [--by <spec>]
                            the status form: move the package through its
                            lifecycle. S is active, sealed, archived or
@@ -461,15 +474,21 @@ type options struct {
 	strictEnvironments bool
 	// The replay form.
 	replayRed bool
-	schema    bool
-	version   bool
+	// The begin form.
+	begin        bool
+	markdownFile givenFlag
+	schema       bool
+	version      bool
 }
 
 // taskForm reports whether the call asks for the form that changes tasks. A
 // call with --evidence asks for the evidence form instead, which takes --task.
 func (o *options) taskForm() bool {
-	return !o.evidence.given && !o.replayRed && (len(o.tasks) > 0 || o.state != "")
+	return !o.evidence.given && !o.replayRed && !o.begin && (len(o.tasks) > 0 || o.state != "")
 }
+
+// beginForm reports whether the call asks for the form that opens a task.
+func (o *options) beginForm() bool { return o.begin }
 
 // evidenceForm reports whether the call asks for the evidence form. An empty
 // --evidence asks for it, so that it is refused where it stands.
@@ -507,6 +526,11 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.BoolVar(&o.verifyEvidence, "verify-evidence", false, "the verify form: run every test recorded as evidence for every done task of the package once, on the tree as it is, and answer with one verdict, pass, fail or not_run, and each test's status; whatever the package's status, and writing nothing to it")
 	fs.Var(&o.environment, "environment", "with --verify-evidence and one package: run the recorded tests of the done tasks' entries whose check names this environment (a slug of 1 to 40 characters), here, where it is, and record each one's environment_run in progress.json: its status, the time, the commit HEAD names and whether the working tree differed from it; for a package that requires evidence and whose contract has not drifted")
 	fs.BoolVar(&o.strictEnvironments, "strict-environments", false, "with --verify-evidence and no --environment: a test of an environment whose record is stale or missing fails the verdict instead of being listed")
+	fs.BoolVar(&o.begin, "begin", false, "the begin form, with --task and one task id: open the task, claiming it as --state in_progress does "+
+		"and recording the commit HEAD names as its started_from in progress.json, the base its --finish runs the task gate from; "+
+		"a task in progress with a started_from is answered as it stands, with resumed true and nothing written")
+	fs.Var(&o.markdownFile, "markdown-file", "with --begin, write the task's scoped render to this file, the Markdown specr <package> --task N writes, "+
+		"before the task is opened; result.markdown_file is its absolute path")
 	fs.BoolVar(&o.replayRed, "replay-red", false, "the replay form, with --task and one task id: rebuild each failing run of the task in a temporary directory, from the commit it recorded and its patch under the package's red/, run its tests there through the package's runner, and answer reproduced, not_reproduced or not_run in result.replay; whatever the package's status, and writing nothing under --dir")
 	fs.BoolVar(&o.gateReport, "gate-report", false, "the gate report: sum the package's gate runs recorded since a commit (--since, or the merge base of HEAD and the base branch): the full and task runs, their seconds and how many were reused, the full gate's seconds at the baseline and on the last tree, and the last full gate's slowest units; whatever the package's status, and writing nothing")
 	fs.Var(&o.since, "since", "with --gate-report, the commit the runs are counted from: a run at it or at a descendant of it that HEAD reaches, or MERGE_HEAD while a merge is uncommitted, counts; default the merge base of HEAD and the branch refs/remotes/origin/HEAD names, else main")
@@ -580,6 +604,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.evidenceForm() {
 		errs = append(errs, o.evidenceErrors(ref)...)
 	}
+	errs = append(errs, o.beginErrors(ref)...)
 	if o.verifyEvidence {
 		errs = append(errs, o.verifyErrors(ref)...)
 	}
@@ -650,6 +675,31 @@ func (o *options) gateFlagErrors() []error {
 // tests (the flags are checked before the package is read).
 func (o *options) runsTests() bool {
 	return o.evidenceForm() || o.verifyEvidence || o.replayRed || (o.taskForm() && o.state == string(afspec.TaskStateDone))
+}
+
+// beginErrors are the faults of a call that gives --begin or
+// --markdown-file: --begin needs a package and --task with one task id, and
+// --markdown-file goes with --begin.
+func (o *options) beginErrors(ref string) []error {
+	var errs []error
+	if o.markdownFile.given && !o.begin {
+		errs = append(errs, errors.New("--markdown-file goes with --begin: it names the file the opened task's scoped render is written to"))
+	}
+	if !o.begin {
+		return errs
+	}
+	if ref == "" {
+		errs = append(errs, errors.New("--begin needs a package: name the package whose task to open"))
+	}
+	switch spec, err := parseTaskSpec(o.tasks); {
+	case len(o.tasks) == 0:
+		errs = append(errs, errors.New("--begin needs --task with one task id: the task to open"))
+	case err != nil:
+		errs = append(errs, err)
+	case spec.keyword != "" || len(spec.ids) != 1:
+		errs = append(errs, fmt.Errorf("--begin takes exactly one task id with --task, not %s: a task is opened one at a time", strings.Join(o.tasks, ",")))
+	}
+	return errs
 }
 
 // replayErrors are the faults of a call that asks for the replay form: it

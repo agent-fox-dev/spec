@@ -1599,3 +1599,123 @@ func TestTask_ClosesOutsideAGitWorkTreeWithAWarning(t *testing.T) {
 	}
 	oneWarning(t, env, "evidence_no_tree", "low")
 }
+
+// A task is opened from the commit it starts on: the claim and the commit
+// HEAD names are written to progress.json together, and nothing else changes.
+func TestTask_BeginOpensATaskFromTheCommitItStartsOn(t *testing.T) {
+	g := newTaskRepo(t)
+	head := git(t, g.root, "rev-parse", "HEAD")
+
+	r := g.begin(t, "1")
+	if r.Task == nil || r.Task.ID != 1 || r.Task.State != "in_progress" || r.Task.StartedFrom != head || r.Resumed {
+		t.Fatalf("result.task %+v, resumed %v; want task 1 in_progress started from %s", r.Task, r.Resumed, head)
+	}
+	if e := progressEntry(t, g.dir, 1); e["state"] != "in_progress" || e["started_from"] != head || len(e) != 3 {
+		t.Errorf("progress.json holds %v for task 1; want {id 1, state in_progress, started_from %s}", e, head)
+	}
+	if status := git(t, g.root, "status", "--porcelain"); status != "M .specs/05_gate/progress.json" {
+		t.Errorf("git status %q; want progress.json alone changed", status)
+	}
+}
+
+// With --markdown-file, --begin writes the task's scoped render, the bytes
+// specr writes for the same task.
+func TestTask_BeginWritesTheTasksScopedRender(t *testing.T) {
+	g := newTaskRepo(t)
+	path := filepath.Join(t.TempDir(), "a.md")
+
+	r := g.begin(t, "2", "--markdown-file", path)
+	if r.MarkdownFile != path {
+		t.Errorf("result.markdown_file %q; want %q", r.MarkdownFile, path)
+	}
+	if got, want := readFile(t, path), g.specrRender(t, "2"); got != want {
+		t.Errorf("the render --begin wrote differs from specr's:\n%s\n--- specr ---\n%s", got, want)
+	}
+}
+
+// A second --begin of a task in progress answers it as it stands, from the
+// commit it started on, writes nothing to the package, and writes the render
+// asked for.
+func TestTask_BeginAgainResumesTheTask(t *testing.T) {
+	g := newTaskRepo(t)
+	first := git(t, g.root, "rev-parse", "HEAD")
+	g.begin(t, "1")
+	writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
+	g.commit(t, "a change mid-task")
+	before := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName))
+	path := filepath.Join(t.TempDir(), "r.md")
+
+	r := g.begin(t, "1", "--markdown-file", path)
+	if !r.Resumed || r.Task == nil || r.Task.StartedFrom != first || r.Task.State != "in_progress" {
+		t.Fatalf("resumed %v, task %+v; want task 1 resumed, started from %s", r.Resumed, r.Task, first)
+	}
+	if after := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName)); after != before {
+		t.Errorf("progress.json changed:\n%s\nwas\n%s", after, before)
+	}
+	if got, want := readFile(t, path), g.specrRender(t, "1"); got != want {
+		t.Errorf("the render differs from specr's")
+	}
+}
+
+// --begin is refused, writing nothing, outside a git work tree, before the
+// first commit, on a task claimed without a start commit, and on a task that
+// is done or dropped.
+func TestTask_BeginRefusesWhatItCannotOpen(t *testing.T) {
+	for name, tc := range map[string]struct {
+		setup           func(t *testing.T) *gateRepo
+		stage, category string
+		says            func(g *gateRepo) []string
+	}{
+		"outside a git work tree": {func(t *testing.T) *gateRepo {
+			g := newGateDir(t)
+			activate(t, g.dir)
+			return g
+		}, "git", "input", func(g *gateRepo) []string { return []string{g.root} }},
+		"no commit": {func(t *testing.T) *gateRepo {
+			g := newGateDir(t)
+			activate(t, g.dir)
+			git(t, g.root, "init", "-q")
+			return g
+		}, "git", "input", func(g *gateRepo) []string { return []string{g.root} }},
+		"in progress without a start commit": {func(t *testing.T) *gateRepo {
+			g := newTaskRepo(t)
+			succeeds(t, g.root, "05", "--task", "1", "--state", "in_progress")
+			return g
+		}, "task", "input", func(*gateRepo) []string { return []string{"--state done"} }},
+		"done with a start commit": {func(t *testing.T) *gateRepo {
+			g := newTaskRepo(t)
+			g.begin(t, "1")
+			succeeds(t, g.root, "05", "--task", "1", "--state", "done")
+			if progressEntry(t, g.dir, 1)["started_from"] == nil {
+				t.Fatal("task 1 lost its start commit when it was closed")
+			}
+			return g
+		}, "task", "lifecycle", nil},
+		"dropped": {func(t *testing.T) *gateRepo {
+			g := newTaskRepo(t)
+			succeeds(t, g.root, "05", "--task", "1", "--state", "dropped")
+			return g
+		}, "task", "lifecycle", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := tc.setup(t)
+			before := treeBytes(t, g.dir)
+			path := filepath.Join(t.TempDir(), "r.md")
+
+			env, code, _ := run(t, "--dir", g.root, "05", "--task", "1", "--begin", "--markdown-file", path)
+			e := env.Error
+			if code != cli.ExitFailed || e == nil || e.Stage != tc.stage || e.Category != tc.category {
+				t.Fatalf("code %d, error %+v; want exit 1 at stage %s, category %s", code, e, tc.stage, tc.category)
+			}
+			if tc.says != nil {
+				saysAll(t, []string{name}, e.Message, tc.says(g)...)
+			}
+			if !maps.Equal(before, treeBytes(t, g.dir)) {
+				t.Errorf("the package changed")
+			}
+			if exists(path) {
+				t.Errorf("the render %s was written", path)
+			}
+		})
+	}
+}

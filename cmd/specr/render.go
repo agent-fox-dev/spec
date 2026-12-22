@@ -8,20 +8,12 @@ import (
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/scopedrender"
 )
 
 // Sections is the closed set of parts a render is made of, in the order the
 // format renders them (§11.1). --section takes these names.
-var Sections = envelope.Sections()
-
-// sectionHeading is each section's top-level heading, the one
-// afspec.RenderCombined gives it, so every form of the render reads alike.
-var sectionHeading = map[string]string{
-	"prd":          "PRD",
-	"architecture": "Architecture",
-	"requirements": "Requirements",
-	"tasks":        "Tasks",
-}
+var Sections = scopedrender.Sections
 
 // What --max-tokens can drop, in the order it drops it.
 const (
@@ -170,21 +162,18 @@ func render(spec *afspec.Spec, opts renderOptions, res *Result, run *cli.Run) {
 		res.MaxTokens = opts.maxTokens
 	}
 
-	res.Sections = []string{}
-	var parts map[string]string
+	var parts scopedrender.Render
 	switch {
 	case opts.task > 0:
 		res.Scope = envelope.ScopeTask
-		inbound := afspec.WithInboundHandoffs(afspec.InboundHandoffs(opts.specsDir, spec))
-		parts = spec.RenderIndividualScoped(opts.task, append(budget, inbound)...)
-		full := spec.RenderIndividualScoped(opts.task, inbound)
-		res.Reduced = reducedParts(spec, parts, full)
+		parts = scopedrender.Task(spec, opts.task, opts.specsDir, opts.sections, budget...)
 	case opts.sections != nil:
 		res.Scope = envelope.ScopeSpec
-		parts = spec.RenderIndividual()
+		parts = scopedrender.Assemble("", spec.RenderIndividual(), opts.sections)
 	default:
 		// The whole package is the library's combined render, byte for byte.
 		res.Scope = envelope.ScopeSpec
+		res.Sections = []string{}
 		res.Markdown = spec.RenderCombined(budget...)
 		res.Reduced = reducedCombined(spec, res.Markdown)
 		for _, key := range Sections {
@@ -194,29 +183,11 @@ func render(spec *afspec.Spec, opts renderOptions, res *Result, run *cli.Run) {
 			res.Sections = append(res.Sections, key)
 		}
 	}
-
-	if parts != nil {
-		var b strings.Builder
-		if res.Task != nil {
-			fmt.Fprintf(&b, "> The package %s, scoped to task %d: %s. What the task owns is rendered in full; "+
-				"requirements and tasks it does not own are listed by id and title only.\n\n",
-				code(res.SpecID+"_"+res.SpecName), res.Task.ID, res.Task.Title)
+	if opts.task > 0 || opts.sections != nil {
+		res.Markdown, res.Sections, res.Reduced = parts.Markdown, parts.Sections, parts.Reduced
+		if parts.ArchitectureAbsent {
+			run.Warn(cli.WarnSectionAbsent, "low", "--section architecture asked for, and the package has no architecture.md")
 		}
-		for _, key := range Sections {
-			if opts.sections != nil && !slices.Contains(opts.sections, key) {
-				continue
-			}
-			body, ok := parts[key]
-			if !ok {
-				if key == "architecture" && opts.sections != nil {
-					run.Warn(cli.WarnSectionAbsent, "low", "--section architecture asked for, and the package has no architecture.md")
-				}
-				continue
-			}
-			fmt.Fprintf(&b, "# %s\n\n%s\n", sectionHeading[key], body)
-			res.Sections = append(res.Sections, key)
-		}
-		res.Markdown = b.String()
 	}
 
 	res.Tokens = afspec.EstimateTokens(res.Markdown)
@@ -241,26 +212,4 @@ func reducedCombined(spec *afspec.Spec, got string) []string {
 		return []string{ReducedArchitecture, ReducedCheckDetail}
 	}
 	return []string{ReducedCheckDetail}
-}
-
-// reducedParts says what a budgeted per-section render dropped, against the
-// same render without a budget.
-func reducedParts(spec *afspec.Spec, got, full map[string]string) []string {
-	var out []string
-	if _, ok := got["architecture"]; spec.Architecture != "" && !ok {
-		out = append(out, ReducedArchitecture)
-	}
-	if got["requirements"] != full["requirements"] {
-		out = append(out, ReducedCheckDetail)
-	}
-	return out
-}
-
-// code renders s as a Markdown code span.
-func code(s string) string {
-	fence := "`"
-	for strings.Contains(s, fence) {
-		fence += "`"
-	}
-	return fence + s + fence
 }

@@ -337,6 +337,10 @@
               "forced": {
                 "type": "string",
                 "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
+              },
+              "started_from": {
+                "type": "string",
+                "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
               }
             },
             "required": [
@@ -504,6 +508,10 @@
                 "forced": {
                   "type": "string",
                   "description": "speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"
+                },
+                "started_from": {
+                  "type": "string",
+                  "description": "speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"
                 }
               },
               "required": [

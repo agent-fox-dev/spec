@@ -41,6 +41,10 @@ type AdminResult struct {
 	Traceability *TraceReport      `json:"traceability,omitempty" description:"the derived coverage: criteria_covered, criteria_uncovered, paths_covered, paths_uncovered and criteria_unowned; --validate only"`
 	Hints        []ValidationItem  `json:"hints,omitzero" description:"the authoring hints, which are not the format's rules and never change valid: a vague word in a criterion (vague_language), a step or touches entry naming a line of a file (line_reference), and a test command from an ecosystem the repository does not have (foreign_test_command), each with its check, artifact, entity and message; [] when there are none; --validate only"`
 
+	Task         *TaskInfo `json:"task,omitempty" description:"the begin form only: the task --begin opened or resumed, with its state and its started_from"`
+	Resumed      bool      `json:"resumed,omitempty" description:"the begin form only: true when the task was in progress with a started_from already, so that --begin answered it as it stands and wrote nothing to the package"`
+	MarkdownFile string    `json:"markdown_file,omitempty" description:"the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"`
+
 	Changes     []Change `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
 	EvidenceLog string   `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
 	DryRun      bool     `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`

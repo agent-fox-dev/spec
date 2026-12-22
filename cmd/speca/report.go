@@ -97,6 +97,7 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 		if at := spec.TaskForced(r.Tasks[i].ID); at != nil {
 			r.Tasks[i].Forced = *at
 		}
+		r.Tasks[i].StartedFrom = spec.TaskStartedFrom(r.Tasks[i].ID)
 	}
 	r.EvidenceSummary = evidenceSummary(spec)
 	r.Environments = environmentsOf(spec, nil)
