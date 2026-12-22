@@ -38,6 +38,18 @@ Start from the base branch, up to date with its remote and clean, and create
    defect was already gone and the test is the evidence. The outcome is
    `already_fixed`.
 
+## A configuration value or the test environment
+
+When the cause is a configuration value (a timeout, a path, a limit in a
+config file) or the test environment, and the fix changes no product code,
+a regression test would only assert the value. Do not write one. Run the
+command that shows the issue on the unchanged tree and keep it and its
+output; change the value; run the same command again and keep its output.
+Commit as `fix: <subject>`, the body naming the issue as `#<number>` and
+holding the reproduction: the command, its output before the change and
+after. The closing comment of *Landing* holds the same reproduction in
+place of the test.
+
 ## An untested item
 
 Write the test the criterion is missing, on the same kind of branch, and run
@@ -68,7 +80,8 @@ it on the unchanged code.
    item whose test passed at once.
 3. Push the base branch, and the fix branch.
 4. Close the issue with `issue <ref> --close --body …`, the comment naming
-   the merge commit and the test that is the evidence.
+   the merge commit and the test that is the evidence, or, for a
+   configuration value or the test environment, the reproduction.
 
 End on the base branch, checked out and clean.
 

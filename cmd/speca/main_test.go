@@ -268,6 +268,24 @@ func TestUsageErrors(t *testing.T) {
 		"--strict-handoffs alone":          {[]string{in, "--strict-handoffs"}, []string{"--strict-handoffs", "--validate"}, nil},
 		"--strict-handoffs --list":         {[]string{"--list", "--strict-handoffs"}, []string{"--strict-handoffs", "--validate"}, nil},
 		"--strict-handoffs, the task form": {[]string{in, "--task", "1", "--state", "done", "--strict-handoffs"}, []string{"--strict-handoffs", "--validate"}, nil},
+
+		// The begin form and the finish form.
+		"--begin without --task":          {[]string{in, "--begin"}, []string{"--begin", "--task"}, nil},
+		"--finish without --task":         {[]string{in, "--finish", "--message", "m"}, []string{"--finish", "--task"}, nil},
+		"--begin, --task next":            {[]string{in, "--task", "next", "--begin"}, []string{"--begin", "one task id"}, nil},
+		"--finish, --task all":            {[]string{in, "--task", "all", "--finish", "--message", "m"}, []string{"--finish", "one task id"}, nil},
+		"--begin, two tasks":              {[]string{in, "--task", "1,2", "--begin"}, []string{"--begin", "one task id"}, nil},
+		"--begin --finish":                {[]string{in, "--task", "1", "--begin", "--finish", "--message", "m"}, []string{"--begin", "--finish"}, nil},
+		"--begin --state":                 {[]string{in, "--task", "1", "--begin", "--state", "done"}, []string{"--begin", "--state"}, nil},
+		"--finish --state":                {[]string{in, "--task", "1", "--finish", "--message", "m", "--state", "done"}, []string{"--finish", "--state"}, nil},
+		"--begin --evidence":              {[]string{in, "--task", "1", "--begin", "--evidence", "e.json"}, []string{"--begin", "--evidence"}, nil},
+		"--finish --evidence":             {[]string{in, "--task", "1", "--finish", "--message", "m", "--evidence", "e.json"}, []string{"--finish", "--evidence"}, nil},
+		"--finish without --message":      {[]string{in, "--task", "1", "--finish"}, []string{"--finish", "--message"}, nil},
+		"--message without --finish":      {[]string{in, "--task", "1", "--state", "done", "--message", "m"}, []string{"--message", "--finish"}, nil},
+		"--markdown-file without --begin": {[]string{in, "--task", "1", "--finish", "--message", "m", "--markdown-file", "x.md"}, []string{"--markdown-file", "--begin"}, nil},
+		"--begin --force":                 {[]string{in, "--task", "1", "--begin", "--force"}, []string{"--begin", "--force"}, nil},
+		"--finish --force":                {[]string{in, "--task", "1", "--finish", "--message", "m", "--force"}, []string{"--finish", "--force"}, nil},
+		"--begin --dry-run":               {[]string{in, "--task", "1", "--begin", "--dry-run"}, []string{"--begin", "--dry-run"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := refusedAsUsage(t, root, append([]string{"--dir", root}, tc.argv...), tc.want...)
@@ -347,6 +365,7 @@ func TestUsageErrors_AcceptEveryWellFormedTaskCall(t *testing.T) {
 		{"09", "--verify-evidence", "--strict-environments"},
 		{"--verify-evidence", "--all", "--strict-environments"},
 		{"09", "--task", "1", "--state", "done", "--timeout", "5m", "--dry-run"},
+		{"09", "--task", "1", "--finish", "--message", "m", "--timeout", "5m"},
 	} {
 		if env, _, _ := run(t, append([]string{"--dir", root}, flags...)...); env.Error != nil && env.Error.Stage == "usage" {
 			t.Errorf("%v: refused as a usage error: %s", flags, env.Error.Message)

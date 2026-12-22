@@ -69,6 +69,9 @@ func executeFinish(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	if refusal != nil {
 		return g, refusal
 	}
+	if c.opts.dryRun {
+		return c.wouldCommit(dir, spec, top, g)
+	}
 
 	progressPath := filepath.Join(dir, afspec.ProgressFileName)
 	before, err := os.ReadFile(progressPath)
@@ -245,6 +248,36 @@ func (c *call) taskGate(dir, started string) (*Result, *cli.ErrorInfo) {
 			"the task gate from the start commit %s answered %s (%s), so the task was not closed; result.gate holds its answer",
 			short(started), g.Verdict, why)}
 	}
+	return r, nil
+}
+
+// wouldCommit is the answer of a dry run whose checks passed: the package as
+// it is, the gate, and the paths the commit would hold, every path that
+// differs from HEAD or is untracked, from the top level of the work tree,
+// with progress.json, which the close writes.
+func (c *call) wouldCommit(dir string, spec *afspec.Spec, top string, g *Result) (*Result, *cli.ErrorInfo) {
+	paths, err := pathsSince(top, "HEAD")
+	if err != nil {
+		return c.refused(dir, spec, &cli.ErrorInfo{Stage: "git", Category: envelope.CategoryInput,
+			Message: fmt.Sprintf("the changes the commit would hold could not be read: %v", err)})
+	}
+	pkg := dir
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		pkg = resolved
+	}
+	if rel, err := filepath.Rel(top, filepath.Join(pkg, afspec.ProgressFileName)); err == nil && !slices.Contains(paths, filepath.ToSlash(rel)) {
+		paths = append(paths, filepath.ToSlash(rel))
+		slices.Sort(paths)
+	}
+	r := c.reportOf(dir, spec)
+	r.DryRun, r.Gate, r.WouldCommit = true, g.Gate, paths
+	r.sentence = fmt.Sprintf("%s: %s task %s would close in a commit of %d paths (dry run, nothing written)", tool, r.dirName(), c.opts.tasks.String(), len(paths))
+	flags := []string{"--task", c.opts.tasks.String(), "--finish", "--message", c.opts.message.value}
+	if c.opts.timeout.given {
+		flags = append(flags, "--timeout", c.opts.timeout.value.String())
+	}
+	r.nextSet = true
+	r.callNext = []cli.Next{{Tool: tool, Input: r.SpecDir, Flags: flags, Why: "the same call without --dry-run, which closes the task and commits"}}
 	return r, nil
 }
 

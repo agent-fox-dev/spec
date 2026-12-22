@@ -1,6 +1,6 @@
 # Writing the tests first
 
-What `af-impl` §5 step 4 does with the checks of the criteria a task owns,
+What `af-impl` §5 step 3 does with the checks of the criteria a task owns,
 and what the integration task writes and checks that no component test can.
 
 ## The checks a task owns
@@ -62,7 +62,7 @@ that names an `environment` is recorded failing where that environment is;
 the close does not run its tests. A refusal
 names each test and why: one that passes needs its entry's `no_red` if the
 behaviour already existed, and one that does not build is not a failing
-test. Fix the tests and record again. The close (`--state done`) runs them
+test. Fix the tests and record again. The close (`--finish`) runs them
 again and closes the task only when every criterion has an entry, every
 test has a failing run or a `no_red`, and every test passes; a refused
 close is a failed attempt of the task, never answered with `--force`. A

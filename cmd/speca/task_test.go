@@ -2101,3 +2101,128 @@ func TestTask_FinishRefusesACloseWithoutItsEvidence(t *testing.T) {
 		t.Errorf("the refused close moved HEAD or the task")
 	}
 }
+
+// --finish --dry-run runs the checks of a close in their order and writes
+// nothing, answering the paths the commit would hold: every path that
+// differs from HEAD or is untracked, from the repository's top level, and
+// progress.json, which the close writes.
+func TestTask_FinishDryRunWritesNothing(t *testing.T) {
+	// opened is a package whose all_tests fails while the tree holds a file
+	// FAIL, with a.go and d.go committed, task 1 opened, a.go changed and
+	// b.go added.
+	opened := func(t *testing.T) *gateRepo {
+		g := newGateRepo(t)
+		g.setCommands(t, g.script(t, "linter", ""), g.script(t, "all_tests", `test ! -e "$PWD/FAIL"`))
+		activate(t, g.dir)
+		writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
+		writeFile(t, filepath.Join(g.root, "d.go"), "package d\n")
+		g.commit(t, "activate")
+		g.begin(t, "1")
+		writeFile(t, filepath.Join(g.root, "a.go"), "package a // changed\n")
+		writeFile(t, filepath.Join(g.root, "b.go"), "package b\n")
+		return g
+	}
+	dryRun := func(t *testing.T, g *gateRepo, message string) (envelope.AdminEnvelope, int) {
+		t.Helper()
+		head := git(t, g.root, "rev-parse", "HEAD")
+		before := readFile(t, filepath.Join(g.dir, afspec.ProgressFileName))
+		status := git(t, g.root, "status", "--porcelain")
+		env, code := g.finish(t, "1", message, "--dry-run")
+		if git(t, g.root, "rev-parse", "HEAD") != head || readFile(t, filepath.Join(g.dir, afspec.ProgressFileName)) != before ||
+			git(t, g.root, "status", "--porcelain") != status {
+			t.Errorf("the dry run changed HEAD, progress.json or the working tree")
+		}
+		return env, code
+	}
+	progress := ".specs/05_gate/progress.json"
+
+	t.Run("every check passes", func(t *testing.T) {
+		g := opened(t)
+		env, code := dryRun(t, g, messageFile(t, "feat: a change\n"))
+		if code != cli.ExitOK || env.Result == nil || !env.Result.DryRun {
+			t.Fatalf("code %d, error %+v; want a dry run that passes", code, env.Error)
+		}
+		if got, want := env.Result.WouldCommit, []string{progress, "a.go", "b.go"}; !slices.Equal(got, want) {
+			t.Errorf("would_commit %v; want %v", got, want)
+		}
+	})
+
+	for name, tc := range map[string]struct {
+		change  func(g *gateRepo) string
+		stage   string
+		nothing bool
+	}{
+		"the gate fails": {func(g *gateRepo) string {
+			writeFile(t, filepath.Join(g.root, "FAIL"), "")
+			return messageFile(t, "feat: a change\n")
+		}, "gate", false},
+		"the message is missing": {func(*gateRepo) string { return filepath.Join(t.TempDir(), "absent") }, "message", false},
+		"the spec changed": {func(g *gateRepo) string {
+			editCriterionAction(t, g.dir)
+			return messageFile(t, "feat: a change\n")
+		}, "spec_changed", false},
+		"nothing changed outside the package": {func(g *gateRepo) string {
+			git(t, g.root, "checkout", "--", "a.go")
+			if err := os.Remove(filepath.Join(g.root, "b.go")); err != nil {
+				t.Fatal(err)
+			}
+			return messageFile(t, "feat: a change\n")
+		}, "nothing_changed", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := opened(t)
+			env, code := dryRun(t, g, tc.change(g))
+			if e := env.Error; code != cli.ExitFailed || e == nil || e.Stage != tc.stage {
+				t.Fatalf("code %d, error %+v; want exit 1 at stage %s", code, e, tc.stage)
+			}
+		})
+	}
+
+	t.Run("a change committed mid-task", func(t *testing.T) {
+		g := opened(t)
+		git(t, g.root, "add", "a.go", "b.go")
+		git(t, g.root, "commit", "-q", "-m", "mid-task")
+		writeFile(t, filepath.Join(g.root, "c.go"), "package c\n")
+		env, code := dryRun(t, g, messageFile(t, "feat: a change\n"))
+		if code != cli.ExitOK {
+			t.Fatalf("code %d, error %+v", code, env.Error)
+		}
+		if got, want := env.Result.WouldCommit, []string{progress, "c.go"}; !slices.Equal(got, want) {
+			t.Errorf("would_commit %v; want %v", got, want)
+		}
+	})
+
+	t.Run("a tracked file deleted", func(t *testing.T) {
+		g := opened(t)
+		if err := os.Remove(filepath.Join(g.root, "d.go")); err != nil {
+			t.Fatal(err)
+		}
+		env, code := dryRun(t, g, messageFile(t, "feat: a change\n"))
+		if code != cli.ExitOK || !slices.Contains(env.Result.WouldCommit, "d.go") {
+			t.Fatalf("code %d, error %+v, result %+v; want would_commit to hold d.go", code, env.Error, env.Result)
+		}
+	})
+
+	t.Run("the repository's top level above the root", func(t *testing.T) {
+		g := newGateDir(t)
+		activate(t, g.dir)
+		parent := t.TempDir()
+		inner := filepath.Join(parent, "inner")
+		if err := os.Rename(g.root, inner); err != nil {
+			t.Fatal(err)
+		}
+		g.root, g.dir = inner, pkgDir(inner, "05_gate")
+		gitInit(t, parent)
+		g.begin(t, "1")
+		writeFile(t, filepath.Join(g.root, "a.go"), "package a\n")
+		env, code := dryRun(t, g, messageFile(t, "feat: a change\n"))
+		if code != cli.ExitOK || len(env.Result.WouldCommit) == 0 {
+			t.Fatalf("code %d, error %+v, result %+v", code, env.Error, env.Result)
+		}
+		for _, p := range env.Result.WouldCommit {
+			if !strings.HasPrefix(p, "inner/") {
+				t.Errorf("would_commit holds %q; want every path from the top level, under inner/", p)
+			}
+		}
+	})
+}

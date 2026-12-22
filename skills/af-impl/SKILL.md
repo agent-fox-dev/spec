@@ -220,38 +220,34 @@ commit that landed.
 For each task that is not `done`, in array order (a task's `depends_on`
 must all be `done` first):
 
-1. **Claim.** When the task is `pending`, claim it before anything else:
+1. **Open.** Open the task and render it scoped, outside the repository as
+   in §1, with one call:
 
    ```sh
-   speca <package> --task <N> --state in_progress
+   speca <package> --task <N> --begin --markdown-file "${TMPDIR:-/tmp}/af-impl-<NN>-task-<N>.md"
    ```
 
-   A task already `in_progress` is the one being resumed, and it is yours: do
-   not claim it again, since the state machine refuses a second claim. A
-   refusal names its stage, which
+   It claims a `pending` task and records the commit `HEAD` names as its
+   `started_from`, the base its close runs the task gate from; a task already
+   opened so is answered as it stands (`resumed`), and it is yours. A refusal
+   names its stage, which
    [references/speca-specr.md](references/speca-specr.md) explains; each is a
-   blocker, so report `error.message` and stop. A `task_not_ready` warning
-   means something the task depends on is not `done`: release it
-   (`--state pending`) and take `result.next_task` instead. The claim is a
-   change to the working tree, committed with the task's work.
-
-2. **Scope.** Render the spec scoped to this task, to files outside the
-   repository as in §1:
-
-   ```sh
-   specr <package> --task <N> --markdown-file "${TMPDIR:-/tmp}/af-impl-<NN>-task-<N>.md" > "${TMPDIR:-/tmp}/af-impl-<NN>-task-<N>.json"
-   ```
+   blocker, so report `error.message` and stop, but for a task `in_progress`
+   without `started_from`, claimed before `--begin`: render it with
+   `specr <package> --task <N> --markdown-file …` and close it the old way
+   (end of this section). A `task_not_ready` warning means something the
+   task depends on is not `done`: release it (`--state pending`) and take
+   `result.next_task` instead. The claim is a change to the working tree,
+   committed with the task's work.
 
    Read the Markdown in full: it holds what the task owns, and every other
-   requirement, path and task by id and title as context. Render again for each
-   task, because states change as tasks land. `result.task` must say
-   `in_progress`. Implement this task and no other; do not touch another task's
-   work.
+   requirement, path and task by id and title as context. Implement this task
+   and no other; do not touch another task's work.
 
-3. **Orient.** Read the files the task `touches` and their tests, and the
+2. **Orient.** Read the files the task `touches` and their tests, and the
    survey's notes on them. Paths in the spec are what the author expected;
    confirm them against the code.
-4. **Test first.** Read
+3. **Test first.** Read
    [references/test-first.md](references/test-first.md) in full once, before
    the first task's tests, and work from it for every later task without
    reading it again. It says how a task's checks become the project's own
@@ -268,21 +264,21 @@ must all be `done` first):
    With `evidence_required`, `speca` records that run (test-first.md).
 
    Write down, for the commit, which test covers each criterion the task owns.
-5. **Implement** the `steps`, in order, until the tests pass. Follow the
+4. **Implement** the `steps`, in order, until the tests pass. Follow the
    conventions the survey recorded and the files you are editing already
    use. No unrelated improvements: a "while I was here" fix belongs in a
    change of its own. When every task lists `touches`, the change may touch
    only those paths, the paths the survey's decisions name, documentation,
    and the test files of the areas the task touches.
-6. **Check, narrowly.** Run the tests you wrote, then the package you
+5. **Check, narrowly.** Run the tests you wrote, then the package you
    changed, in the suite's targeted form (`go test ./pkg -run Name`,
    `pytest tests/test_x.py::test_y`, `npm test -- <file>`). The full suite
    is the gate's job, once, after the task.
-7. **No reference documentation yet.** It is written once, from the
+6. **No reference documentation yet.** It is written once, from the
    finished code, before the conformance pass (§6), whatever the project's
    instructions say about a session. A task changes a document only where
    a test or the build reads it.
-8. **Never edit the spec package.** The task's state, written by `speca`,
+7. **Never edit the spec package.** The task's state, written by `speca`,
    is the one change it takes. If the implementation has to diverge
    from a criterion, its contract or a survey decision, do what is
    right for the code, record the decision as a rule the code follows in
@@ -292,9 +288,28 @@ must all be `done` first):
    the delivered behaviour. A gap you declare is reported as one; a gap you
    bury in notes is reported as a defect.
 
-Then the gate, `speca <package> --gate task --base <commit the task started
-from>`: the linter and the tests the change can affect. `full`, after the
-integration task, catches the rest. Compare with the baseline:
+**Close.** Write the commit message to a file under `${TMPDIR:-/tmp}`,
+outside the work tree: `feat: <subject>`, then every criterion the task owns
+against the test that covers it, one per line, in the form
+[references/test-first.md](references/test-first.md) gives (that is where
+the package's traceability lives), what the checks returned (never that
+they pass), and a `Deviation: {"key": …, "reason": …}` trailer for each
+deviation declared, last. Then:
+
+```sh
+speca <package> --task <N> --finish --message "${TMPDIR:-/tmp}/af-impl-<NN>-task-<N>-message.txt"
+```
+
+In order it refuses the message (stage `message`), a task that changed
+nothing outside the package (`nothing_changed`), a package changed in more
+than `progress.json` and `red/` (`spec_changed`, a blocker), and a task gate
+from `started_from` that does not pass (`gate`, its answer in
+`result.gate`): the linter and the tests the change can affect; `full`,
+after the integration task, catches the rest. Then it records the task done
+as `--state done` does, evidence included, and commits every change of the
+work tree with `Spec: <NN_name>, task <N>` added to the trailers;
+`result.commit` is the commit. `--dry-run` runs the checks and lists
+`would_commit`. Compare the gate with the baseline:
 
 | Before | After | Verdict | Land? |
 |---|---|---|---|
@@ -306,44 +321,30 @@ integration task, catches the rest. Compare with the baseline:
 
 A task lands only on a landable verdict **and** a report that answers for
 every check of its criteria and every `done_when` entry. A task that changed
-nothing
-is a failed attempt. A failed attempt is discarded — reset to the last
-commit, new files removed — and the task is tried once more with the failure
-in view, at once, without a message in between. The reset takes the claim
-with it, so claim the task again (step 1) before the second attempt. A second
-failure is parked as a `wip: <subject>` commit with the task's state
-`in_progress`, which the claim already wrote; that ends the run, because every
-later task builds on it. Return to the base branch and report what failed
-with the check's own output. A test that still fails is
-reported as failed, with why. Never skip, delete or weaken a test to get green.
+nothing is a failed attempt. A failed attempt is discarded — reset to the
+last commit, new files removed — and the task is tried once more with the
+failure in view, at once, without a message in between. The reset takes the
+claim with it, so open the task again (step 1) before the second attempt. A
+second failure is parked as a `wip: <subject>` commit with the task's state
+`in_progress`, which the claim already wrote; that ends the run, because
+every later task builds on it. Return to the base branch and report what
+failed with the check's own output. A test that still fails is reported as
+failed, with why. Never skip, delete or weaken a test to get green, and
+never set a state by hand while `speca` is there.
 
-**Record.** On a landable verdict, record the task done, through the state
-machine:
-
-```sh
-speca <package> --task <N> --state done
-```
-
-Check with `git status` and `git diff` on `<package>` that the claim and this
-call changed `progress.json` alone; another file changed, or a refusal, is a
-blocker: report it. Never retry with `--force` or set a state by hand while
-`speca` is there; without it, change that one `state` entry and say so.
-
-**Commit** the recorded state with the task's work as one `feat: <subject>`
-commit, its body ending in a `Spec: <NN_name>, task <N>` trailer and a
-`Deviation: {"key": …, "reason": …}` trailer for each deviation declared. The
-body lists every criterion the task owns against the test that covers it, one
-per line, in the form
-[references/test-first.md](references/test-first.md) gives: that is where the
-package's traceability lives. Do not write that checks pass; say what they
-returned. The gate that passed after task N is the baseline for task N+1, so
-"regressed" always means "this task broke it".
+A task without `started_from` closes the old way: `speca <package> --gate
+task --base <commit it started from>`, on a landable verdict `speca
+<package> --task <N> --state done`, a check with `git status` and `git
+diff` that the package changed in `progress.json` and `red/` alone, and one
+commit of the message above with the `Spec:` trailer added. The gate that
+passed after task N is the baseline for task N+1, so "regressed" always
+means "this task broke it".
 
 **Next.** §7 is assembled from `git log`, not from what you remember, so the
 commit body carries what the merge commit will need: the test verdicts, the
 test each criterion maps to, any test-first deviation. Then write one progress line
-and, in the same turn, begin the next task, which the `done` call's `next` and
-its `result.next_task` name. When there is no `next_task` and no task is
+and, in the same turn, begin the next task, which the close's `next` and its
+`result.next_task` name. When there is no `next_task` and no task is
 `pending` or `in_progress`, begin §6 the same way.
 
 **The integration task** is last, task N+1: `speca` claims and records it

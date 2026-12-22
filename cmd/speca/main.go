@@ -8,7 +8,7 @@
 //	speca --next
 //	speca <spec> --task T --state S [--force] [--dry-run]
 //	speca <spec> --task N --begin [--markdown-file <file>]
-//	speca <spec> --task N --finish --message <file> [--timeout <duration>]
+//	speca <spec> --task N --finish --message <file> [--timeout <duration>] [--dry-run]
 //	speca <spec> --status S [--by <spec>] [--force] [--dry-run]
 //	speca <spec> --render [--dry-run]
 //	speca --render [--all] [--dry-run]
@@ -102,7 +102,7 @@ Usage:
   speca --next [flags]
   speca <spec> --task T --state S [flags]
   speca <spec> --task N --begin [--markdown-file <file>] [flags]
-  speca <spec> --task N --finish --message <file> [--timeout <duration>] [flags]
+  speca <spec> --task N --finish --message <file> [--timeout <duration>] [--dry-run] [flags]
   speca <spec> --status S [--by <spec>] [flags]
   speca <spec> --render [--dry-run] [flags]
   speca --render [--all] [--dry-run] [flags]
@@ -233,7 +233,9 @@ Forms:
                            the message and the trailer Spec: <NN_name>, task
                            <N>. A commit git refuses puts progress.json back
                            (stage commit); every refusal leaves the task in
-                           progress and commits nothing
+                           progress and commits nothing. --dry-run runs
+                           every check, writes nothing and lists the paths
+                           the commit would hold in would_commit
   speca <spec> --status S [--by <spec>]
                            the status form: move the package through its
                            lifecycle. S is active, sealed, archived or
@@ -648,7 +650,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.timeout.given && o.timeout.value <= 0 {
 		errs = append(errs, fmt.Errorf("--timeout %s: a command's time limit must be greater than zero", o.timeout.value))
 	}
-	if !o.taskForm() && !o.statusForm() && !o.render && !o.migrate && !o.evidenceForm() {
+	if !o.taskForm() && !o.statusForm() && !o.render && !o.migrate && !o.evidenceForm() && !o.begin && !o.finish {
 		for _, f := range []namedFlag{{"--force", o.force}, {"--dry-run", o.dryRun}} {
 			if f.given {
 				errs = append(errs, fmt.Errorf("%s has no effect without --task or --status: it applies to the task form and the status form", f.name))
@@ -738,6 +740,24 @@ func (o *options) beginErrors(ref string) []error {
 	}
 	if o.finish && !o.message.given {
 		errs = append(errs, errors.New("--finish needs --message: the file holding the message of the commit it makes"))
+	}
+	if o.begin && o.finish {
+		errs = append(errs, errors.New("--begin and --finish are two operations: open a task, or close it"))
+	}
+	for _, f := range []namedFlag{{"--begin", o.begin}, {"--finish", o.finish}} {
+		if !f.given {
+			continue
+		}
+		if o.state != "" {
+			errs = append(errs, fmt.Errorf("%s and --state are two operations: %s moves the task itself", f.name, f.name))
+		}
+		errs = append(errs, clashes(f.name, []namedFlag{{"--evidence", o.evidence.given}})...)
+		if o.force {
+			errs = append(errs, fmt.Errorf("%s takes no --force: no check of a task's opening or close is relaxed", f.name))
+		}
+	}
+	if o.begin && o.dryRun {
+		errs = append(errs, errors.New("--begin takes no --dry-run: it writes one claim, which the report shows; --dry-run goes with --finish"))
 	}
 	return errs
 }

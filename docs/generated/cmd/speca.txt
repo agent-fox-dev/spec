@@ -8,7 +8,7 @@ state of its tasks, moves the package through its lifecycle, converts a version
     speca --next
     speca <spec> --task T --state S [--force] [--dry-run]
     speca <spec> --task N --begin [--markdown-file <file>]
-    speca <spec> --task N --finish --message <file> [--timeout <duration>]
+    speca <spec> --task N --finish --message <file> [--timeout <duration>] [--dry-run]
     speca <spec> --status S [--by <spec>] [--force] [--dry-run]
     speca <spec> --render [--dry-run]
     speca --render [--all] [--dry-run]
