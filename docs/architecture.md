@@ -312,12 +312,13 @@ reason, which `agentrun` maps onto the envelope's error categories.
 cmd/specr ──> afspec
     ├──────> envelope          (its result: RenderResult)
     ├──────> internal/specpkg  (the resolver, the display rule, the task summary)
-    └──────> internal/cli      (the Run, SplitArgs, WriteAtomic, the --schema generator)
+    └──────> internal/cli      (the Run, Start, WriteAtomic, the --schema generator)
 ```
 
 It does not use `cli.App`, which resolves a model, a forge and a code-search
 index before it hands over: `specr` has none of those. `cmd/specr` parses its
-own flags with `cli.SplitArgs`, resolves the reference (`specpkg.Locate`), loads
+own flags with `cli.Start`, which `speca` and `specp` share (help, parse
+failures, `--version`, `--schema`), resolves the reference (`specpkg.Locate`), loads
 the package with `afspec.LoadSpec`, validates it for a warning, renders it with
 `RenderCombined`, `RenderIndividual` or, for `--task`, `internal/scopedrender`'s
 `Task` over `RenderIndividualScoped` (the scoped render leaves the PRD's
@@ -341,7 +342,7 @@ cmd/speca ──> afspec
     ├───────> internal/gate   (the gate form and the gate report; the tree id and the state directory of the evidence)
     ├───────> internal/evidence (the evidence form, the close on evidence and the verify form)
     ├───────> internal/scopedrender (the task's render that --begin writes)
-    └───────> internal/cli    (the Run, SplitArgs, the --schema generator)
+    └───────> internal/cli    (the Run, Start, the --schema generator)
 
 cmd/specr ──> internal/specpkg, internal/scopedrender
 internal/scopedrender ──> afspec
@@ -503,12 +504,12 @@ PRD documents a package and a command of their own is
 cmd/specp ──> prddoc           (Load: the document against the embedded prd.v1.json; Render; Check; Import)
     ├──────> envelope          (its result: PRDResult)
     ├──────> afspec            (DefaultSpecDirName and SpecDirEnv, for the --specs-dir help)
-    └──────> internal/cli      (the Run, SplitArgs, WriteAtomic, ResolveRoot, the --schema generator)
+    └──────> internal/cli      (the Run, Start, WriteAtomic, ResolveRoot, the --schema generator)
 prddoc ──> afspec              (ListSpecDirs: the packages a spec ref may name)
 ```
 
 A PRD document is not a package, so neither `afspec` nor `internal/specpkg` is
-involved. `cmd/specp` parses its flags with `cli.SplitArgs` and refuses an
+involved. `cmd/specp` parses its flags with `cli.Start` and refuses an
 invocation that cannot hold before it reads anything (`main.go`); then
 `prddoc.Load` reads the file, refuses one that is not JSON, and validates it
 against `prddoc/schemas/prd.v1.json`, compiled once with `jsonschema/v6`, a copy

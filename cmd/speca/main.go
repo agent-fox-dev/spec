@@ -46,7 +46,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -998,38 +997,21 @@ var encodeJSON = cli.EncodeJSON
 // program piping stdout still gets one object to parse.
 func Main(argv []string, stdout, stderr io.Writer) int {
 	var o options
-	fs := flag.NewFlagSet(tool, flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), usage)
-		fs.PrintDefaults()
+	st, code, done := cli.Start(cli.Startup{
+		Tool: tool, Identity: spec.Identity(), Usage: usage,
+		Register: o.register,
+		Asked:    func() (bool, bool) { return o.version, o.schema },
+		Describe: describe,
+		// Through the variable, so that a test can make the encoding fail.
+		Encode: func(v any) ([]byte, error) { return encodeJSON(v) },
+		Emit: func(run *cli.Run, code int, failure *cli.ErrorInfo) int {
+			return emit(stdout, run, code, nil, failure)
+		},
+	}, argv, stdout, stderr)
+	if done {
+		return code
 	}
-	o.register(fs)
-	run := cli.NewRun(tool, spec.Identity())
-
-	var parseOut bytes.Buffer
-	fs.SetOutput(&parseOut)
-	ref, err := cli.SplitArgs(fs, argv)
-	fs.SetOutput(stderr)
-	if err != nil {
-		_, _ = io.Copy(stderr, &parseOut)
-		if errors.Is(err, flag.ErrHelp) {
-			return cli.ExitOK
-		}
-		fmt.Fprintf(stderr, "%s: %v\n", tool, err)
-		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(err, nil))
-	}
-	if o.version {
-		fmt.Fprintf(stdout, "%s %s\n", tool, spec.Identity())
-		return cli.ExitOK
-	}
-	if o.schema {
-		b, err := encodeJSON(describe(fs))
-		if err != nil {
-			return emit(stdout, run, cli.ExitFailed, nil, &cli.ErrorInfo{Stage: "schema", Category: "internal", Message: err.Error()})
-		}
-		_, _ = stdout.Write(b)
-		return cli.ExitOK
-	}
+	fs, run, ref := st.Flags, st.Run, st.Arg
 	ref = strings.TrimSpace(ref)
 	if ref == "" && !o.list && !o.next && !o.render && !o.migrate && !o.gateForm() && !o.gateReport && !o.verifyEvidence && !o.evidenceForm() && !o.replayRed {
 		fs.Usage()
@@ -1044,7 +1026,7 @@ func Main(argv []string, stdout, stderr io.Writer) int {
 	}
 
 	result, failure := execute(ref, &o, run)
-	code := cli.ExitOK
+	code = cli.ExitOK
 	if failure != nil {
 		code = cli.ExitCodeFor(failure.Category)
 		if failure.Category == "usage" {
