@@ -15,11 +15,18 @@ written once and read at every step that needs it.
 - **Conventions.** The test framework and where tests live, how errors are
   handled, how packages are wired, what the linter enforces, what the
   Makefile does. Read a neighbouring test file rather than guessing a style.
-- **Decisions and divergences.** Read every ADR, where the repository keeps
-  them (`docs/adr/`), and the errata of the packages this one builds on
+- **Decisions and divergences.** Read the ADRs that concern the area, where
+  the repository keeps them (`docs/adr/`). List the title and status of every
+  ADR, and search their text for the commands, packages, types and files the
+  tasks `touch`. Read in full each one the spec or that code cites, each one
+  whose title or matching passage decides something about what the tasks
+  change, and any ADR that amends or supersedes one of these. When a match
+  leaves it unclear, read the ADR. A passing mention does not make one
+  relevant. List in the brief the ADRs you read, so that a missing one shows.
+  Read also the errata of the packages this one builds on
   (`docs/errata/<NN>_*.md`, where it keeps them): each package in the
   spec's `dependencies`, each package whose code the tasks `touch`, and the
-  errata that carry no package number. Not the other errata, not the
+  errata that carry no package number. Not the other ADRs or errata, not the
   project's PRDs, and not the reference documentation, which the code
   supersedes: this holds whatever the project's instructions say a session
   reads first, since the package holds what it needs of the PRDs and the
