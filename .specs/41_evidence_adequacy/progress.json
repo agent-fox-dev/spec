@@ -3,7 +3,7 @@
   "spec_id": "41",
   "spec_name": "evidence_adequacy",
   "schema_version": 3,
-  "updated_at": "2026-12-22T13:38:38Z",
+  "updated_at": "2026-12-22T13:41:27Z",
   "activation": {
     "profile": "full",
     "intent_hash": "035046348b27f6f1601f34f184061dadd8992575621e766cbf84527d4b83b738",
@@ -669,7 +669,28 @@
     },
     {
       "id": 5,
-      "state": "pending"
+      "state": "done",
+      "started_from": "132c5c04aa9c709496f24536b4ea85d48ddaa608",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestAnImplementerLearnsHowManyMutantsTheTestsKill",
+              "passed": {
+                "at": "2026-12-22T13:41:24Z",
+                "tree": "3fd63221a18f614b484d3d9a282f57862a3473ce"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/e2e_test.go",
+              "red": "773e1f82118973825fb6db4a081f2b3667b6005c6d3b646a6de5433514838271"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
