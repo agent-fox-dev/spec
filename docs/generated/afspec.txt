@@ -1299,6 +1299,10 @@ func (s *Spec) ContractDrift() []string
     activated contract holds none. It is nil for a package without a contract
     hash, and for one whose files match it.
 
+func (s *Spec) DependencyIDs() []string
+    DependencyIDs is the spec ids the package's tasks.json depends on, in file
+    order, each once; nil when it depends on none.
+
 func (s *Spec) EntryEnvironment(taskID int, covers string) string
     EntryEnvironment is the environment that the evidence entry covering covers
     of the task with the given id runs in: the environment of the covered
