@@ -168,7 +168,7 @@ func main() {
 		act(a, specDir)
 	}
 	if path := after(fields, "--findings"); path != "" && len(r.Findings) > 0 {
-		writeJSON(path, map[string]any{"findings": r.Findings})
+		writeJSON(path, r.Findings)
 	}
 	if path := after(fields, "--result"); path != "" {
 		switch {
@@ -291,11 +291,9 @@ func resultOf(mode, specDir string, fields []string, r run) map[string]any {
 		doc["mode"], doc["outcome"] = "rework", "reworked"
 		var replies []any
 		if b, err := os.ReadFile(after(fields, "--rework")); err == nil {
-			var in struct {
-				Findings []map[string]any `json:"findings"`
-			}
+			var in []map[string]any
 			_ = json.Unmarshal(b, &in)
-			for _, f := range in.Findings {
+			for _, f := range in {
 				replies = append(replies, map[string]any{"id": f["id"], "action": "fixed", "text": "fixed", "commit": head})
 			}
 		}

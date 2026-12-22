@@ -139,6 +139,7 @@ type runSettings struct {
 	Stall          string   `json:"stall"`
 	LogDir         string   `json:"log_dir"`
 	ReconcileEvery int      `json:"reconcile_every"`
+	ReworkRounds   int      `json:"rework_rounds"`
 	StopOn         []string `json:"stop_on"`
 	Repair         bool     `json:"repair"`
 	RepairOn       []string `json:"repair_on"`
@@ -151,7 +152,7 @@ type runSettings struct {
 // settings are the options as a run records them, with the log directory
 // they resolved to.
 func (o *options) settings(logDir string) runSettings {
-	return runSettings{Max: o.max, Stall: o.stall.String(), LogDir: logDir, ReconcileEvery: o.reconcileEvery,
+	return runSettings{Max: o.max, Stall: o.stall.String(), LogDir: logDir, ReconcileEvery: o.reconcileEvery, ReworkRounds: o.reworkRounds,
 		StopOn: o.stopOn, Repair: o.repair, RepairOn: o.repairOn, RepairMax: o.repairMax,
 		RepairSecurity: o.repairSecurity, StrictSkills: o.strictSkills, StrictHandoffs: o.strictHandoffs}
 }

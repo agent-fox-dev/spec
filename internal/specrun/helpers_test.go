@@ -1047,9 +1047,74 @@ func (f *fixture) printing(t *testing.T, value any, code int) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := filepath.Join(f.scratch, "speca-out.json")
-	writeFile(t, out, string(b))
-	return fmt.Sprintf("cat '%s'\nexit %d", out, code)
+	out, err := os.CreateTemp(f.scratch, "speca-out-*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := out.Write(b); err != nil {
+		t.Fatal(err)
+	}
+	out.Close()
+	return fmt.Sprintf("cat '%s'\nexit %d", out.Name(), code)
+}
+
+// onFirstCall is a body of the fake speca that runs first on the first call
+// it answers, and then on every later one; kind names its count.
+func (f *fixture) onFirstCall(kind, first, then string) string {
+	counter := filepath.Join(f.scratch, "first-call-"+kind)
+	return fmt.Sprintf("if [ -e '%s' ]; then\n%s\nfi\n: > '%s'\n%s", counter, then, counter, first)
+}
+
+// reviewFinding is a review's finding, binding or not, about the criterion or
+// path about names, or else about the file about.
+func reviewFinding(id string, binding bool, about string) map[string]any {
+	f := map[string]any{"id": id, "source": "review", "text": "the finding " + id, "binding": binding}
+	if strings.HasPrefix(about, "REQ-") || strings.HasPrefix(about, "PATH-") {
+		f["criterion"] = about
+	} else {
+		f["file"] = about
+	}
+	return f
+}
+
+// reviewing is the plan of a review that writes the findings and the
+// outcome they give.
+func reviewing(findings ...map[string]any) map[string]any {
+	return map[string]any{"events": 1, "writes": map[string]any{}, "findings": findings}
+}
+
+// reworking is the plan of a rework that runs the actions and writes its
+// result, a reply fixed to each finding, with writes over it.
+func reworking(writes map[string]any, actions ...string) map[string]any {
+	return map[string]any{"events": 1, "writes": writes, "actions": actions}
+}
+
+// findingsIn are the findings of the findings file at path.
+func findingsIn(t *testing.T, path string) []map[string]any {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []map[string]any
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return out
+}
+
+// ids are the ids of the findings.
+func ids[F map[string]any | StopFinding](findings []F) []string {
+	var out []string
+	for _, f := range findings {
+		switch f := any(f).(type) {
+		case map[string]any:
+			out = append(out, fmt.Sprint(f["id"]))
+		case StopFinding:
+			out = append(out, f.ID)
+		}
+	}
+	return out
 }
 
 // passes, fails and noneRequired are checks of every package's evidence:

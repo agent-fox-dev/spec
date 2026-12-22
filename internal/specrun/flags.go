@@ -14,6 +14,14 @@ import (
 // DefaultStall is how long a session may write nothing before it is ended.
 const DefaultStall = 30 * time.Minute
 
+// The reworks of one package before its review is unresolved: by default,
+// and the most a run may allow, since each rework is a session and a review
+// still finding after five is a package a person reads.
+const (
+	defaultReworkRounds = 2
+	maxReworkRounds     = 5
+)
+
 // options are specrun's settings. A setting's default comes from its SPECRUN_
 // variable when that is set, and the flag wins over it.
 type options struct {
@@ -28,16 +36,20 @@ type options struct {
 	// reconcileEvery is the number of packages between reconciles; 0 leaves
 	// only the reconcile at the end.
 	reconcileEvery int
-	repair         bool
-	repairOn       []string
-	repairOnText   string
-	repairMax      int
-	repairSecurity bool
-	dryRun         bool
-	ledger         bool
-	run            string // under --ledger, the run whose steps it prints
-	resetState     bool
-	version        bool
+	// reworkRounds is the most reworks of one package before its review is
+	// unresolved.
+	reworkRounds     int
+	reworkRoundsText string // --rework-rounds as given, or its default
+	repair           bool
+	repairOn         []string
+	repairOnText     string
+	repairMax        int
+	repairSecurity   bool
+	dryRun           bool
+	ledger           bool
+	run              string // under --ledger, the run whose steps it prints
+	resetState       bool
+	version          bool
 }
 
 const usageText = `specrun — run /af-impl on every open spec package, one fresh claude -p session each
@@ -65,7 +77,8 @@ func envName(name string) string {
 // defaultOptions are the settings of a call that gives none.
 func defaultOptions() *options {
 	return &options{stall: DefaultStall, stopOnText: defaultStopOn, reconcileEvery: defaultReconcileEvery,
-		repairOnText: defaultRepairOn, repairMax: defaultRepairMax}
+		repairOnText: defaultRepairOn, repairMax: defaultRepairMax, reworkRounds: defaultReworkRounds,
+		reworkRoundsText: strconv.Itoa(defaultReworkRounds)}
 }
 
 // parseOptions reads the settings from argv and the environment. Its error is
@@ -105,6 +118,13 @@ func parseOptions(argv []string, lookup func(string) (string, bool)) (*options, 
 		from = envName("repair-on")
 	}
 	if o.repairOn, err = parseRepairOn(o.repairOnText, from); err != nil {
+		return nil, err
+	}
+	from = "--rework-rounds"
+	if _, ok := lookup(envName("rework-rounds")); !set["rework-rounds"] && ok {
+		from = envName("rework-rounds")
+	}
+	if o.reworkRounds, err = parseReworkRounds(o.reworkRoundsText, from); err != nil {
 		return nil, err
 	}
 	if set["repair-max"] && o.repairMax < 0 {
@@ -155,6 +175,9 @@ func (o *options) fromEnv(lookup func(string) (string, bool)) error {
 	}
 	if v, ok := lookup(envName("repair-on")); ok {
 		o.repairOnText = v
+	}
+	if v := getenv(envName("rework-rounds")); v != "" {
+		o.reworkRoundsText = v
 	}
 	if v := getenv(envName("repair-max")); v != "" {
 		n, err := strconv.Atoi(v)
@@ -213,6 +236,7 @@ func (o *options) register(fs *flag.FlagSet) {
 	fs.StringVar(&o.repairOnText, "repair-on", o.repairOnText, "what a reconcile queues for repair, comma-separated: security, data-loss, correctness, minor (defects of that severity), untested; '' none ($SPECRUN_REPAIR_ON)")
 	fs.IntVar(&o.repairMax, "repair-max", o.repairMax, "the most repairs after one reconcile, 0 or more; 0 repairs nothing there ($SPECRUN_REPAIR_MAX)")
 	fs.BoolVar(&o.repairSecurity, "repair-security", o.repairSecurity, "repair security defects too; without it a security defect is never repaired ($SPECRUN_REPAIR_SECURITY)")
+	fs.StringVar(&o.reworkRoundsText, "rework-rounds", o.reworkRoundsText, "the reworks of a package whose review finds, a whole number from 0 to 5; past them the review is unresolved and the loop stops ($SPECRUN_REWORK_ROUNDS)")
 	fs.IntVar(&o.reconcileEvery, "reconcile-every", o.reconcileEvery, "run a reconcile after this many landed packages, 0 or more; 0 leaves only the reconcile at the end ($SPECRUN_RECONCILE_EVERY)")
 	fs.StringVar(&o.stopOnText, "stop-on", o.stopOnText, "stop the loop after a package that opened an open defect of one of these severities, comma-separated: security, data-loss, correctness, minor; '' never stops ($SPECRUN_STOP_ON)")
 	fs.BoolVar(&o.strictHandoffs, "strict-handoffs", o.strictHandoffs, "validate each package before its session with the cross-spec rules, an inbound handoff no task takes an error, and stop when it does not validate ($SPECRUN_STRICT_HANDOFFS)")
@@ -231,6 +255,20 @@ func printUsage(w io.Writer) {
 	fs.SetOutput(w)
 	defaultOptions().register(fs)
 	fs.PrintDefaults()
+}
+
+// parseReworkRounds reads the reworks of a package, a whole number from 0 to
+// 5. from names where the value came from: the flag or its variable.
+func parseReworkRounds(v, from string) (int, error) {
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 || n > maxReworkRounds {
+		what := "--rework-rounds"
+		if from != what {
+			what = "the default of --rework-rounds"
+		}
+		return 0, fmt.Errorf("%s %q: %s must be a whole number from 0 to %d", from, v, what, maxReworkRounds)
+	}
+	return n, nil
 }
 
 // The severities of a defect, and those the loop stops on by default: a lost

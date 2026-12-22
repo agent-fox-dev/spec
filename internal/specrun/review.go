@@ -1,7 +1,9 @@
 package specrun
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -36,6 +38,8 @@ type pkgStep struct {
 	binding []int
 	// sessionID is the implementing session's claude session_id.
 	sessionID string
+	// unresolved are the findings a stop on an unresolved review names.
+	unresolved []finding
 }
 
 // newPkgStep is the step that implements the package in dir, named name.
@@ -45,9 +49,12 @@ func (r *run) newPkgStep(dir, name string) *pkgStep {
 		resultPath: filepath.Join(r.runDir, name+"-result.json")}
 }
 
-// runPackage implements, reviews and lands the step's package. It returns
-// "" when the package landed, or the reason the step stops with and what the
-// check that stopped it found, and the check of the evidence at the landing.
+// runPackage implements, reviews and lands the step's package. Each round
+// is a review and, for what it found or what the landing sent back, a
+// rework; --rework-rounds reworks are allowed, and a review still finding
+// after them is unresolved. It returns "" when the package landed, or the
+// reason the step stops with and what the check that stopped it found, and
+// the check of the evidence at the landing.
 func (r *run) runPackage(st *pkgStep) (reason, detail string, check evidenceCheck) {
 	if reason := r.takeUpWorkBranch(st.branch); reason != "" {
 		return reason, "", check
@@ -55,15 +62,147 @@ func (r *run) runPackage(st *pkgStep) (reason, detail string, check evidenceChec
 	if reason, detail := r.implementPhase(st); reason != "" {
 		return reason, detail, check
 	}
-	res, reason := r.reviewPhase(st, 1)
+	for round, reworks := 1, 0; ; round++ {
+		res, reason := r.reviewPhase(st, round)
+		if reason != "" {
+			return reason, "", check
+		}
+		st.binding = append(st.binding, res.Findings.Binding)
+		var back []finding
+		if res.Outcome == "findings" {
+			if back, reason = r.bindingFindings(st, round); reason != "" {
+				return reason, "", check
+			}
+		} else {
+			var sent *finding
+			if reason, detail, check, sent = r.land(st, round); sent == nil {
+				return reason, detail, check
+			}
+			back, check = []finding{*sent}, evidenceCheck{}
+		}
+		if reason := r.checkOutWorkTip(st.branch); reason != "" {
+			return reason, "", check
+		}
+		if reworks == r.opts.reworkRounds {
+			return st.unresolve(back)
+		}
+		reworks++
+		failed, reason := r.reworkPhase(st, round, back)
+		if reason != "" {
+			return reason, "", check
+		}
+		if failed != nil {
+			return st.unresolve(failed)
+		}
+	}
+}
+
+// unresolve stops the step on the findings: the review is unresolved, and
+// the stop names each.
+func (st *pkgStep) unresolve(findings []finding) (reason, detail string, check evidenceCheck) {
+	st.unresolved = findings
+	said := make([]string, len(findings))
+	for i, f := range findings {
+		said[i] = f.ID
+		if f.Criterion != "" {
+			said[i] += " (" + f.Criterion + ")"
+		}
+		said[i] += ": " + f.Text
+		if out := strings.TrimSpace(f.Output); out != "" {
+			said[i] += ": " + strings.ReplaceAll(out, "\n", "; ")
+		}
+	}
+	return reasonUnresolved, strings.Join(said, "; "), check
+}
+
+// bindingFindings are the binding findings of the round's review, in the
+// order it wrote them.
+func (r *run) bindingFindings(st *pkgStep, round int) ([]finding, string) {
+	path := filepath.Join(r.runDir, fmt.Sprintf("%s-review-%d.json", st.name, round))
+	all, err := readFindings(path)
+	if err != nil {
+		return nil, resultReason("review findings", err)
+	}
+	var out []finding
+	for _, f := range all {
+		if f.Binding {
+			out = append(out, f)
+		}
+	}
+	return out, ""
+}
+
+// checkOutWorkTip checks out the work branch at origin's tip, whatever its
+// history: a rework that resolved a conflict rebased it and pushed it with
+// force.
+func (r *run) checkOutWorkTip(branch string) string {
+	tip, err := r.remoteTip(branch)
+	if err == nil && tip != "" {
+		_, err = gitOutput(r.root, "fetch", "--quiet", "origin", "+refs/heads/"+branch+":refs/remotes/origin/"+branch)
+	}
+	if err == nil && tip != "" {
+		_, err = gitOutput(r.root, "switch", "--quiet", "-C", branch, tip)
+	}
+	if err != nil || tip == "" {
+		return fmt.Sprintf("the work branch %s could not be checked out at origin's tip: %v", branch, err)
+	}
+	return ""
+}
+
+// reworkPhase sends the findings to a rework session of the round, on the
+// work branch, and takes its result: valid, a rework's, and agreed with by
+// the repository. It returns the findings the rework failed, nil when it
+// failed none, or the reason the step stops with.
+func (r *run) reworkPhase(st *pkgStep, round int, findings []finding) ([]finding, string) {
+	name := fmt.Sprintf("%s-rework-%d", st.name, round)
+	file := filepath.Join(r.runDir, name+"-findings.json")
+	result := filepath.Join(r.runDir, name+".json")
+	b, err := json.MarshalIndent(findings, "", "  ")
+	if err == nil {
+		err = os.WriteFile(file, append(b, '\n'), 0o644)
+	}
+	if err != nil {
+		return nil, fmt.Sprintf("the findings of the rework could not be written to %s: %v", file, err)
+	}
+	prompt := fmt.Sprintf("/af-impl %s --rework %s --base %s --unattended --result %s", st.dir, file, r.base, result)
+	o, reason := r.runSession(name, prompt)
 	if reason != "" {
-		return reason, "", check
+		return nil, reason
 	}
-	st.binding = append(st.binding, res.Findings.Binding)
-	if res.Outcome != "clean" {
-		return reasonUnresolved, "", check
+	res, err := readResult(result)
+	switch {
+	case err != nil:
+		return nil, o.explain(resultReason("rework result", err))
+	case res.Mode != "rework":
+		return nil, o.explain(fmt.Sprintf("invalid rework result: %s at %q: the mode is %s, not rework", result, "/mode", res.Mode))
+	case res.Outcome == "rework_failed":
+		return failedOf(findings, res.Replies), ""
+	case res.Outcome != "reworked" && res.Outcome != "nothing_changed":
+		return nil, o.explain(withDetail("rework "+res.Outcome, res.Reason))
 	}
-	return r.land(st)
+	return nil, o.explain(r.onWorkBranch(st.branch))
+}
+
+// failedOf are the findings a failed rework replied failed to, in the order
+// they were sent; every finding when it failed none, its gate on the tip
+// having failed instead.
+func failedOf(findings []finding, replies []reply) []finding {
+	failed := map[string]bool{}
+	for _, rp := range replies {
+		if rp.Action == "failed" {
+			failed[rp.ID] = true
+		}
+	}
+	var out []finding
+	for _, f := range findings {
+		if failed[f.ID] {
+			out = append(out, f)
+		}
+	}
+	if out == nil {
+		return findings
+	}
+	return out
 }
 
 // takeUpWorkBranch checks out the package's work branch: made from the base

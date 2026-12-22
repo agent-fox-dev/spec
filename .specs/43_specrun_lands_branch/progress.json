@@ -3,7 +3,7 @@
   "spec_id": "43",
   "spec_name": "specrun_lands_branch",
   "schema_version": 3,
-  "updated_at": "2026-12-22T02:41:34Z",
+  "updated_at": "2026-12-22T02:59:51Z",
   "activation": {
     "profile": "full",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -389,7 +389,253 @@
     },
     {
       "id": 2,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-2.2",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_SendsBindingFindingsToAReworkAndReviewsAgain",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.3",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenFindingsOutlastTheReworkRounds",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.5",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheReworkCannotBeTaken",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-2.6",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestOptions_TakeTheReworkRounds",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/flags_test.go",
+              "red": "43fb985d9f3e9a4e580b9ca83c117797eed29918cd535203526aa64f0496882c"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.2",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_SendsAMergeConflictToARework",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.3",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_SendsARedMergedTreeToARework",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            },
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceDoesNotHoldAndNoRoundIsLeft",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            },
+            {
+              "test": "./internal/specrun:TestLoop_StopsWhenTheEvidenceCannotBeCheckedAndNoRoundIsLeft",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-3.4",
+          "changed_after_red": "After its failing run the review-finding helper was renamed, its name being taken by the production type, and the row of a rework that does not push has the session claim the push, as the result schema requires of reworked.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestLoop_MergesAgainWhenOriginRefusesThePush",
+              "failed": {
+                "at": "2026-12-22T02:48:02Z",
+                "tree": "377acd42d43ffedb2670c8749b2140e986e33384",
+                "commit": "3e0a0960f7a61c8e2a1ac34990f1d2c9c15b9f31",
+                "patch": "fff5866816c3983de7be9131232777e7bd70e1a6317f29311c2844f55772eee6"
+              },
+              "passed": {
+                "at": "2026-12-22T02:59:33Z",
+                "tree": "019b6f985a901899af6dc7e6f13d9195e2e1baab"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/loop_test.go",
+              "red": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792",
+              "green": "820cc518e9d86a582c20057930b6a560385b799ddfa3f3c5164d0a612f95e402"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "internal/specrun/flags.go",
+          "sha256": "83b390807af1700be28438a10fea85f33d3a85ddb1dc7ead60a9b89b21d00854"
+        },
+        {
+          "path": "internal/specrun/flags_test.go",
+          "sha256": "43fb985d9f3e9a4e580b9ca83c117797eed29918cd535203526aa64f0496882c"
+        },
+        {
+          "path": "internal/specrun/helpers_test.go",
+          "sha256": "5f7b3641a7e3a97bd7d9813a28357f0a08b640fa49b8c9560b5279d9ec297efa"
+        },
+        {
+          "path": "internal/specrun/land.go",
+          "sha256": "e8aa1fa473a4b867de80e6f45f3df14b4554634c401240bb0c1f5069a3704cb2"
+        },
+        {
+          "path": "internal/specrun/logdir.go",
+          "sha256": "02f3fd382ae6afc3d1bf887ee553ad6587cab61800d9323b0b1f6a551a2b5ca8"
+        },
+        {
+          "path": "internal/specrun/loop_test.go",
+          "sha256": "12f997e3c1ad807502cc9fdc942d3e8860c2f749aa61729ad798772f5a8a1792"
+        },
+        {
+          "path": "internal/specrun/review.go",
+          "sha256": "819f116ebdc3ab894f55506d423df68292dd47e6f2a670c99e299c38d634c920"
+        },
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "025f0b5433bbcdec2ed859c1ec860fe916ec08d5c4941695379eed54bfa9005c"
+        },
+        {
+          "path": "specification/schemas/specrun-run.v1.json",
+          "sha256": "364c0150b64175381cc962413f5924a8dae58195868d4479224df4ba2b35f0b4"
+        }
+      ]
     },
     {
       "id": 3,

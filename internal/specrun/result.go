@@ -49,6 +49,28 @@ type openItem struct {
 	Closes   string   `json:"closes"`
 }
 
+// finding is one objection a rework answers: one a review wrote, kept as it
+// was written, or one specrun writes for a merge that conflicted or a merged
+// tree that failed its checks.
+type finding struct {
+	ID        string `json:"id"`
+	Source    string `json:"source"`
+	Text      string `json:"text"`
+	Criterion string `json:"criterion,omitempty"`
+	Output    string `json:"output,omitempty"`
+	Binding   bool   `json:"binding"`
+	raw       json.RawMessage
+}
+
+// MarshalJSON writes a review's finding as the review wrote it.
+func (f finding) MarshalJSON() ([]byte, error) {
+	if f.raw != nil {
+		return f.raw, nil
+	}
+	type plain finding
+	return json.Marshal(plain(f))
+}
+
 // reply is a rework's answer to one finding.
 type reply struct {
 	ID     string `json:"id"`
@@ -56,24 +78,30 @@ type reply struct {
 	Text   string `json:"text"`
 }
 
-// resultSchema is the published schema of a result, compiled once from the
-// copy the schemas package embeds.
-var resultSchema = sync.OnceValues(func() (*jsonschema.Schema, error) {
-	f, err := schemas.FS.Open(schemas.ImplResult)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	doc, err := jsonschema.UnmarshalJSON(f)
-	if err != nil {
-		return nil, err
-	}
-	c := jsonschema.NewCompiler()
-	if err := c.AddResource(schemas.ImplResult, doc); err != nil {
-		return nil, err
-	}
-	return c.Compile(schemas.ImplResult)
-})
+// compiled holds each published schema specrun validates against, compiled
+// once from the copy the schemas package embeds, by file name.
+var compiled sync.Map
+
+// schemaOf is the published schema of the file name, compiled.
+func schemaOf(name string) (*jsonschema.Schema, error) {
+	once, _ := compiled.LoadOrStore(name, sync.OnceValues(func() (*jsonschema.Schema, error) {
+		f, err := schemas.FS.Open(name)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		doc, err := jsonschema.UnmarshalJSON(f)
+		if err != nil {
+			return nil, err
+		}
+		c := jsonschema.NewCompiler()
+		if err := c.AddResource(name, doc); err != nil {
+			return nil, err
+		}
+		return c.Compile(name)
+	}))
+	return once.(func() (*jsonschema.Schema, error))()
+}
 
 // resultError is why a result file could not be taken: it is missing, or
 // it is not valid against the schema, at the JSON pointer of the first
@@ -95,6 +123,41 @@ func (e *resultError) Error() string {
 // readResult reads the result file at path and validates it against the
 // published schema.
 func readResult(path string) (*implResult, error) {
+	b, err := readValid(path, schemas.ImplResult)
+	if err != nil {
+		return nil, err
+	}
+	var r implResult
+	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, &resultError{path: path, message: err.Error()}
+	}
+	return &r, nil
+}
+
+// readFindings reads the findings file at path, valid against the published
+// schema, each finding as it was written.
+func readFindings(path string) ([]finding, error) {
+	b, err := readValid(path, schemas.ImplFindings)
+	if err != nil {
+		return nil, err
+	}
+	var raws []json.RawMessage
+	if err := json.Unmarshal(b, &raws); err != nil {
+		return nil, &resultError{path: path, message: err.Error()}
+	}
+	out := make([]finding, len(raws))
+	for i, raw := range raws {
+		if err := json.Unmarshal(raw, &out[i]); err != nil {
+			return nil, &resultError{path: path, message: err.Error()}
+		}
+		out[i].raw = raw
+	}
+	return out, nil
+}
+
+// readValid reads the file at path and validates it against the published
+// schema of the name.
+func readValid(path, name string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, &resultError{missing: true, path: path}
@@ -102,9 +165,9 @@ func readResult(path string) (*implResult, error) {
 	if err != nil {
 		return nil, &resultError{path: path, message: err.Error()}
 	}
-	schema, err := resultSchema()
+	schema, err := schemaOf(name)
 	if err != nil {
-		return nil, fmt.Errorf("the published schema %s does not compile: %w", schemas.ImplResult, err)
+		return nil, fmt.Errorf("the published schema %s does not compile: %w", name, err)
 	}
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
 	if err != nil {
@@ -117,11 +180,7 @@ func readResult(path string) (*implResult, error) {
 		}
 		return nil, &resultError{path: path, message: err.Error()}
 	}
-	var r implResult
-	if err := json.Unmarshal(b, &r); err != nil {
-		return nil, &resultError{path: path, message: err.Error()}
-	}
-	return &r, nil
+	return b, nil
 }
 
 // firstViolation is the first violation the validation found: the first

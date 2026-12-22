@@ -378,10 +378,11 @@ func TestMain_KeepsEachRunInADirectoryOfItsOwn(t *testing.T) {
 
 // An operator's loop refuses a landing whose evidence does not hold. The
 // session implements a package that requires evidence with the real speca,
-// closes one task with --force and merges; specrun finds the landing checks
-// hold, has speca verify the evidence, and stops, naming the task, with
-// nothing recorded as landed. Once the task is closed on evidence, the next
-// run records the landing with its verdict.
+// closes one task with --force and pushes its work branch; specrun merges
+// it, has speca verify the evidence on the merged tree, and with no rework
+// round left stops, naming the task, with nothing recorded as landed. Once
+// the task is closed on evidence, the next run records the landing with its
+// verdict.
 func TestMain_RefusesALandingWhoseEvidenceDoesNotHold(t *testing.T) {
 	if testing.Short() {
 		t.Skip("-short: the evidence runs go test")
@@ -426,10 +427,10 @@ git push -q -u origin HEAD
 	// result.
 	f.plan(t, implementing(0, map[string]any{}, "script:"+session), implementing(0, map[string]any{}))
 
-	env, code, stderr := runMain(t)
+	env, code, stderr := runMain(t, "--rework-rounds", "0")
 	r := env.Result
-	if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" || !strings.Contains(r.Stopped.Detail, "task 2") {
-		t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed, naming task 2\n%s", code, r, env.Error, stderr)
+	if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "review unresolved" || !strings.Contains(r.Stopped.Detail, "task 2") {
+		t.Fatalf("code %d, result %+v, error %+v; want a stop: review unresolved, naming task 2\n%s", code, r, env.Error, stderr)
 	}
 	if strings.Contains(r.Stopped.Detail, "TestAdd") {
 		t.Errorf("the stop says %q; want the forced task alone, the tests of the others passing", r.Stopped.Detail)
@@ -460,11 +461,11 @@ git push -q -u origin HEAD
 	later := laterSessionDeletingTestAdd(t, f)
 	f.plan(t, implementing(0, map[string]any{}, "script:"+later))
 
-	env, code, stderr = runMain(t)
+	env, code, stderr = runMain(t, "--rework-rounds", "0")
 	r = env.Result
-	if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" ||
+	if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "review unresolved" ||
 		!strings.Contains(r.Stopped.Detail, ".specs/01_a: ./calc:TestAdd is missing") {
-		t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed, naming 01_a's TestAdd missing\n%s", code, r, env.Error, stderr)
+		t.Fatalf("code %d, result %+v, error %+v; want a stop: review unresolved, naming 01_a's TestAdd missing\n%s", code, r, env.Error, stderr)
 	}
 	for _, line := range f.landedLines(t) {
 		if line["subject"] == "02_b" {
@@ -475,7 +476,8 @@ git push -q -u origin HEAD
 
 // laterSessionDeletingTestAdd writes the script of a session that
 // implements 02_b on Sub, closing its tasks on real evidence, deletes the
-// test 01_a's evidence names, and merges; it returns the script's path.
+// test 01_a's evidence names, and pushes its work branch; it returns the
+// script's path.
 func laterSessionDeletingTestAdd(t *testing.T, f *fixture) string {
 	t.Helper()
 	covers := func(reason string, ids ...string) string { return evidenceFile(t, f, "./calc:TestSub", reason, ids...) }

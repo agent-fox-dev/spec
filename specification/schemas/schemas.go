@@ -15,3 +15,7 @@ var FS embed.FS
 // ImplResult is the file name of the schema of the result an af-impl run in
 // a controller's mode (--no-merge, --rework, --review) writes.
 const ImplResult = "af-impl-result.v1.json"
+
+// ImplFindings is the file name of the schema of the findings an af-impl
+// review writes and an af-impl rework takes.
+const ImplFindings = "af-impl-findings.v1.json"

@@ -64,7 +64,9 @@ const verifyCall = "speca --verify-evidence --all"
 // and the tests that were flaky.
 type evidenceCheck struct {
 	verdict, reason, detail string
-	flaky                   []flakyTest
+	// faults are what a check that failed found, one each.
+	faults []string
+	flaky  []flakyTest
 }
 
 // verifyEvidence has speca run again every test recorded as evidence by
@@ -120,7 +122,8 @@ func (r *run) verifyEvidence() evidenceCheck {
 		}
 		return out
 	case specenvelope.GateVerdictFail:
-		return evidenceCheck{reason: reasonEvidenceFailed, detail: evidenceFaults(check)}
+		faults := evidenceFaults(check)
+		return evidenceCheck{reason: reasonEvidenceFailed, detail: strings.Join(faults, "; "), faults: faults}
 	}
 	switch {
 	case check.Reason == noPackageRequiresEvidence:
@@ -151,7 +154,7 @@ func (c *capped) Write(p []byte) (int, error) {
 // evidenceFaults names what a failed check found, each with its package:
 // each test that is not pass with its status, each task that could not be
 // verified, and the check's own reason, which the flaky tests give.
-func evidenceFaults(check *specenvelope.EvidenceCheckAll) string {
+func evidenceFaults(check *specenvelope.EvidenceCheckAll) []string {
 	var faults []string
 	for _, p := range check.Packages {
 		for _, task := range p.Tasks {
@@ -170,7 +173,7 @@ func evidenceFaults(check *specenvelope.EvidenceCheckAll) string {
 	if check.Reason != "" {
 		faults = append(faults, check.Reason)
 	}
-	return strings.Join(faults, "; ")
+	return faults
 }
 
 // firstLine is the first line of what a command wrote, after a colon; ""
@@ -238,8 +241,6 @@ func countedTasks(ids []string) string {
 
 // The stops of a landing, by the words that name them.
 const (
-	reasonGateFailed  = "gate failed"
-	reasonGateNotRun  = "gate not run"
 	reasonMergeFailed = "merge failed"
 	reasonPushFailed  = "push failed"
 )
@@ -248,44 +249,86 @@ const (
 // not be deleted.
 const warnWorkBranchKept envelope.WarnCode = "work_branch_kept"
 
-// land merges the step's reviewed work branch into the up-to-date base
-// branch with --no-ff, runs the full gate and the check of every package's
-// evidence on the merged tree, pushes the base branch and deletes the work
-// branch, with no session: merging, gating and pushing are the same every
-// time. A merged tree that fails a check is taken off the base branch, which
-// was never pushed with it.
-func (r *run) land(st *pkgStep) (reason, detail string, check evidenceCheck) {
+// land merges the reviewed work branch into the up-to-date base branch,
+// checks the merged tree with the full gate and the evidence of every
+// package, pushes the base branch and deletes the work branch. A merge that
+// conflicts, or a merged tree that fails a check, is undone and comes back
+// as the finding a rework answers, of the round's id. Origin refusing the
+// push is answered once: specrun takes origin's base branch, merges and
+// checks again, and pushes once more. It returns "" when the package
+// landed, or the reason the step stops with, and the check of the evidence.
+func (r *run) land(st *pkgStep, round int) (reason, detail string, check evidenceCheck, back *finding) {
 	if _, err := gitOutput(r.root, "switch", "--quiet", r.base); err != nil {
-		return fmt.Sprintf("%s: the base branch %s could not be checked out: %v", reasonMergeFailed, r.base, err), "", check
+		return fmt.Sprintf("%s: the base branch %s could not be checked out: %v", reasonMergeFailed, r.base, err), "", check, nil
 	}
 	if _, err := gitOutput(r.root, "pull", "--quiet", "--ff-only", "origin", r.base); err != nil {
 		// The work branch is where the step left the work.
 		_, _ = gitOutput(r.root, "switch", "--quiet", st.branch)
-		return fmt.Sprintf("%s: the base branch %s could not be brought up to date: %v", reasonMergeFailed, r.base, err), "", check
+		return fmt.Sprintf("%s: the base branch %s could not be brought up to date: %v", reasonMergeFailed, r.base, err), "", check, nil
 	}
-	before, err := gitOutput(r.root, "rev-parse", "HEAD")
-	if err != nil {
-		return fmt.Sprintf("%s: %v", reasonMergeFailed, err), "", check
-	}
-	if _, err := gitOutput(r.root, append([]string{"merge", "--quiet", "--no-ff", "--cleanup=whitespace"}, r.mergeMessage(st)...)...); err != nil {
-		_, _ = gitOutput(r.root, "merge", "--abort")
-		return fmt.Sprintf("%s: %v", reasonMergeFailed, err), "", check
-	}
-	undo := func() { _, _ = gitOutput(r.root, "reset", "--quiet", "--hard", before) }
-	if reason, detail := r.gateFull(st.dir); reason != "" {
-		undo()
-		return reason, detail, check
-	}
-	if check = r.verifyEvidence(); check.reason != "" {
-		undo()
-		return check.reason, check.detail, check
-	}
-	if _, err := gitOutput(r.root, "push", "--quiet", "origin", r.base); err != nil {
-		undo()
-		return fmt.Sprintf("%s: %v", reasonPushFailed, err), "", check
+	for attempt := 1; ; attempt++ {
+		before, err := gitOutput(r.root, "rev-parse", "HEAD")
+		if err != nil {
+			return fmt.Sprintf("%s: %v", reasonMergeFailed, err), "", check, nil
+		}
+		if _, err := gitOutput(r.root, append([]string{"merge", "--quiet", "--no-ff", "--cleanup=whitespace"}, r.mergeMessage(st)...)...); err != nil {
+			paths, _ := gitOutput(r.root, "diff", "--name-only", "--diff-filter=U")
+			_, _ = gitOutput(r.root, "merge", "--abort")
+			if paths == "" {
+				return fmt.Sprintf("%s: %v", reasonMergeFailed, err), "", check, nil
+			}
+			return "", "", check, &finding{ID: fmt.Sprintf("conflict-%d", round), Source: "conflict", Binding: true,
+				Text: fmt.Sprintf("the merge of %s into %s conflicts in %s: rebase the work branch onto origin/%s and resolve them",
+					st.branch, r.base, strings.Join(strings.Fields(paths), ", "), r.base)}
+		}
+		undo := func() { _, _ = gitOutput(r.root, "reset", "--quiet", "--hard", before) }
+		gate := r.gateFull(st.dir)
+		if gate.stop != "" || gate.failed != "" {
+			undo()
+			return gate.stop, "", check, r.gateFinding(st, round, gate)
+		}
+		if check = r.verifyEvidence(); check.reason != "" {
+			undo()
+			if check.reason == reasonInterrupted {
+				return reasonInterrupted, "", check, nil
+			}
+			failed := treeCheck{call: verifyCall, failed: "failed", output: check.detail}
+			if check.reason == reasonEvidenceFailed {
+				failed.output = strings.Join(check.faults, "\n")
+			} else {
+				failed.failed = "could not check the evidence"
+			}
+			return "", "", evidenceCheck{}, r.gateFinding(st, round, failed)
+		}
+		_, err = gitOutput(r.root, "push", "--quiet", "origin", r.base)
+		if err == nil {
+			break
+		}
+		// Origin's base branch moved, or origin refuses: the local base
+		// branch goes back to origin's in either case.
+		_, ferr := gitOutput(r.root, "fetch", "--quiet", "origin", "+refs/heads/"+r.base+":refs/remotes/origin/"+r.base)
+		if ferr == nil {
+			_, ferr = gitOutput(r.root, "reset", "--quiet", "--hard", "refs/remotes/origin/"+r.base)
+		}
+		if ferr != nil {
+			undo()
+		}
+		if attempt == 2 || ferr != nil {
+			return fmt.Sprintf("%s: %v", reasonPushFailed, err), "", check, nil
+		}
 	}
 	r.deleteWorkBranch(st.branch)
-	return "", "", check
+	return "", "", check, nil
+}
+
+// gateFinding is the finding a merged tree that failed the check goes back
+// to a rework with, or nil when the check stopped the step instead.
+func (r *run) gateFinding(st *pkgStep, round int, c treeCheck) *finding {
+	if c.stop != "" {
+		return nil
+	}
+	return &finding{ID: fmt.Sprintf("gate-%d", round), Source: "gate", Binding: true, Output: c.output,
+		Text: fmt.Sprintf("%s %s on the merge of %s into %s", c.call, c.failed, st.branch, r.base)}
 }
 
 // mergeMessage is the merge's message and the branch it merges, as git
@@ -315,12 +358,19 @@ func (r *run) mergeMessage(st *pkgStep) []string {
 	return append(args, st.branch)
 }
 
-// gateFull has speca run the package's full gate on the tree checked out:
-// "" when it passes, or the reason the landing stops with and the failing
-// command's tail or why the gate did not run.
-func (r *run) gateFull(specDir string) (reason, detail string) {
-	notRun := func(format string, args ...any) (string, string) {
-		return reasonGateNotRun, fmt.Sprintf(format, args...)
+// treeCheck is what a check of the merged tree found: nothing when it
+// passed; else the call, how it failed and what it said, or the reason the
+// step stops with instead.
+type treeCheck struct {
+	call, failed, output string
+	stop                 string
+}
+
+// gateFull has speca run the package's full gate on the tree checked out.
+func (r *run) gateFull(specDir string) treeCheck {
+	call := "speca " + specDir + " --gate full"
+	notRun := func(format string, args ...any) treeCheck {
+		return treeCheck{call: call, failed: "did not run", output: fmt.Sprintf(format, args...)}
 	}
 	speca, err := r.host.lookPath("speca")
 	if err != nil {
@@ -341,28 +391,31 @@ func (r *run) gateFull(specDir string) (reason, detail string) {
 	runErr := cmd.Run()
 	switch {
 	case r.ctx.Err() != nil:
-		return reasonInterrupted, ""
+		return treeCheck{stop: reasonInterrupted}
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return notRun("speca %s --gate full was still running after %s and was ended", specDir, limit)
+		return notRun("%s was still running after %s and was ended", call, limit)
 	}
 	env, decodeErr := specenvelope.DecodeSpeca(stdout.buf.Bytes())
 	if decodeErr != nil || env.Result == nil || env.Result.Gate == nil {
 		if runErr != nil {
-			return notRun("speca %s --gate full failed: %v%s", specDir, runErr, firstLine(stderr.buf.String()))
+			return notRun("%s failed: %v%s", call, runErr, firstLine(stderr.buf.String()))
 		}
-		return notRun("the output of speca %s --gate full could not be read as an envelope with a gate", specDir)
+		return notRun("the output of %s could not be read as an envelope with a gate", call)
 	}
 	gate := env.Result.Gate
 	switch gate.Verdict {
 	case specenvelope.GateVerdictPass:
-		return "", ""
+		return treeCheck{}
 	case specenvelope.GateVerdictFail:
+		out := treeCheck{call: call, failed: "did not pass"}
 		for _, c := range gate.Commands {
 			if c.Tail != nil {
-				return reasonGateFailed, fmt.Sprintf("%s: %s", c.Name, strings.TrimSpace(*c.Tail))
+				out.failed = fmt.Sprintf("did not pass: %s failed", c.Name)
+				out.output = strings.TrimSpace(*c.Tail)
+				break
 			}
 		}
-		return reasonGateFailed, ""
+		return out
 	}
 	return notRun("%s", gate.Reason)
 }

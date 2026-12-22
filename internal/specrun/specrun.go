@@ -111,6 +111,20 @@ type Stopped struct {
 	// Log the file that holds all of it; absent when it said nothing.
 	SessionReport string `json:"session_report,omitempty"`
 	Log           string `json:"log,omitempty"`
+	// Findings are what a review left unresolved: the binding findings of
+	// the last review, the findings a rework failed, or the finding of a
+	// merge that conflicted or a merged tree that failed its checks.
+	Findings []StopFinding `json:"findings,omitempty"`
+	// Branch is the work branch a review left unresolved, which origin
+	// keeps.
+	Branch string `json:"branch,omitempty"`
+}
+
+// StopFinding is one finding a stop names.
+type StopFinding struct {
+	ID        string `json:"id"`
+	Criterion string `json:"criterion,omitempty"`
+	Text      string `json:"text"`
 }
 
 // StopIssue is an open defect the stop rule names.
@@ -746,7 +760,14 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	if reason != "" {
 		r.releaseStep()
 		fmt.Fprintf(r.stderr, "%s: %s %s in %.1f min: %s\n", tool, step, line.Outcome, line.WallMinutes, withDetail(reason, detail))
-		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason, Detail: detail}
+		s := &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason, Detail: detail}
+		if reason == reasonUnresolved {
+			s.Branch = st.branch
+			for _, f := range st.unresolved {
+				s.Findings = append(s.Findings, StopFinding{ID: f.ID, Criterion: f.Criterion, Text: f.Text})
+			}
+		}
+		return s
 	}
 	r.finishStep(kindImplement, subject)
 	r.result.Landed = append(r.result.Landed, subject)

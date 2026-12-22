@@ -716,6 +716,341 @@ func TestLoop_KeepsAWorkBranchOriginWillNotDelete(t *testing.T) {
 	}
 }
 
+// A review's binding findings go to a rework, alone and in the review's
+// order, on the work branch, and the branch is reviewed again after it.
+func TestLoop_SendsBindingFindingsToAReworkAndReviewsAgain(t *testing.T) {
+	f := newFixture(t)
+	f.addPackage(t, "01_a", "01", "pending")
+	f.plans(t, map[string]any{"runs": []any{land(0)},
+		"review": []any{reviewing(reviewFinding("f3", true, "REQ-1.2"), reviewFinding("f2", false, "README.md"), reviewFinding("f1", true, "PATH-1")), reviewing()},
+		"rework": []any{reworking(map[string]any{}, "commit", "push")}})
+	env, code, stderr := runMain(t, "--max", "1")
+	if code != 0 || env.Result == nil || strings.Join(env.Result.Landed, ",") != "01_a" {
+		t.Fatalf("code %d, result %+v, error %+v\n%s", code, env.Result, env.Error, stderr)
+	}
+	s := f.starts(t)
+	if got := modes(s); len(got) < 4 || strings.Join(got[:4], ",") != "implement,review,rework,review" {
+		t.Fatalf("sessions %v; want implement, review, rework, review", got)
+	}
+	rd := env.Result.RunDir
+	findings := filepath.Join(rd, "0001-implement-01_a-rework-1-findings.json")
+	want := "/af-impl .specs/01_a --rework " + findings + " --base main --unattended --result " + filepath.Join(rd, "0001-implement-01_a-rework-1.json")
+	if got := s[2].prompt(); got != want {
+		t.Errorf("rework prompt %q; want %q", got, want)
+	}
+	if s[2].Branch != "specrun/01_a" {
+		t.Errorf("the rework started on %q; want specrun/01_a", s[2].Branch)
+	}
+	got := findingsIn(t, findings)
+	if strings.Join(ids(got), ",") != "f3,f1" || got[0]["criterion"] != "REQ-1.2" || got[1]["criterion"] != "PATH-1" {
+		t.Errorf("the rework's findings %v; want f3 and f1, the binding ones, in the review's order", got)
+	}
+	if !strings.Contains(s[3].prompt(), "0001-implement-01_a-review-2.json") {
+		t.Errorf("second review prompt %q; want round 2", s[3].prompt())
+	}
+}
+
+// A review that still finds after --rework-rounds reworks, or a rework that
+// failed a finding, leaves the review unresolved: the step stops without a
+// merge, naming what is unresolved and the work branch origin keeps.
+func TestLoop_StopsWhenFindingsOutlastTheReworkRounds(t *testing.T) {
+	r1 := reviewing(reviewFinding("f1", true, "REQ-1.1"), reviewFinding("f2", false, "README.md"), reviewFinding("f3", true, "REQ-1.2"))
+	r2 := reviewing(reviewFinding("f4", true, "REQ-1.3"))
+	r3 := reviewing(reviewFinding("f5", true, "PATH-1"), reviewFinding("f6", false, "README.md"))
+	fixed := reworking(map[string]any{}, "commit", "push")
+	failed := reworking(map[string]any{"outcome": "rework_failed", "replies": []any{
+		map[string]any{"id": "f1", "action": "fixed", "text": "fixed", "commit": strings.Repeat("a", 40)},
+		map[string]any{"id": "f3", "action": "failed", "text": "the fix broke REQ-1.1"}}})
+	for name, tc := range map[string]struct {
+		rounds   string
+		reviews  []any
+		rework   map[string]any
+		modes    string
+		criteria map[string]string // the findings the stop names, by id
+	}{
+		"two rounds and three reviews": {"2", []any{r1, r2, r3}, fixed, "implement,review,rework,review,rework,review", map[string]string{"f5": "PATH-1"}},
+		"one round and two reviews":    {"1", []any{r1, r2}, fixed, "implement,review,rework,review", map[string]string{"f4": "REQ-1.3"}},
+		"no round and one review":      {"0", []any{r1}, fixed, "implement,review", map[string]string{"f1": "REQ-1.1", "f3": "REQ-1.2"}},
+		"a rework that failed":         {"2", []any{r1}, failed, "implement,review,rework", map[string]string{"f3": "REQ-1.2"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPackage(t, "01_a", "01", "pending")
+			before := f.originTip(t, "main")
+			f.plans(t, map[string]any{"runs": []any{land(0)}, "review": tc.reviews, "rework": []any{tc.rework}})
+			env, code, stderr := runMain(t, "--max", "1", "--rework-rounds", tc.rounds)
+			r := env.Result
+			if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "review unresolved" {
+				t.Fatalf("code %d, result %+v, error %+v; want a stop: review unresolved\n%s", code, r, env.Error, stderr)
+			}
+			got := map[string]string{}
+			for _, sf := range r.Stopped.Findings {
+				got[sf.ID] = sf.Criterion
+				if sf.Text != "the finding "+sf.ID {
+					t.Errorf("finding %s says %q; want its text", sf.ID, sf.Text)
+				}
+			}
+			if !reflect.DeepEqual(got, tc.criteria) {
+				t.Errorf("the stop names %+v; want %v", r.Stopped.Findings, tc.criteria)
+			}
+			if r.Stopped.Branch != "specrun/01_a" {
+				t.Errorf("the stop names the branch %q; want specrun/01_a", r.Stopped.Branch)
+			}
+			s := f.starts(t)
+			if got := strings.Join(modes(s), ","); got != tc.modes {
+				t.Errorf("sessions %s; want %s", got, tc.modes)
+			}
+			if f.originTip(t, "main") != before {
+				t.Error("origin's main moved")
+			}
+			reviews := startsOf(s, "review")
+			if tip := f.originTip(t, "specrun/01_a"); tip != reviews[len(reviews)-1].Head {
+				t.Errorf("origin's specrun/01_a is at %s; want the last reviewed tip %s", tip, reviews[len(reviews)-1].Head)
+			}
+		})
+	}
+}
+
+// A rework whose result cannot be taken, or that left the repository other
+// than pushed and clean on the work branch, stops the step before another
+// review and before any merge.
+func TestLoop_StopsWhenTheReworkCannotBeTaken(t *testing.T) {
+	declined := []any{map[string]any{"id": "f1", "action": "declined", "text": "not a defect"}}
+	unchanged := map[string]any{"outcome": "nothing_changed", "replies": declined}
+	for name, tc := range map[string]struct {
+		rework map[string]any
+		reason string
+	}{
+		"push_failed": {reworking(map[string]any{"outcome": "push_failed", "reason": "remote rejected"}, "commit"), "rework push_failed: remote rejected"},
+		"refused_open_tasks": {reworking(map[string]any{"outcome": "refused_open_tasks", "reason": "task 2 is pending", "replies": nil, "open_items": nil}),
+			"rework refused_open_tasks: task 2 is pending"},
+		"no result":                          {map[string]any{"events": 1}, "no rework result"},
+		"an outcome of none":                 {reworking(map[string]any{"outcome": "finished"}), "invalid rework result"},
+		"reworked, an untracked file":        {reworking(map[string]any{}, "commit", "push", "dirty"), "working tree not clean"},
+		"nothing_changed, an untracked file": {reworking(unchanged, "dirty"), "working tree not clean"},
+		"reworked, a commit not pushed":      {reworking(map[string]any{"pushed": true}, "commit"), "work branch not pushed"},
+		"nothing_changed, a commit unpushed": {reworking(unchanged, "commit"), "work branch not pushed"},
+		"reworked, on main":                  {reworking(map[string]any{}, "commit", "push", "switch_main"), "not on the work branch"},
+		"nothing_changed, on main":           {reworking(unchanged, "switch_main"), "not on the work branch"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPackage(t, "01_a", "01", "pending")
+			before := f.originTip(t, "main")
+			f.plans(t, map[string]any{"runs": []any{land(0)}, "review": []any{reviewing(reviewFinding("f1", true, "REQ-1.1"))}, "rework": []any{tc.rework}})
+			env, code, stderr := runMain(t, "--max", "1")
+			r := env.Result
+			if code != 1 || r == nil || r.Stopped == nil || !strings.HasPrefix(r.Stopped.Reason, tc.reason) {
+				t.Fatalf("code %d, result %+v, error %+v; want a stop: %s\n%s", code, r, env.Error, tc.reason, stderr)
+			}
+			if tc.reason == "invalid rework result" && !strings.Contains(r.Stopped.Reason, "/outcome") {
+				t.Errorf("reason %q; want the pointer /outcome named", r.Stopped.Reason)
+			}
+			if got := strings.Join(modes(f.starts(t)), ","); got != "implement,review,rework" {
+				t.Errorf("sessions %s; want implement, review, rework", got)
+			}
+			if f.originTip(t, "main") != before {
+				t.Error("origin's main moved")
+			}
+		})
+	}
+}
+
+// A merge of the work branch that conflicts is aborted and goes back to a
+// rework as a binding finding naming the conflicting paths, counted as a
+// round; the rework rebases the branch, and it is reviewed again.
+func TestLoop_SendsAMergeConflictToARework(t *testing.T) {
+	for name, rounds := range map[string]string{"a round left": "1", "no round left": "0"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPackage(t, "01_a", "01", "pending")
+			readme := filepath.Join(f.scratch, "readme.sh")
+			writeFile(t, readme, "set -e\necho 'the work branch' > README.md\ngit add README.md\ngit commit -q -m 'change README.md'\n")
+			rebase := filepath.Join(f.scratch, "rebase.sh")
+			writeFile(t, rebase, `set -e
+git fetch -q origin main
+if ! git rebase -q origin/main >&2; then
+	echo both > README.md
+	git add README.md
+	GIT_EDITOR=true git rebase --continue >&2
+fi
+git push -q --force-with-lease origin HEAD
+`)
+			otherAt := filepath.Join(f.scratch, "other-commit")
+			f.plans(t, map[string]any{
+				"runs":   []any{implementing(0, map[string]any{}, "done", "script:"+readme, f.pushFromClone(t, "README.md", otherAt), "push")},
+				"rework": []any{reworking(map[string]any{}, "script:"+rebase)}})
+			env, code, stderr := runMain(t, "--max", "1", "--rework-rounds", rounds)
+			r := env.Result
+			if rounds == "0" {
+				if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "review unresolved" ||
+					strings.Join(ids(r.Stopped.Findings), ",") != "conflict-1" || !strings.Contains(r.Stopped.Findings[0].Text, "README.md") {
+					t.Fatalf("code %d, result %+v, error %+v; want review unresolved on conflict-1 naming README.md\n%s", code, r, env.Error, stderr)
+				}
+				if main := git(t, f.root, "rev-parse", "main"); main != f.originTip(t, "main") {
+					t.Errorf("the local main is at %s; want origin's", main)
+				}
+				if st := git(t, f.root, "status", "--porcelain"); st != "" {
+					t.Errorf("the tree holds %q; want the merge aborted", st)
+				}
+				return
+			}
+			if code != 0 || r == nil || strings.Join(r.Landed, ",") != "01_a" {
+				t.Fatalf("code %d, result %+v, error %+v; want the package landed\n%s", code, r, env.Error, stderr)
+			}
+			s := f.starts(t)
+			if got := modes(s); len(got) < 4 || strings.Join(got[:4], ",") != "implement,review,rework,review" || s[2].Branch != "specrun/01_a" {
+				t.Fatalf("sessions %v, the rework on %q; want implement, review, rework on specrun/01_a, review", got, s[2].Branch)
+			}
+			got := findingsIn(t, filepath.Join(r.RunDir, "0001-implement-01_a-rework-1-findings.json"))
+			if len(got) != 1 || got[0]["source"] != "conflict" || got[0]["binding"] != true || !strings.Contains(fmt.Sprint(got[0]["text"]), "README.md") {
+				t.Errorf("the rework's findings %v; want one binding conflict naming README.md", got)
+			}
+		})
+	}
+}
+
+// A merged tree whose full gate does not pass, or whose evidence fails or
+// cannot be checked while a package requires it, is undone and goes back to
+// a rework as a binding gate finding holding what the check said, counted
+// as a round.
+func TestLoop_SendsARedMergedTreeToARework(t *testing.T) {
+	twoFailing := map[string]any{"verdict": "fail", "flaky": []any{}, "packages": []any{
+		map[string]any{"spec_dir": ".specs/01_a", "spec_id": "01", "verdict": "fail", "tasks": []any{
+			map[string]any{"id": 1, "evidence": []any{map[string]any{"covers": "REQ-1.1", "tests": []any{
+				map[string]any{"test": "./a:TestY", "status": "fail"},
+				map[string]any{"test": "./b:TestZ", "status": "fail"}}}}}}}}}
+	for name, tc := range map[string]struct {
+		gate     func(f *fixture, t *testing.T) string // the first --gate full
+		evidence func(f *fixture, t *testing.T) string // the first --verify-evidence --all
+		check    string
+		lines    []string // each on a line of its own in the finding's output
+	}{
+		"the full gate fails": {func(f *fixture, t *testing.T) string { return f.gateAnswer(t, "fail", "FAIL TestX") }, nil,
+			"--gate full", []string{"FAIL TestX"}},
+		"the full gate does not run": {func(f *fixture, t *testing.T) string { return f.gateAnswer(t, "not_run", "linter not found") }, nil,
+			"--gate full", []string{"linter not found"}},
+		"the evidence fails": {nil, func(f *fixture, t *testing.T) string { return f.answering(t, twoFailing) },
+			"--verify-evidence --all", []string{"./a:TestY is fail", "./b:TestZ is fail"}},
+		"the evidence cannot be checked": {nil, func(f *fixture, t *testing.T) string {
+			return f.answering(t, map[string]any{"verdict": "not_run", "reason": "the tests could not be run", "packages": []any{}, "flaky": []any{}})
+		}, "--verify-evidence --all", []string{"the tests could not be run"}},
+	} {
+		for _, rounds := range []string{"1", "0"} {
+			t.Run(name+", rounds "+rounds, func(t *testing.T) {
+				f := newFixture(t)
+				f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
+				before := f.originTip(t, "main")
+				gate, evidence := f.gateAnswer(t, "pass", ""), f.answering(t, passes)
+				if tc.gate != nil {
+					gate = f.onFirstCall("gate", tc.gate(f, t), gate)
+				}
+				if tc.evidence != nil {
+					evidence = f.onFirstCall("evidence", tc.evidence(f, t), evidence)
+				}
+				f.fakeGate(t, gate)
+				f.fakeSpeca(t, evidence)
+				f.plans(t, map[string]any{"runs": []any{land(0)}, "rework": []any{reworking(map[string]any{}, "commit", "push")}})
+				env, code, stderr := runMain(t, "--max", "1", "--rework-rounds", rounds)
+				r := env.Result
+				if rounds == "0" {
+					if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "review unresolved" ||
+						strings.Join(ids(r.Stopped.Findings), ",") != "gate-1" || !strings.Contains(r.Stopped.Findings[0].Text, tc.check) {
+						t.Fatalf("code %d, result %+v, error %+v; want review unresolved on gate-1 naming %s\n%s", code, r, env.Error, tc.check, stderr)
+					}
+					if f.originTip(t, "main") != before || git(t, f.root, "rev-parse", "main") != before {
+						t.Error("main moved here or on origin; want the merge undone")
+					}
+					return
+				}
+				if code != 0 || r == nil || strings.Join(r.Landed, ",") != "01_a" {
+					t.Fatalf("code %d, result %+v, error %+v; want the package landed after a rework\n%s", code, r, env.Error, stderr)
+				}
+				if got := modes(f.starts(t)); len(got) < 4 || strings.Join(got[2:4], ",") != "rework,review" {
+					t.Errorf("sessions %v; want a rework and a review after the first", got)
+				}
+				got := findingsIn(t, filepath.Join(r.RunDir, "0001-implement-01_a-rework-1-findings.json"))
+				if len(got) != 1 || got[0]["source"] != "gate" || got[0]["binding"] != true {
+					t.Fatalf("the rework's findings %v; want one binding gate finding", got)
+				}
+				lines := strings.Split(fmt.Sprint(got[0]["output"]), "\n")
+				for _, want := range tc.lines {
+					n := 0
+					for _, l := range lines {
+						if strings.Contains(l, want) {
+							n++
+							for _, other := range tc.lines {
+								if other != want && strings.Contains(l, other) {
+									t.Errorf("line %q holds both %q and %q; want each on its own", l, want, other)
+								}
+							}
+						}
+					}
+					if n == 0 {
+						t.Errorf("output %q; want %q in it", got[0]["output"], want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A push of the base branch that origin refuses is answered once: specrun
+// takes origin's base branch, merges again, checks the new merged tree
+// again and pushes; a second refusal stops the step with the base branch at
+// origin's.
+func TestLoop_MergesAgainWhenOriginRefusesThePush(t *testing.T) {
+	t.Run("once", func(t *testing.T) {
+		f := newFixture(t)
+		f.addPackage(t, "01_a", "01", "pending")
+		otherAt := filepath.Join(f.scratch, "other-commit")
+		push := strings.TrimPrefix(f.pushFromClone(t, "OTHER.md", otherAt), "script:")
+		pass := f.gateAnswer(t, "pass", "")
+		f.fakeGate(t, f.onFirstCall("gate", "sh '"+push+"' >&2\n"+pass, pass))
+		f.fakeSpeca(t, f.answering(t, passes))
+		f.plan(t, land(0))
+		env, code, stderr := runMain(t, "--max", "1")
+		if code != 0 || env.Result == nil || strings.Join(env.Result.Landed, ",") != "01_a" {
+			t.Fatalf("code %d, result %+v, error %+v\n%s", code, env.Result, env.Error, stderr)
+		}
+		c := f.originTip(t, "main")
+		other, err := os.ReadFile(otherAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reviewed := startsOf(f.starts(t), "review")[0].Head
+		if parents := git(t, f.origin, "log", "-1", "--format=%P", c); parents != strings.TrimSpace(string(other))+" "+reviewed {
+			t.Errorf("the merge's parents are %s; want the OTHER.md commit and the reviewed tip %s", parents, reviewed)
+		}
+		var gates, checks [][2]string
+		for _, h := range f.specaHeads(t) {
+			switch h[0] {
+			case ".specs/01_a --gate full":
+				gates = append(gates, h)
+			case "--verify-evidence --all":
+				checks = append(checks, h)
+			}
+		}
+		if len(gates) != 2 || len(checks) != 2 || gates[1][1] != c || checks[1][1] != c {
+			t.Errorf("gates %v, evidence checks %v; want two of each, the second at the landed merge %s", gates, checks, c)
+		}
+	})
+	t.Run("twice", func(t *testing.T) {
+		f := newFixture(t)
+		f.addPackage(t, "01_a", "01", "pending")
+		f.refuseOn(t, "refs/heads/main", "any")
+		f.plan(t, land(0))
+		env, code, stderr := runMain(t, "--max", "1")
+		r := env.Result
+		if code != 1 || r == nil || r.Stopped == nil || !strings.HasPrefix(r.Stopped.Reason, "push failed") {
+			t.Fatalf("code %d, result %+v, error %+v; want a stop: push failed\n%s", code, r, env.Error, stderr)
+		}
+		if main := git(t, f.root, "rev-parse", "main"); main != f.originTip(t, "main") {
+			t.Errorf("the local main is at %s; want origin's", main)
+		}
+	})
+}
+
 // --max N ends the loop once N packages have landed in this run.
 func TestLoop_EndsAfterMaxPackagesLanded(t *testing.T) {
 	for _, n := range []int{1, 2, 5} {
@@ -971,11 +1306,11 @@ func TestLoop_VerifiesTheEvidenceOfAPackageBeforeItLands(t *testing.T) {
 	}
 }
 
-// Evidence that does not hold stops the loop like any landing check that
-// fails: the stop names, with its package, each test that is not pass and
-// each task that could not be verified, or the reason the flaky tests gave,
-// and the package is not recorded as landed.
-func TestLoop_StopsWhenTheEvidenceDoesNotHold(t *testing.T) {
+// Evidence that does not hold on the merged tree, with no rework round
+// left, leaves the review unresolved: the stop names, with its package, each
+// test that is not pass and each task that could not be verified, or the
+// reason the flaky tests gave, and the package is not recorded as landed.
+func TestLoop_StopsWhenTheEvidenceDoesNotHoldAndNoRoundIsLeft(t *testing.T) {
 	budget := "5 tests are flaky, more than 3: ./a:T1, ./a:T2, ./a:T3, ./b:T4, ./b:T5"
 	tooFlaky := maps.Clone(passes)
 	tooFlaky["verdict"], tooFlaky["reason"] = "fail", budget
@@ -999,10 +1334,10 @@ func TestLoop_StopsWhenTheEvidenceDoesNotHold(t *testing.T) {
 			f.addPackage(t, "02_b", "02", "pending")
 			f.fakeSpeca(t, f.answering(t, tc.check))
 			f.plan(t, land(0))
-			env, code, _ := runMain(t)
+			env, code, _ := runMain(t, "--rework-rounds", "0")
 			r := env.Result
-			if code != 1 || env.OK || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence failed" {
-				t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence failed", code, r, env.Error)
+			if code != 1 || env.OK || r == nil || r.Stopped == nil || r.Stopped.Reason != "review unresolved" {
+				t.Fatalf("code %d, result %+v, error %+v; want a stop: review unresolved", code, r, env.Error)
 			}
 			for _, text := range []string{r.Stopped.Detail, env.Error.Message} {
 				for _, want := range tc.says {
@@ -1088,10 +1423,10 @@ func TestLoop_RecordsTheFlakyTestsOnTheLandedLine(t *testing.T) {
 	}
 }
 
-// When speca cannot give a verdict, the loop stops too, with what stood in
-// the way, and a call that ran out of time is ended with every process it
-// started.
-func TestLoop_StopsWhenTheEvidenceCannotBeChecked(t *testing.T) {
+// When speca cannot give a verdict on the merged tree and no rework round is
+// left, the loop stops too, with what stood in the way, and a call that ran
+// out of time is ended with every process it started.
+func TestLoop_StopsWhenTheEvidenceCannotBeCheckedAndNoRoundIsLeft(t *testing.T) {
 	for name, tc := range map[string]struct {
 		speca func(t *testing.T, f *fixture) string
 		says  []string
@@ -1122,10 +1457,10 @@ func TestLoop_StopsWhenTheEvidenceCannotBeChecked(t *testing.T) {
 			f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
 			f.fakeSpeca(t, tc.speca(t, f))
 			f.plan(t, land(0))
-			env, code, _ := runMain(t)
+			env, code, _ := runMain(t, "--rework-rounds", "0")
 			r := env.Result
-			if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "evidence not run" {
-				t.Fatalf("code %d, result %+v, error %+v; want a stop: evidence not run", code, r, env.Error)
+			if code != 1 || r == nil || r.Stopped == nil || r.Stopped.Reason != "review unresolved" {
+				t.Fatalf("code %d, result %+v, error %+v; want a stop: review unresolved", code, r, env.Error)
 			}
 			for _, want := range tc.says {
 				if !strings.Contains(r.Stopped.Detail, want) {

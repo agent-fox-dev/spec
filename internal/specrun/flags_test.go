@@ -279,3 +279,36 @@ func TestOptions_TakeTheRepairSettings(t *testing.T) {
 		})
 	}
 }
+
+// --rework-rounds and SPECRUN_REWORK_ROUNDS take a whole number from 0 to 5,
+// 2 when neither is given; the flag wins over the variable.
+func TestOptions_TakeTheReworkRounds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		argv []string
+		env  map[string]string
+		want int // -1: refused
+	}{
+		"-1":                         {[]string{"--rework-rounds", "-1"}, nil, -1},
+		"6":                          {[]string{"--rework-rounds", "6"}, nil, -1},
+		"two":                        {[]string{"--rework-rounds", "two"}, nil, -1},
+		"SPECRUN_REWORK_ROUNDS=6":    {nil, map[string]string{"SPECRUN_REWORK_ROUNDS": "6"}, -1},
+		"0":                          {[]string{"--rework-rounds", "0"}, nil, 0},
+		"5":                          {[]string{"--rework-rounds", "5"}, nil, 5},
+		"absent":                     {nil, nil, 2},
+		"SPECRUN_REWORK_ROUNDS=4":    {nil, map[string]string{"SPECRUN_REWORK_ROUNDS": "4"}, 4},
+		"the flag over the variable": {[]string{"--rework-rounds", "3"}, map[string]string{"SPECRUN_REWORK_ROUNDS": "4"}, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o, err := parseOptions(tc.argv, envOf(tc.env))
+			if tc.want < 0 {
+				if err == nil || !strings.Contains(err.Error(), "--rework-rounds") || !strings.Contains(err.Error(), "0 to 5") {
+					t.Errorf("err %v; want a usage error naming --rework-rounds and 0 to 5", err)
+				}
+				return
+			}
+			if err != nil || o.reworkRounds != tc.want {
+				t.Errorf("options %+v, %v; want %d rework rounds", o, err, tc.want)
+			}
+		})
+	}
+}
