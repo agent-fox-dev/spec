@@ -733,30 +733,42 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: why}
 	}
 	started := r.host.now().UTC().Truncate(time.Second)
-	r.startStep(kindImplement, next, before, started)
-
 	st := r.newPkgStep(next.Dir, step)
+	resumedFrom := ""
+	if run := r.state.Running; run != nil && run.Kind == kindImplement && run.SpecDir == next.Dir && run.Phase != "" {
+		// The step an earlier run cut short goes on at its phase, as this
+		// run's from here: its line times this run's part of it.
+		st.takeUp(run)
+		resumedFrom = run.RunID
+		run.StartedAt = started.Format(time.RFC3339)
+		run.Head, run.PID, run.RunID = before, os.Getpid(), r.runID
+		r.saveState()
+		fmt.Fprintf(r.stderr, "%s: %s taken up at its %s phase\n", tool, subject, st.phase)
+	} else {
+		r.startStep(kindImplement, next, before, started)
+	}
 	reason, detail, check := r.runPackage(st)
 
 	ended := r.host.now().UTC().Truncate(time.Second)
 	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),
 		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
-		ClaudeSessionID: st.sessionID}
+		ClaudeSessionID: st.sessionID, ResumedFrom: resumedFrom}
 	line.withEvidence(check)
 	short := ""
 	var labelErr, issuesErr error
 	var serious []StopIssue
 	switch reason {
 	case "":
-		if t, ok := r.readTrailer(); ok {
+		merge := st.merge
+		if merge == "" {
+			merge = "HEAD"
+		}
+		if t, ok := r.readTrailer(merge); ok {
 			line.Gate, line.OpenItems = t.Gate, t.OpenItems
 			short = trailerSummary(t)
 		}
-		// The open items are owed their issues from the moment the package
+		// The open items were owed their issues the moment the package
 		// landed: kept in the state, they survive a forge that refuses.
-		merge, _ := gitOutput(r.root, "rev-parse", "HEAD")
-		r.state.OwedIssues = append(r.state.OwedIssues, owedItems(st, merge)...)
-		r.saveState()
 		if issuesErr = r.fileOwed(); issuesErr == nil {
 			serious, labelErr = r.afterLanding(next.Dir)
 			line.Issues = serious

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -592,6 +593,17 @@ git push -q origin HEAD:main
 git rev-parse HEAD > '%s'
 `, f.origin, clone, clone, name, name, at))
 	return "script:" + script
+}
+
+// pushFromCloneNow pushes a commit adding name to origin's main from a clone
+// of its own, at once.
+func (f *fixture) pushFromCloneNow(t *testing.T, name string) {
+	t.Helper()
+	at := filepath.Join(f.scratch, "commit-"+name)
+	cmd := exec.Command("sh", strings.TrimPrefix(f.pushFromClone(t, name, at), "script:"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
 }
 
 // A clean review lands the work branch without a model: specrun merges it

@@ -103,8 +103,8 @@ func TestDiagnose_ExplainsAStoppedStepAndHowToContinue(t *testing.T) {
 
 // Doing what the recovery says continues the stopped step: a dry run first
 // names the step it takes up and why it stopped, and once main is back on
-// origin's, the next start lands the package from its work branch, where
-// af-impl finds every task done.
+// origin's, the next start lands the package from its work branch at the
+// landing it stopped in, without a session.
 func TestDiagnose_FollowingTheRecoveryContinuesTheStep(t *testing.T) {
 	f := newFixture(t)
 	f.addPackage(t, "01_a", "01", "pending")
@@ -138,8 +138,8 @@ func TestDiagnose_FollowingTheRecoveryContinuesTheStep(t *testing.T) {
 	if code != 0 || !slices.Equal(env.Result.Landed, []string{"01_a"}) || !env.Result.AllDone {
 		t.Fatalf("after the recovery: code %d, result %+v, error %+v\n%s", code, env.Result, env.Error, stderr)
 	}
-	if got := specDirs(f.starts(t)); !slices.Equal(got, []string{".specs/01_a", ".specs/01_a"}) {
-		t.Errorf("sessions %v; want 01_a taken up again", got)
+	if got := modes(f.starts(t)); !slices.Equal(got[:min(2, len(got))], []string{"implement", "review"}) || slices.Contains(got[2:], "implement") {
+		t.Errorf("sessions %v; want 01_a's landing taken up without its sessions again", got)
 	}
 }
 

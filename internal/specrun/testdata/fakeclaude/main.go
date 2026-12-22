@@ -401,6 +401,9 @@ func act(action, specDir string) {
 		_ = os.WriteFile(name, []byte("work"), 0o644)
 		git("add", "-A")
 		git("commit", "-q", "-m", "work on "+specDir)
+	case "amend":
+		// The tip rewritten here and not pushed, as a rebase leaves it.
+		git("commit", "-q", "--amend", "--allow-empty", "-m", "rewritten on "+specDir)
 	case "switch_main":
 		git("switch", "-q", "main")
 	case "rewrite_base":

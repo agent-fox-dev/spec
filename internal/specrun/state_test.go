@@ -7,9 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/agent-fox-dev/aflib/issuex"
 )
 
 // The state is written while a step runs, naming it, its start and the
@@ -314,6 +317,179 @@ func TestRun_TakesOverWhatWasNamedForTheDirectoryAlone(t *testing.T) {
 				if b, _ := os.ReadFile(filepath.Join(got, "ledger.jsonl")); string(b) != "old\n" {
 					t.Errorf("the place taken over holds %q; want what the old one held", b)
 				}
+			}
+		})
+	}
+}
+
+// stoppedAtFirstReview runs specrun to a stop at the package's first review,
+// whose session writes no result, the implementing session's result holding
+// the open item; it returns the work branch's tip.
+func stoppedAtFirstReview(t *testing.T, f *fixture, item map[string]any) string {
+	t.Helper()
+	f.plans(t, map[string]any{"runs": []any{implementing(0, withOpenItems(item), "done", "push")}, "review": []any{map[string]any{"events": 1}}})
+	if env, code, stderr := runMain(t); code != 1 {
+		t.Fatalf("the first run: code %d, error %+v; want a stop at the review\n%s", code, env.Error, stderr)
+	}
+	return f.originTip(t, "specrun/01_a")
+}
+
+// mergeWork merges the work branch into main as a landing does; pushed, it
+// also deletes the work branch, here and on origin. It returns the merge.
+func mergeWork(t *testing.T, f *fixture, pushed bool) string {
+	t.Helper()
+	git(t, f.root, "switch", "-q", "main")
+	git(t, f.root, "merge", "-q", "--no-ff", "-m", "Merge 01_a: the package", "specrun/01_a")
+	if pushed {
+		git(t, f.root, "push", "-q", "origin", "main")
+		git(t, f.root, "push", "-q", "origin", "--delete", "specrun/01_a")
+		git(t, f.root, "branch", "-q", "-D", "specrun/01_a")
+	}
+	return git(t, f.root, "rev-parse", "HEAD")
+}
+
+// atPhase records the running step at the phase, with the work tip.
+func (f *fixture) atPhase(t *testing.T, phase, workTip string, owed ...map[string]any) {
+	t.Helper()
+	editJSON(t, f.statePath(), func(m map[string]any) {
+		running := m["running"].(map[string]any)
+		running["phase"], running["work_tip"] = phase, workTip
+		if owed != nil {
+			m["owed_issues"] = owed
+		}
+	})
+}
+
+// landed01 reports whether the ledger records 01_a landed.
+func (f *fixture) landed01(t *testing.T) bool {
+	t.Helper()
+	return slices.ContainsFunc(f.ledgerLines(t), func(l map[string]any) bool {
+		return l["kind"] == "implement" && l["subject"] == "01_a" && l["outcome"] == "landed"
+	})
+}
+
+// A step that stopped or was cut short is taken up at the phase and round
+// its state records: that phase runs again from its start, on the work
+// branch as the phase needs it, and no earlier phase runs again. An
+// interrupted filing of the issues starts no session.
+func TestState_TakesUpAStepAtItsPhase(t *testing.T) {
+	noResult := map[string]any{"events": 1}
+	for name, tc := range map[string]struct {
+		plans map[string]any
+		mode  string // the first session of the second run
+		files string // what its file names carry
+		local bool   // it starts at the local tip, ahead of origin's
+	}{
+		"review, round 2": {map[string]any{"runs": []any{land(0)},
+			"review": []any{reviewing(reviewFinding("f1", true, "REQ-1.1")), noResult, reviewing()},
+			"rework": []any{reworking(map[string]any{}, "commit", "push")}}, "review", "-review-2.json", false},
+		"rework, round 1, the local branch diverged": {map[string]any{"runs": []any{land(0)},
+			"review": []any{reviewing(reviewFinding("f1", true, "REQ-1.1")), reviewing()},
+			"rework": []any{map[string]any{"events": 1, "actions": []string{"amend"}}, reworking(map[string]any{}, "commit", "push")}},
+			"rework", "-rework-1-findings.json", false},
+		"implement, the local branch a commit ahead": {map[string]any{
+			"runs": []any{map[string]any{"events": 1, "actions": []string{"done_one", "push", "commit"}}, land(0)}}, "implement", "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPackage(t, "01_a", "01", "pending")
+			f.plans(t, tc.plans)
+			if env, code, stderr := runMain(t); code != 1 {
+				t.Fatalf("the first run: code %d, error %+v; want a stop\n%s", code, env.Error, stderr)
+			}
+			want := f.originTip(t, "specrun/01_a")
+			if tc.local {
+				want = git(t, f.root, "rev-parse", "specrun/01_a")
+			}
+			before := len(f.starts(t))
+			env, code, stderr := runMain(t, "--max", "1")
+			if code != 0 || !f.landed01(t) {
+				t.Fatalf("the second run: code %d, error %+v; want 01_a landed\n%s", code, env.Error, stderr)
+			}
+			s := f.starts(t)[before:]
+			if s[0].Mode != tc.mode || !strings.Contains(s[0].prompt(), tc.files) || s[0].Branch != "specrun/01_a" || s[0].Head != want {
+				t.Errorf("the first session: %s %q on %s at %s; want %s with %s on specrun/01_a at %s", s[0].Mode, s[0].prompt(), s[0].Branch, s[0].Head, tc.mode, tc.files, want)
+			}
+			if tc.mode != "implement" && slices.Contains(modes(s), "implement") {
+				t.Errorf("sessions %v; want no implementing session again", modes(s))
+			}
+		})
+	}
+	t.Run("issues", func(t *testing.T) {
+		f := newFixture(t)
+		f.addPackage(t, "01_a", "01", "pending")
+		item := openItemOf("untested", "an untested branch", nil)
+		tip := stoppedAtFirstReview(t, f, item)
+		merge := mergeWork(t, f, true)
+		f.atPhase(t, "issues", tip, map[string]any{"package": "01_a", "spec_id": "01", "merge": merge, "item": item})
+		before := len(f.starts(t))
+		env, code, stderr := runMain(t, "--max", "1")
+		if code != 0 || !f.landed01(t) {
+			t.Fatalf("code %d, error %+v; want 01_a landed\n%s", code, env.Error, stderr)
+		}
+		if got := modes(f.starts(t)[before:]); slices.ContainsFunc(got, func(m string) bool { return m != "reconcile" }) {
+			t.Errorf("sessions %v; want none of 01_a", got)
+		}
+		if !slices.ContainsFunc(f.forge.issues, func(is issuex.Issue) bool { return is.Title == "01_a: an untested branch" }) {
+			t.Errorf("issues %v; want the owed item's", f.forge.issues)
+		}
+	})
+}
+
+// A step cut short at its landing merges nothing twice: when origin's base
+// holds the merge of the recorded work tip it goes on with the issues; when
+// only the local base does, that merge is dropped and the step lands again,
+// checked and pushed once.
+func TestState_TakesUpALandingWithoutMergingTwice(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pushed bool // the merge reached origin
+		later  bool // a commit on top of it there
+	}{
+		"origin holds the merge":                 {true, false},
+		"origin holds the merge and a later one": {true, true},
+		"only the local base holds the merge":    {false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.addPackage(t, "01_a", "01", "pending")
+			item := openItemOf("untested", "an untested branch", nil)
+			tip := stoppedAtFirstReview(t, f, item)
+			merge := mergeWork(t, f, tc.pushed)
+			if tc.later {
+				f.pushFromCloneNow(t, "LATER.md")
+			}
+			f.atPhase(t, "land", tip)
+			originBefore := f.originTip(t, "main")
+			before := len(f.starts(t))
+			env, code, stderr := runMain(t, "--max", "1")
+			if code != 0 || !f.landed01(t) {
+				t.Fatalf("code %d, error %+v; want 01_a landed\n%s", code, env.Error, stderr)
+			}
+			if got := modes(f.starts(t)[before:]); slices.ContainsFunc(got, func(m string) bool { return m != "reconcile" }) {
+				t.Errorf("sessions %v; want none of 01_a", got)
+			}
+			if !slices.ContainsFunc(f.forge.issues, func(is issuex.Issue) bool { return is.Title == "01_a: an untested branch" }) {
+				t.Errorf("issues %v; want the result's open item's", f.forge.issues)
+			}
+			c := f.originTip(t, "main")
+			merges := strings.Fields(git(t, f.origin, "log", "--merges", "--format=%P", "main"))
+			n := 0
+			for i := 1; i < len(merges); i += 2 {
+				if merges[i] == tip {
+					n++
+				}
+			}
+			if n != 1 {
+				t.Errorf("origin's main holds %d merges of the work tip; want one", n)
+			}
+			if tc.pushed {
+				if c != originBefore {
+					t.Errorf("origin's main moved from %s to %s; want it left", originBefore, c)
+				}
+				return
+			}
+			if parents := git(t, f.origin, "log", "-1", "--format=%P", c); c == merge || parents != originBefore+" "+tip {
+				t.Errorf("origin's main is %s with parents %s; want a new merge of %s onto %s", c, parents, tip, originBefore)
 			}
 		})
 	}

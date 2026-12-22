@@ -23,6 +23,16 @@ const (
 // workPrefix begins the name of a package's work branch: specrun/<NN_name>.
 const workPrefix = "specrun/"
 
+// The phases of an implement step, in the order they run: the state records
+// the one under way, so that a step cut short is taken up there.
+const (
+	phaseImplement = "implement"
+	phaseReview    = "review"
+	phaseRework    = "rework"
+	phaseLand      = "land"
+	phaseIssues    = "issues"
+)
+
 // pkgStep is an implement step under way: its package, the name its files
 // carry, its work branch, and what its sessions and reviews gave.
 type pkgStep struct {
@@ -30,10 +40,22 @@ type pkgStep struct {
 	subject string // the package's directory name, NN_name
 	name    string // the step's name, which its files carry
 	branch  string // the work branch
+	// phase is the phase to run next and round the review round it belongs
+	// to; takenUp is the phase a step of an earlier run was taken up at,
+	// until it has run.
+	phase, takenUp string
+	round          int
 	// resultPath is the implementing session's result file, and result
-	// what it holds.
-	resultPath string
-	result     *implResult
+	// what it holds; reviewResult, findingsPath and reworkResult are the
+	// files of the round's review and rework.
+	resultPath, reviewResult, findingsPath, reworkResult string
+	result                                               *implResult
+	// back are the findings the round's rework answers.
+	back []finding
+	// workTip is the work branch's tip the landing merges, merge the
+	// merge commit that landed it, and since the base branch's commit the
+	// step started from.
+	workTip, merge, since string
 	// binding is the binding count of each review, in order.
 	binding []int
 	// sessionID is the implementing session's claude session_id.
@@ -47,56 +69,185 @@ type pkgStep struct {
 // newPkgStep is the step that implements the package in dir, named name.
 func (r *run) newPkgStep(dir, name string) *pkgStep {
 	subject := filepath.Base(dir)
-	return &pkgStep{dir: dir, subject: subject, name: name, branch: workPrefix + subject,
+	return &pkgStep{dir: dir, subject: subject, name: name, branch: workPrefix + subject, phase: phaseImplement,
 		resultPath: filepath.Join(r.runDir, name+"-result.json")}
 }
 
-// runPackage implements, reviews and lands the step's package. Each round
-// is a review and, for what it found or what the landing sent back, a
-// rework; --rework-rounds reworks are allowed, and a review still finding
-// after them is unresolved. It returns "" when the package landed, or the
-// reason the step stops with and what the check that stopped it found, and
-// the check of the evidence at the landing.
-func (r *run) runPackage(st *pkgStep) (reason, detail string, check evidenceCheck) {
-	if reason := r.takeUpWorkBranch(st.branch); reason != "" {
-		return reason, "", check
+// takeUp continues the step an earlier run recorded at its phase, with what
+// its earlier phases gave. A step whose implementing result can no longer be
+// read is taken up from its start: af-impl finds its finished tasks done.
+func (st *pkgStep) takeUp(run *runningStep) {
+	st.since = run.Head
+	if run.Phase == phaseImplement || run.Files == nil {
+		return
 	}
-	if reason, detail := r.implementPhase(st); reason != "" {
-		return reason, detail, check
+	res, err := readResult(run.Files.Result)
+	if err != nil {
+		return
 	}
-	for round, reworks := 1, 0; ; round++ {
-		res, reason := r.reviewPhase(st, round)
-		if reason != "" {
-			return reason, "", check
+	st.phase, st.takenUp, st.round = run.Phase, run.Phase, run.Round
+	st.resultPath, st.result = run.Files.Result, res
+	st.binding, st.reworkItems, st.workTip = run.BindingFindings, run.ReworkItems, run.WorkTip
+	if run.Phase == phaseRework {
+		back, err := readFindings(run.Files.Findings)
+		if err != nil {
+			st.phase = phaseReview // the round is reviewed again
 		}
-		st.binding = append(st.binding, res.Findings.Binding)
-		var back []finding
-		if res.Outcome == "findings" {
-			if back, reason = r.bindingFindings(st, round); reason != "" {
+		st.back = back
+	}
+}
+
+// enter records the phase the step begins, with what it needs to be taken
+// up there, before anything of it runs.
+func (r *run) enter(st *pkgStep, phase string) {
+	st.phase = phase
+	run := r.state.Running
+	if run == nil {
+		return
+	}
+	run.Phase, run.Round, run.WorkTip = phase, st.round, st.workTip
+	run.Files = &stepFiles{Result: st.resultPath, ReviewResult: st.reviewResult, Findings: st.findingsPath, ReworkResult: st.reworkResult}
+	run.BindingFindings, run.ReworkItems = st.binding, st.reworkItems
+	r.saveState()
+}
+
+// runPackage implements, reviews and lands the step's package, from the
+// phase it is at. Each round is a review and, for what it found or what the
+// landing sent back, a rework; --rework-rounds reworks are allowed, and a
+// review still finding after them is unresolved. It returns "" when the
+// package landed, its open items owed in the state, or the reason the step
+// stops with and what the check that stopped it found, and the check of the
+// evidence at the landing.
+func (r *run) runPackage(st *pkgStep) (reason, detail string, check evidenceCheck) {
+	for {
+		switch st.phase {
+		case phaseImplement:
+			r.enter(st, phaseImplement)
+			if reason := r.takeUpWorkBranch(st.branch); reason != "" {
 				return reason, "", check
 			}
-		} else {
-			var sent *finding
-			if reason, detail, check, sent = r.land(st, round); sent == nil {
+			if reason, detail := r.implementPhase(st); reason != "" {
 				return reason, detail, check
 			}
-			back, check = []finding{*sent}, evidenceCheck{}
-		}
-		if reason := r.checkOutWorkTip(st.branch); reason != "" {
-			return reason, "", check
-		}
-		if reworks == r.opts.reworkRounds {
-			return st.unresolve(back)
-		}
-		reworks++
-		failed, reason := r.reworkPhase(st, round, back)
-		if reason != "" {
-			return reason, "", check
-		}
-		if failed != nil {
-			return st.unresolve(failed)
+			st.phase, st.round = phaseReview, 1
+		case phaseReview:
+			if reason := r.takeUpWorkBranch(st.branch); reason != "" {
+				return reason, "", check
+			}
+			res, reason := r.reviewPhase(st, st.round)
+			if reason != "" {
+				return reason, "", check
+			}
+			st.binding = append(st.binding, res.Findings.Binding)
+			st.phase = phaseLand
+			if res.Outcome == "findings" {
+				if st.back, reason = r.bindingFindings(st, st.round); reason != "" {
+					return reason, "", check
+				}
+				st.phase = phaseRework
+			}
+		case phaseLand:
+			if st.takenUp == phaseLand {
+				st.takenUp = ""
+				if reason := r.takeUpLanding(st); reason != "" || st.merge != "" {
+					if reason != "" {
+						return reason, "", check
+					}
+					r.owe(st)
+					continue
+				}
+			}
+			if st.workTip = commitOf(r.root, "refs/heads/"+st.branch); st.workTip == "" {
+				return fmt.Sprintf("%s: the work branch %s is gone", reasonMergeFailed, st.branch), "", check
+			}
+			r.enter(st, phaseLand)
+			var sent *finding
+			if reason, detail, check, sent = r.land(st, st.round); sent == nil {
+				if reason != "" {
+					return reason, detail, check
+				}
+				st.merge, _ = gitOutput(r.root, "rev-parse", "HEAD")
+				r.owe(st)
+				continue
+			}
+			st.back, check, st.phase = []finding{*sent}, evidenceCheck{}, phaseRework
+		case phaseRework:
+			if reason := r.checkOutWorkTip(st.branch); reason != "" {
+				return reason, "", check
+			}
+			if st.round-1 >= r.opts.reworkRounds {
+				return st.unresolve(st.back)
+			}
+			failed, reason := r.reworkPhase(st, st.round, st.back)
+			if reason != "" {
+				return reason, "", check
+			}
+			if failed != nil {
+				return st.unresolve(failed)
+			}
+			st.phase, st.round = phaseReview, st.round+1
+		case phaseIssues:
+			if st.merge == "" {
+				// Taken up here: the landing's merge is on the base branch.
+				st.merge = r.mergeOf(st, "HEAD")
+			}
+			return "", "", check
 		}
 	}
+}
+
+// owe records the landed package's open items as owed their issues, and the
+// step at the phase that files them, in one write of the state.
+func (r *run) owe(st *pkgStep) {
+	r.state.OwedIssues = append(r.state.OwedIssues, owedItems(st, st.merge)...)
+	r.enter(st, phaseIssues)
+}
+
+// mergeOf is the merge commit on the branch at ref whose second parent is
+// the step's work tip, looked for since the step started; "" when there is
+// none.
+func (r *run) mergeOf(st *pkgStep, ref string) string {
+	span := ref
+	if st.since != "" && isAncestor(r.root, st.since, ref) {
+		span = st.since + ".." + ref
+	}
+	out, _ := gitOutput(r.root, "rev-list", "--merges", "--parents", span)
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) > 2 && f[2] == st.workTip {
+			return f[0]
+		}
+	}
+	return ""
+}
+
+// takeUpLanding continues a landing an earlier run cut short. When origin's
+// base branch holds a merge of the recorded work tip, the package landed:
+// its merge is the step's, the work branch is deleted where it is left, and
+// the base branch here is origin's. Otherwise nothing landed, and a merge
+// the base branch here may hold was neither checked nor pushed: the base
+// branch goes back to origin's, and the work branch is taken up to land
+// again.
+func (r *run) takeUpLanding(st *pkgStep) string {
+	if _, err := gitOutput(r.root, "fetch", "--quiet", "origin", "+refs/heads/"+r.base+":refs/remotes/origin/"+r.base); err != nil {
+		return fmt.Sprintf("%s: origin's %s could not be fetched: %v", reasonMergeFailed, r.base, err)
+	}
+	origin := "refs/remotes/origin/" + r.base
+	st.merge = r.mergeOf(st, origin)
+	if _, err := gitOutput(r.root, "switch", "--quiet", r.base); err != nil {
+		return fmt.Sprintf("%s: the base branch %s could not be checked out: %v", reasonMergeFailed, r.base, err)
+	}
+	if _, err := gitOutput(r.root, "reset", "--quiet", "--hard", origin); err != nil {
+		return fmt.Sprintf("%s: the base branch %s could not be set to origin's: %v", reasonMergeFailed, r.base, err)
+	}
+	if st.merge != "" {
+		if tip, err := r.remoteTip(st.branch); err == nil && tip != "" {
+			r.deleteWorkBranch(st.branch)
+		} else {
+			_, _ = gitOutput(r.root, "branch", "--quiet", "-D", st.branch)
+		}
+		return ""
+	}
+	return r.takeUpWorkBranch(st.branch)
 }
 
 // unresolve stops the step on the findings: the review is unresolved, and
@@ -166,6 +317,8 @@ func (r *run) reworkPhase(st *pkgStep, round int, findings []finding) ([]finding
 	if err != nil {
 		return nil, fmt.Sprintf("the findings of the rework could not be written to %s: %v", file, err)
 	}
+	st.findingsPath, st.reworkResult = file, result
+	r.enter(st, phaseRework)
 	prompt := fmt.Sprintf("/af-impl %s --rework %s --base %s --unattended --result %s", st.dir, file, r.base, result)
 	o, reason := r.runSession(name, prompt)
 	if reason != "" {
@@ -341,6 +494,8 @@ func (r *run) reviewPhase(st *pkgStep, round int) (*implResult, string) {
 	name := fmt.Sprintf("%s-review-%d", st.name, round)
 	findings := filepath.Join(r.runDir, name+".json")
 	result := filepath.Join(r.runDir, name+"-result.json")
+	st.reviewResult = result
+	r.enter(st, phaseReview)
 	before, _ := worktreeOf(r.root)
 	prompt := fmt.Sprintf("/af-impl %s --review --base %s --findings %s --result %s --run-result %s",
 		st.dir, r.base, findings, result, st.resultPath)

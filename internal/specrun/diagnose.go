@@ -234,6 +234,8 @@ func continueWith(d *Diagnosis, step *runningStep) string {
 	}
 	w := d.WorkBranch
 	switch {
+	case step.Phase != "" && step.Phase != phaseImplement && w != nil:
+		return fmt.Sprintf("take up %s again: specrun continues the step at its %s phase, round %d, on %s", step.Subject, step.Phase, step.Round, w.Name)
 	case w == nil || !w.Exists:
 		return fmt.Sprintf("run %s again from its first task", step.Subject)
 	case !w.Merged && w.TasksDone == w.TasksTotal:

@@ -3,7 +3,7 @@
   "spec_id": "43",
   "spec_name": "specrun_lands_branch",
   "schema_version": 3,
-  "updated_at": "2026-12-22T03:09:34Z",
+  "updated_at": "2026-12-22T03:22:51Z",
   "activation": {
     "profile": "full",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -743,7 +743,75 @@
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-5.1",
+          "changed_after_red": "After its failing run the test counts the sessions of 01_a alone: a run that lands the last package ends with the final reconcile, a session of its own.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestState_TakesUpAStepAtItsPhase",
+              "failed": {
+                "at": "2026-12-22T03:12:34Z",
+                "tree": "19b9aac00db5e0d8f4d811bb1e4c92a19cbc57a0",
+                "commit": "3012c6208eaab5029299e4192ea11e352162dd24",
+                "patch": "6c79b080fe6c2376bbb91f8e977f5bb3528160c2e668e78a392adbbb2af9eb3c"
+              },
+              "passed": {
+                "at": "2026-12-22T03:22:48Z",
+                "tree": "e60acd303e1936bf94735c48937171f1bacc5040"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/state_test.go",
+              "red": "06f1b27ca28f108ed3c8a9a92700db5a7264a1c63091488181b0aba966bafdce",
+              "green": "92789eebe7fd7cadded7d3a207a3d3b85afa76bbbf8dfd379272c66ac78e21ff"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-5.2",
+          "changed_after_red": "After its failing run the test counts the sessions of 01_a alone: a run that lands the last package ends with the final reconcile, a session of its own.",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestState_TakesUpALandingWithoutMergingTwice",
+              "failed": {
+                "at": "2026-12-22T03:12:34Z",
+                "tree": "19b9aac00db5e0d8f4d811bb1e4c92a19cbc57a0",
+                "commit": "3012c6208eaab5029299e4192ea11e352162dd24",
+                "patch": "6c79b080fe6c2376bbb91f8e977f5bb3528160c2e668e78a392adbbb2af9eb3c"
+              },
+              "passed": {
+                "at": "2026-12-22T03:22:48Z",
+                "tree": "e60acd303e1936bf94735c48937171f1bacc5040"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/state_test.go",
+              "red": "06f1b27ca28f108ed3c8a9a92700db5a7264a1c63091488181b0aba966bafdce",
+              "green": "92789eebe7fd7cadded7d3a207a3d3b85afa76bbbf8dfd379272c66ac78e21ff"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "b33191e09af4178c226792d63e7452b80d64845526248df66c5975010e710ca9"
+        },
+        {
+          "path": "internal/specrun/state.go",
+          "sha256": "0c115392ad72902288b3dee55ac9595fcb5b873bfcd58fd78a661009bc023274"
+        },
+        {
+          "path": "internal/specrun/state_test.go",
+          "sha256": "06f1b27ca28f108ed3c8a9a92700db5a7264a1c63091488181b0aba966bafdce"
+        }
+      ]
     },
     {
       "id": 5,
