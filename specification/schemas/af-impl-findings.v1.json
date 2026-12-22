@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agent-fox.dev/schemas/af-impl-findings.v1.json",
   "title": "af-impl findings",
-  "description": "Schema for the findings file af-impl <package> --rework <file> takes: the objections to finished work, from a gate, a reviewer, a person, a health command or a landing conflict, which the rework answers one by one, in the file's order, a finding of source conflict before every other. An id may not repeat; the schema cannot say so, and the skill checks it.",
+  "description": "Schema for the findings file af-impl <package> --rework <file> takes, and af-impl <package> --review writes: the objections to finished work, from a gate, a reviewer, a person, a health command or a landing conflict, which the rework answers one by one, in the file's order, a finding of source conflict before every other. An id may not repeat; the schema cannot say so, and the skill checks it.",
   "type": "array",
   "minItems": 1,
   "items": { "$ref": "#/$defs/finding" },
@@ -16,9 +16,10 @@
         "text": { "type": "string", "minLength": 1, "description": "The objection." },
         "file": { "type": "string", "minLength": 1, "description": "The file it is about, relative to the repository's root." },
         "line": { "type": "integer", "minimum": 1, "description": "The line of file it is about, counted from one; given only with file." },
-        "criterion": { "type": "string", "pattern": "^REQ-[0-9]+\\.[0-9]+$", "description": "The criterion it is about, REQ-N.C." },
+        "criterion": { "type": "string", "pattern": "^(REQ-[0-9]+\\.[0-9]+|PATH-[0-9]+)$", "description": "The criterion it is about, REQ-N.C, or the execution path, PATH-N. A review writes it for every finding about a criterion or a path." },
         "output": { "type": "string", "description": "The output it was read from, such as the failing command's tail." },
-        "binding": { "type": "boolean", "description": "Whether it must be followed: a binding finding cannot be declined, whatever its source." }
+        "binding": { "type": "boolean", "description": "Whether it must be followed: a binding finding cannot be declined, whatever its source." },
+        "counterexample": { "type": "string", "minLength": 1, "maxLength": 300, "description": "The wrong implementation, in 1 to 300 characters, that the test the branch wrote passes and the criterion forbids. A review writes it for every finding of its discrimination questions." }
       },
       "required": ["id", "source", "text"],
       "additionalProperties": false,

@@ -45,6 +45,14 @@ func TestImplFindingsSchema_AcceptsAFindingsFile(t *testing.T) {
 			implFinding("id", "f2", "source", "conflict", "text", "the branch conflicts with main in retry/budget.go"),
 			implFinding("id", "f3", "file", "retry/budget.go"),
 		}},
+		{"a review finding with its counterexample", []any{implFinding("counterexample", "returns the default for every input")}},
+		{"a counterexample of one character", []any{implFinding("counterexample", "x")}},
+		{"a counterexample of three hundred characters", []any{implFinding("counterexample", strings.Repeat("c", 300))}},
+		{"a binding review finding about a criterion with its counterexample", []any{implFinding(
+			"criterion", "REQ-2.3", "binding", true, "counterexample", "caps the retries at four")}},
+		{"a finding about a path", []any{implFinding("criterion", "PATH-1")}},
+		{"a finding about a two-digit path with its counterexample", []any{implFinding(
+			"criterion", "PATH-12", "counterexample", "never calls the forge")}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := validateDocument(t, schema, compileErr, c.file); err != nil {
@@ -78,6 +86,16 @@ func TestImplFindingsSchema_RefusesAFileThatIsNotFindings(t *testing.T) {
 		{"a binding that is not a boolean", implFinding("binding", "yes"), "binding"},
 		{"an output given as a list", implFinding("output", []any{"--- FAIL", "FAIL"}), "output"},
 		{"a finding with a member the schema does not name", implFinding("severity", "high"), "severity"},
+		{"an empty counterexample", implFinding("counterexample", ""), "counterexample"},
+		{"a counterexample of three hundred and one characters", implFinding("counterexample", strings.Repeat("c", 301)), "counterexample"},
+		{"a counterexample given as a number", implFinding("counterexample", 42), "counterexample"},
+		{"a counterexample given as a list", implFinding("counterexample", []any{"x"}), "counterexample"},
+		{"a path without its number", implFinding("criterion", "PATH-"), "criterion"},
+		{"a path numbered as a criterion", implFinding("criterion", "PATH-1.2"), "criterion"},
+		{"a path in lower case", implFinding("criterion", "path-1"), "criterion"},
+		{"a criterion with a trailing letter", implFinding("criterion", "REQ-2.3x"), "criterion"},
+		{"a path with a leading letter", implFinding("criterion", "xPATH-1"), "criterion"},
+		{"a criterion and a path together", implFinding("criterion", "REQ-2.3 PATH-1"), "criterion"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateDocument(t, schema, compileErr, []any{implFinding("id", "f1"), c.broken})

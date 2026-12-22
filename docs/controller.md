@@ -166,8 +166,12 @@ answer every finding, in the file's order.
 |---|---|---|
 | `--no-merge` | a package | Implements the package on the branch that is checked out and ends when that branch is pushed. It merges nothing, does not touch the base branch and calls no forge command (`issue`, `gh`, `glab`). Combines with `--unattended`, which runs each implement task in a subagent and changes nothing else. |
 | `--rework <findings file>` | a package whose tasks are all done | Changes the finished work on the checked-out branch in answer to the findings in the file ([Rework](#rework) below), moves no task state, and ends when that branch is pushed. It implies everything `--no-merge` says about the work branch, the base, the forge and the end. Combines with `--unattended`, which answers each finding in a subagent, one at a time. |
-| `--base <branch>` | `--no-merge` or `--rework` | Names the base branch, a branch of `origin`; without it, the base is origin's default branch. The run fetches it and never checks it out: it tells the work branch from it and reads the work's diff from it (`origin/<base>...HEAD`), which `--no-merge`'s conformance pass measures; a rework rebases onto it for a finding of source `conflict`. |
-| `--result <file>` | `--no-merge` or `--rework` | Writes the result file (below) at `<file>`. Given without either, the skill says `--result needs --unattended, --no-merge or --rework` and does nothing. |
+| `--review` | a package whose tasks are all done, `--findings` and `--result` | Reviews the pushed branch that is checked out against the package, in a session that did not write it, and changes nothing ([Review](#review) below). Takes none of `--no-merge`, `--rework`, `--unattended` and `--external-review`. |
+| `--findings <file>` | `--review` | Where the review writes its findings. |
+| `--run-result <file>` | `--review` | The result file of the `--no-merge` run that implemented the branch, whose deviations and open items the review does not raise again. Optional. |
+| `--external-review` | `--no-merge` | Leaves the conformance pass's answer for every criterion and its test to the caller's review; every other measure, the documentation and the fixes stay. The result says `"review": "external"`. Without `--no-merge` the skill says `--external-review needs --no-merge` and does nothing. |
+| `--base <branch>` | `--no-merge`, `--rework` or `--review` | Names the base branch, a branch of `origin`; without it, the base is origin's default branch. The run fetches it and never checks it out: it tells the work branch from it and reads the work's diff from it (`origin/<base>...HEAD`), which `--no-merge`'s conformance pass measures; a rework rebases onto it for a finding of source `conflict`. |
+| `--result <file>` | `--no-merge`, `--rework` or `--review` | Writes the result file (below) at `<file>`. Given without them, the skill says `--result needs --no-merge, --rework or --review` and does nothing. |
 
 `af-impl` run without these arguments behaves as it always has, `specrun`'s
 `--unattended` call included. The sections below up to [Rework](#rework)
@@ -223,7 +227,7 @@ answer copied.
 | Member | Type | Present |
 |---|---|---|
 | `skill` | `"af-impl"` | always |
-| `mode` | `"no_merge"` (a rework writes `"rework"`, below) | always |
+| `mode` | `"no_merge"` (a rework writes `"rework"` and a review `"review"`, below) | always |
 | `outcome` | one of the nine above | always |
 | `reason` | non-empty string | every `refused_*` outcome and `push_failed` |
 | `package` | object: `spec_dir`, `spec_id`, `spec_name`, `title`, `status`, `profile` | every outcome but a refusal, with status `draft` or `active`; on `refused_package` and `refused_dependency` when `speca` could read the package, with any status |
@@ -238,6 +242,8 @@ answer copied.
 | `parked` | `{task ≥ 1, output}` | `parked` |
 | `replies` | — | never: a `no_merge` result that carries it is refused |
 | `gate` | speca's `result.gate` object: `verdict` (`pass`, `fail`, `not_run`) and `commands`, each with `name` and `seconds`, an `exit_code` unless `timed_out` is `true` (a command ended at the timeout has none), and whatever else speca puts there | required for `gate_failed`; on `complete` and `complete_with_open_items` its `verdict` is `pass` |
+| `review` | `"self"` or `"external"`: who reviews the branch against its package; `external` when the run was given `--external-review` | optional, on every outcome; absent means `self` |
+| `base`, `findings`, `discrimination` | — | never: a review's alone |
 
 An open item:
 
@@ -334,9 +340,10 @@ A JSON array of findings. Schema:
 | `text` | non-empty string | yes |
 | `file` | non-empty string, the file it is about | no |
 | `line` | integer ≥ 1, only with `file` | no |
-| `criterion` | `REQ-N.C` | no |
+| `criterion` | `REQ-N.C`, or `PATH-N` for an execution path | no |
 | `output` | string, the output it was read from (a failing command's tail) | no |
 | `binding` | boolean; `true`: it must be fixed, not declined | no |
+| `counterexample` | string of 1 to 300 characters: the wrong implementation the test passes and the criterion forbids; a review writes it for a finding of its discrimination questions | no |
 
 The array is not empty, and a finding carries no other member. That `id`s do
 not repeat is the skill's check, not the schema's: a file that breaks it, or
@@ -454,6 +461,90 @@ one; `rework_failed` holds a `failed` reply or a `gate` whose verdict is not
     { "id": "f2", "action": "fixed", "text": "Added the missing test of the cap.", "commit": "3c5e7b9d0f3f1c9e2a7b4d6f8e0a1c3e5b7d9f1a" }
   ],
   "open_items": []
+}
+```
+
+### Review
+
+`af-impl <package> --review --base <branch> --findings <file> --result <file> [--run-result <file>]`
+reviews the work branch that is checked out against its package, in a session
+that did not write it. A controller runs it after a `--no-merge
+--external-review` run and lands, reworks or stops on its outcome. The run
+changes nothing: no file of the working tree, no branch, no commit, nothing
+on `origin` and nothing on the forge.
+
+```sh
+claude -p "/af-impl .specs/62_retry_budget --review --base main --findings review-1.json --result review-1-result.json --run-result implement.json"
+```
+
+It reads the package's whole render, the diff from `origin/<base>`, the
+commits' criterion-to-test lines, the run result when given, and the tests.
+For every criterion of a done task and every path of the integration task it
+answers the implementation (`implemented`, `partial`, `missing`,
+`different`) and the test (`asserts_contract`, `weaker`, `tautological`,
+`no_assertions`, `missing`), each with `file:line`. It asks the eight
+questions of ADR 40 of the tests the branch wrote, over every `unwanted`
+criterion, every `same_as` check and every other criterion when there are at
+most 20 of them; with more, the 20 whose `sha256` of `<head>:<criterion id>`
+sorts first, so the same commit gets the same choice. A deviation the run
+declared with its ADR, and an open item it declared, is not raised again,
+unless the item could have been fixed in the package.
+
+Every finding about a criterion or a path is `binding: true`; one about a
+document or a name is `binding: false`. The findings go to `--findings` in
+the shape of the findings file above, source `review`, each finding of the
+questions with its `counterexample`; with no finding, no file is written.
+
+#### Outcomes of a review
+
+| `outcome` | Meaning |
+|---|---|
+| `clean` | No binding finding; the findings file holds the ones that do not bind, or is not written. |
+| `findings` | At least one binding finding. |
+| `refused_open_tasks` | A task of the package is `pending` or `in_progress`. |
+| `refused_branch` | `HEAD` is the base branch or detached (`branch` is then `HEAD`), or origin's branch is not at `HEAD`. |
+| `refused_dirty` | The working tree is not clean. |
+| `refused_package` | The package does not validate, is neither `draft` nor `active`, or has drifted. |
+
+A refusal writes the result with a `reason`, writes no findings file and
+changes nothing.
+
+#### The result file of a review
+
+The same file, schema and rules, with `mode` `"review"`.
+
+| Member | Type | Present |
+|---|---|---|
+| `skill`, `mode`, `outcome` | `"af-impl"`, `"review"`, one of the six above | always |
+| `reason` | non-empty string | every refusal |
+| `package` | as for `--no-merge` | `clean`, `findings`; on a refusal when `speca` could read the package |
+| `branch` | the checked-out branch, `HEAD` when detached | always |
+| `head` | the commit reviewed, in full hex | always |
+| `pushed` | whether origin's branch is at `head`; `true` for `clean` and `findings` | always |
+| `base` | non-empty string, the base branch the diff was read from | `clean`, `findings` |
+| `findings` | `{binding, other}`, integers ≥ 0: the findings written, binding and not; `binding` is 0 for `clean` and at least 1 for `findings` | `clean`, `findings` |
+| `discrimination` | `{read, of}`, integers ≥ 0: of the criteria of the done tasks (`of`), how many were asked the questions (`read`) | `clean`, `findings` |
+| `tasks`, `deviations`, `replies`, `summary`, `run`, `parked`, `open_items`, `gate`, `review` | — | never |
+
+```json
+{
+  "skill": "af-impl",
+  "mode": "review",
+  "outcome": "findings",
+  "package": {
+    "spec_dir": ".specs/62_retry_budget",
+    "spec_id": "62",
+    "spec_name": "retry_budget",
+    "title": "Give each call a retry budget",
+    "status": "active",
+    "profile": "full"
+  },
+  "branch": "specrun/62_retry_budget",
+  "head": "3c5e7b9d0f3f1c9e2a7b4d6f8e0a1c3e5b7d9f1a",
+  "pushed": true,
+  "base": "main",
+  "findings": { "binding": 1, "other": 1 },
+  "discrimination": { "read": 12, "of": 12 }
 }
 ```
 

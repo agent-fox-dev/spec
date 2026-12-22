@@ -85,6 +85,16 @@ the whole diff from the base branch:
   searching the reference documentation for the names the diff adds, alters
   or removes, not by reading it through.
 
+  With `--external-review` (a `--no-merge` run whose caller reviews the
+  branch itself, [no-merge.md](no-merge.md)), the answers for every
+  criterion and its test (`implemented`, `partial`, `missing` or
+  `different`; `asserts_contract`, `weaker`, `tautological`,
+  `no_assertions` or `missing`) are left to that review. Everything else
+  stays: the bullets Structure, Tests, Test cost, Scope, The package and A
+  clean environment, the answer for every survey decision, `followed` or
+  `not_followed`, the search for documentation statements the code
+  contradicts, the documentation commit and the fixes.
+
 `missing`, `different`, `tautological`, `no_assertions`, `not_followed`, a
 contradicted document and a clean-environment failure are blocking. Fix
 what can be fixed in one `fix: <subject>` commit with a `Spec: <NN_name>,

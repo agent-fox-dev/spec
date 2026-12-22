@@ -70,7 +70,10 @@ The subagent knows only what the brief says. Give it, in this order:
    repository root it may read the code under.
 3. **The grounding facts** and **the criteria the `discrimination` rubric
    reads**, inline, from step 1.
-4. **The four rubrics, the severities and the rules** below, verbatim.
+4. **The four rubrics, the severities and the rules** below, verbatim,
+   with the text of
+   [references/discrimination.md](references/discrimination.md), verbatim,
+   as the `discrimination` rubric's questions.
 5. **The output**: a JSON array, and nothing else, of findings
    `{"id": "F1", "rubric": "...", "severity": "...", "section": "...",
    "flaw": "...", "evidence": "...", "counterexample": "..."}`, the most
@@ -125,25 +128,10 @@ steering there is nothing to check.
 
 **`discrimination`: a wrong implementation fails the check.** The plan fails
 if a check passes an implementation that violates its criterion: such a check
-proves nothing about the criterion. Of each criterion listed, with its check,
-or the check or smoke check its `same_as` names, try to write an
-implementation that passes the check and violates the criterion. Ask:
-
-1. A value the criterion states (a default, a limit, a constant, a message):
-   is it asserted against the value the production code uses, not one the
-   test sets itself?
-2. A limit: are both sides asserted, at the limit and one past it?
-3. A condition with alternatives ("A or B", a list): is each alternative
-   exercised?
-4. An assertion that something is absent, refused or not called: does the
-   same setup also show it present where the criterion says it is?
-5. A `same_as`: does the named check assert this criterion's `contract`?
-6. Does the check assert what a caller sees, or an exact invocation
-   (arguments, call order) the criterion does not require?
-7. A stand-in for an external program or service: is the stand-in held to
-   the real program's recorded output?
-8. A smoke check: do its `real_components` go through the production wiring
-   and defaults?
+proves nothing about the criterion. Of each criterion listed, ask the eight
+questions of [references/discrimination.md](references/discrimination.md),
+whose text the brief gives the reviewer verbatim here, in place of this
+paragraph.
 
 Every finding of this rubric carries `counterexample`: the implementation, in
 1 to 300 characters, that passes the check and violates the criterion. A

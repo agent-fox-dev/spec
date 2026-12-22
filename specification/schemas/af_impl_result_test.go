@@ -1,6 +1,7 @@
 package schemas
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -290,6 +291,14 @@ func TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites(t *testing.T) {
 		{"an item with no evidence", withItem(untestedItem(), set("evidence", []any{}))},
 		{"an item concerning a criterion, a path and a decision", withItem(untestedItem(),
 			set("ids", []any{"REQ-2.3", "PATH-1", "D-3"}))},
+		{"a run that left the review to its caller", set("review", "external")},
+		{"a run that reviewed itself", set("review", "self")},
+		{"a run complete with open items that left the review to its caller", all(set("outcome", "complete_with_open_items",
+			"open_items", []any{untestedItem()}), set("review", "external"))},
+		{"a parked run that left the review to its caller", all(parkedAt(2),
+			set("tasks", []any{taskEntry(1, "done"), taskEntry(2, "in_progress")}), without("summary", "run"),
+			set("review", "external"))},
+		{"a dirty refusal that left the review to its caller", all(implRefusal("refused_dirty"), set("review", "external"))},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := validateImpl(t, schema, compileErr, c); err != nil {
@@ -415,6 +424,9 @@ func TestImplResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 		{implCase{"an awaits item awaiting a package directory name", withItem(untestedItem(),
 			set("kind", "awaits", "awaits", "31_af_impl_rework"))}, "awaits"},
 		{implCase{"an untested item awaiting a package", withItem(untestedItem(), set("awaits", "31"))}, "awaits"},
+		{implCase{"a review by the caller under another name", set("review", "caller")}, "review"},
+		{implCase{"an empty review", set("review", "")}, "review"},
+		{implCase{"a review given as a boolean", set("review", true)}, "review"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateImpl(t, schema, compileErr, c.implCase)
@@ -623,9 +635,216 @@ func TestImplResultSchema_RefusesAReworkDocumentThatBreaksARule(t *testing.T) {
 		{implCase{"a rework carrying a run", set("run", implRun())}, "run"},
 		{implCase{"a rework carrying parked", set("parked", map[string]any{"task": 1, "output": "--- FAIL"})}, "parked"},
 		{implCase{"a no_merge run carrying replies", all(asNoMerge, withReplies(fixedReply()))}, "replies"},
+		{implCase{"a rework saying it reviewed itself", set("review", "self")}, "review"},
+		{implCase{"a dirty refusal of a rework saying it reviewed itself", all(reworkRefusal("refused_dirty"),
+			set("review", "self"))}, "review"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateRework(t, schema, compileErr, c.implCase)
+			if err == nil {
+				t.Fatal("accepted")
+			}
+			if !namesWithin(err, c.member) {
+				t.Errorf("the error does not name %s: %v", c.member, err)
+			}
+		})
+	}
+}
+
+// reviewResult is the result of a review that found nothing binding in a
+// pushed branch; every case starts from a fresh copy.
+func reviewResult() map[string]any {
+	return map[string]any{
+		"skill":          "af-impl",
+		"mode":           "review",
+		"outcome":        "clean",
+		"package":        pkg(implResult()),
+		"branch":         "specrun/62_retry_budget",
+		"head":           "0123456789abcdef0123456789abcdef01234567",
+		"pushed":         true,
+		"base":           "main",
+		"findings":       map[string]any{"binding": 0, "other": 0},
+		"discrimination": map[string]any{"read": 12, "of": 12},
+	}
+}
+
+// asFindings makes the review end with two binding findings.
+func asFindings(doc map[string]any) {
+	doc["outcome"] = "findings"
+	doc["findings"] = map[string]any{"binding": 2, "other": 0}
+}
+
+// reviewRefusal is a review that refused before it read anything: a reason,
+// and none of what a review past its refusals carries.
+func reviewRefusal(outcome string) func(map[string]any) {
+	return all(set("outcome", outcome, "reason", "the package has task 3 in_progress"),
+		without("package", "base", "findings", "discrimination"))
+}
+
+// asRework replaces the document with the rework base, so that a review
+// table can hold a case of the other mode.
+func asRework(doc map[string]any) {
+	for key := range doc {
+		delete(doc, key)
+	}
+	for key, value := range reworkResult() {
+		doc[key] = value
+	}
+}
+
+// validateReview validates the case's document, the review base with the
+// case's change, against the published schema.
+func validateReview(t *testing.T, schema *jsonschema.Schema, compileErr error, c implCase) error {
+	t.Helper()
+	doc := reviewResult()
+	if c.change != nil {
+		c.change(doc)
+	}
+	return validateDocument(t, schema, compileErr, doc)
+}
+
+func TestImplResultSchema_AcceptsEveryResultAReviewWrites(t *testing.T) {
+	schema, compileErr := jsonschema.NewCompiler().Compile("af-impl-result.v1.json")
+	cases := []implCase{
+		{"a clean review", nil},
+		{"a clean review with findings that bind nothing", set("findings", map[string]any{"binding": 0, "other": 3})},
+		{"a review with one binding finding", set("outcome", "findings", "findings", map[string]any{"binding": 1, "other": 0})},
+		{"a review with binding and other findings", set("outcome", "findings", "findings", map[string]any{"binding": 7, "other": 2})},
+		{"a review that read twenty of forty-one criteria", set("discrimination", map[string]any{"read": 20, "of": 41})},
+		{"a review of a package with no criterion to read", set("discrimination", map[string]any{"read": 0, "of": 0})},
+	}
+	for _, outcome := range []string{"refused_open_tasks", "refused_branch", "refused_dirty", "refused_package"} {
+		cases = append(cases,
+			implCase{outcome + " with a reason only", reviewRefusal(outcome)},
+			implCase{outcome + " naming its package", all(reviewRefusal(outcome), set("package", pkg(implResult())))})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := validateReview(t, schema, compileErr, c); err != nil {
+				t.Errorf("refused: %v", err)
+			}
+		})
+	}
+}
+
+func TestImplResultSchema_RefusesAReviewDocumentThatBreaksARule(t *testing.T) {
+	schema, compileErr := jsonschema.NewCompiler().Compile("af-impl-result.v1.json")
+	type refused struct {
+		implCase
+		member string
+	}
+	var cases []refused
+	for _, outcome := range []string{"complete", "complete_with_open_items", "parked", "gate_failed", "push_failed",
+		"reworked", "nothing_changed", "rework_failed", "refused_findings", "refused_dependency"} {
+		cases = append(cases, refused{implCase{"a review ending " + outcome, set("outcome", outcome, "reason", "r")}, "outcome"})
+	}
+	cases = append(cases,
+		refused{implCase{"a clean review with a binding finding", set("findings", map[string]any{"binding": 1, "other": 0})}, "binding"},
+		refused{implCase{"a findings review with no binding finding", all(asFindings,
+			set("findings", map[string]any{"binding": 0, "other": 2}))}, "binding"},
+		refused{implCase{"a review whose discrimination read is a string", set("discrimination", map[string]any{"read": "12", "of": 12})}, "read"},
+		refused{implCase{"a review whose findings name a severity", set("findings", map[string]any{"binding": 0, "other": 0, "critical": 1})}, "critical"},
+	)
+	for _, base := range []struct {
+		name   string
+		change func(map[string]any)
+	}{{"a clean review", nil}, {"a findings review", asFindings}} {
+		at := func(change func(map[string]any)) func(map[string]any) {
+			if base.change == nil {
+				return change
+			}
+			return all(base.change, change)
+		}
+		for _, member := range []string{"package", "base", "findings", "discrimination"} {
+			cases = append(cases, refused{implCase{base.name + " without " + member, at(without(member))}, member})
+		}
+		for _, count := range []struct{ object, member string }{
+			{"findings", "binding"}, {"findings", "other"}, {"discrimination", "read"}, {"discrimination", "of"},
+		} {
+			cases = append(cases, refused{implCase{base.name + " without " + count.object + "." + count.member,
+				at(func(doc map[string]any) { delete(doc[count.object].(map[string]any), count.member) })}, count.member})
+		}
+	}
+	for _, count := range []struct {
+		object, member string
+		base           func(map[string]any)
+	}{
+		{"findings", "binding", nil}, {"findings", "other", nil}, {"discrimination", "read", nil}, {"discrimination", "of", nil},
+	} {
+		for _, value := range []any{-1, 0.5} {
+			change := func(doc map[string]any) { doc[count.object].(map[string]any)[count.member] = value }
+			cases = append(cases, refused{implCase{fmt.Sprintf("a review whose %s.%s is %v", count.object, count.member, value), change}, count.member})
+		}
+	}
+	cases = append(cases, refused{implCase{"a findings review whose binding count is 1.5", all(asFindings,
+		func(doc map[string]any) { doc["findings"].(map[string]any)["binding"] = 1.5 })}, "binding"})
+	foreign := []struct {
+		member string
+		value  func() any
+	}{
+		{"tasks", func() any { return []any{taskEntry(1, "done")} }},
+		{"deviations", func() any { return []any{} }},
+		{"replies", func() any { return []any{} }},
+		{"summary", func() any { return "x" }},
+		{"run", func() any { return implRun() }},
+		{"parked", func() any { return 3 }},
+		{"open_items", func() any { return []any{} }},
+		{"gate", func() any { return passingGate() }},
+	}
+	refusal := func(doc map[string]any) {
+		reviewRefusal("refused_dirty")(doc)
+		doc["reason"] = "the working tree is not clean"
+		doc["package"] = pkg(implResult())
+	}
+	for _, base := range []struct {
+		name   string
+		change func(map[string]any)
+	}{{"a clean review", nil}, {"a findings review", asFindings}, {"a dirty refusal of a review", refusal}} {
+		for _, f := range foreign {
+			change := func(doc map[string]any) {
+				if base.change != nil {
+					base.change(doc)
+				}
+				doc[f.member] = f.value()
+			}
+			cases = append(cases, refused{implCase{base.name + " carrying " + f.member, change}, f.member})
+		}
+	}
+	cases = append(cases,
+		refused{implCase{"a clean review saying who reviewed", set("review", "external")}, "review"},
+		refused{implCase{"a findings review saying who reviewed", all(asFindings, set("review", "external"))}, "review"},
+		refused{implCase{"a dirty refusal of a review saying who reviewed", all(refusal, set("review", "external"))}, "review"},
+	)
+	cases = append(cases,
+		refused{implCase{"a dirty refusal of a review with a negative binding count", all(refusal,
+			set("findings", map[string]any{"binding": -1, "other": 0}))}, "binding"},
+		refused{implCase{"a dirty refusal of a review with a fractional read count", all(refusal,
+			set("discrimination", map[string]any{"read": 0.5, "of": 1}))}, "read"},
+	)
+	for _, other := range []struct {
+		name   string
+		change func(map[string]any)
+	}{
+		{"a complete no_merge run", asNoMerge},
+		{"a dirty refusal of a no_merge run", all(asNoMerge, implRefusal("refused_dirty"))},
+		{"a reworked branch", asRework},
+		{"a findings refusal of a rework", all(asRework, reworkRefusal("refused_findings"))},
+	} {
+		for _, member := range []struct {
+			name  string
+			value func() any
+		}{
+			{"base", func() any { return "main" }},
+			{"findings", func() any { return map[string]any{"binding": 0, "other": 0} }},
+			{"discrimination", func() any { return map[string]any{"read": 1, "of": 1} }},
+		} {
+			cases = append(cases, refused{implCase{other.name + " carrying " + member.name,
+				all(other.change, func(doc map[string]any) { doc[member.name] = member.value() })}, member.name})
+		}
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := validateReview(t, schema, compileErr, c.implCase)
 			if err == nil {
 				t.Fatal("accepted")
 			}
