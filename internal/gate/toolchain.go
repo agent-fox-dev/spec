@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,18 +33,25 @@ const toolchainTimeout = 5 * time.Second
 // top of its work tree. A toolchain that cannot be asked (not installed, or
 // it fails) is named with that, so that installing it is a change of key too.
 func Toolchain(dirs ...string) string {
-	var out []string
+	var used [][]string
 	for _, tc := range toolchains {
-		if !slices.ContainsFunc(dirs, func(dir string) bool {
+		if slices.ContainsFunc(dirs, func(dir string) bool {
 			return slices.ContainsFunc(tc.markers, func(m string) bool {
 				info, err := os.Stat(filepath.Join(dir, m))
 				return err == nil && !info.IsDir()
 			})
 		}) {
-			continue
+			used = append(used, tc.argv)
 		}
-		out = append(out, toolchainVersion(dirs[0], tc.argv))
 	}
+	// The probes run on every gate call, a reused one included, so they run
+	// together and the call waits for the slowest, not for their sum.
+	out := make([]string, len(used))
+	var wg sync.WaitGroup
+	for i, argv := range used {
+		wg.Go(func() { out[i] = toolchainVersion(dirs[0], argv) })
+	}
+	wg.Wait()
 	return strings.Join(out, "; ")
 }
 
