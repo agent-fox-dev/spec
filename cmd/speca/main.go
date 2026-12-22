@@ -574,17 +574,10 @@ func (o *options) register(fs *flag.FlagSet) {
 func (o *options) check(ref string) *cli.ErrorInfo {
 	var errs []error
 	var hint *cli.FixHint
-	if o.list && ref != "" {
-		errs = append(errs, fmt.Errorf("--list takes no input, got %q: it lists every package under the spec root", ref))
-	}
-	if o.validate && o.list {
-		errs = append(errs, errors.New("--validate and --list are two operations: give one"))
-	}
+	errs = append(errs, o.operationClashes()...)
+	errs = append(errs, o.operationInputs(ref)...)
 	if o.strictHandoffs && !o.validate {
 		errs = append(errs, errors.New("--strict-handoffs goes with --validate: it makes an untaken inbound handoff an error of the verdict"))
-	}
-	if o.next {
-		errs = append(errs, o.nextErrors(ref)...)
 	}
 	if o.render {
 		errs = append(errs, o.sweepErrors("--render", "the render form writes one derived file in any status and refuses nothing", ref)...)
@@ -592,15 +585,11 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.migrate {
 		errs = append(errs, o.sweepErrors("--migrate", "the migrate form converts a package in any status and refuses nothing it can convert", ref)...)
 	}
-	if o.render && o.migrate {
-		errs = append(errs, errors.New("--render and --migrate are two operations: give one"))
-	}
 	if o.all && !o.list && !o.render && !o.migrate && !o.verifyEvidence {
 		errs = append(errs, errors.New("--all goes with --list, --render, --migrate or --verify-evidence, each with no package, "+
 			"and means nothing without one of them"))
 	}
 	if o.taskForm() {
-		errs = append(errs, clashes("the task form (--task, --state)", []namedFlag{{"--validate", o.validate}, {"--list", o.list}})...)
 		if len(o.tasks) == 0 {
 			errs = append(errs, errors.New("--state needs --task: say which task to move (an id, several ids, next or all)"))
 		} else if _, err := parseTaskSpec(o.tasks); err != nil {
@@ -641,9 +630,7 @@ func (o *options) check(ref string) *cli.ErrorInfo {
 	if o.replayRed {
 		errs = append(errs, o.replayErrors(ref)...)
 	}
-	if o.gateReport {
-		errs = append(errs, o.gateReportErrors(ref)...)
-	} else if o.since.given {
+	if !o.gateReport && o.since.given {
 		errs = append(errs, errors.New("--since goes with --gate-report: it names the commit the gate runs are counted from"))
 	}
 	if o.timeout.given && o.timeout.value <= 0 {
@@ -669,13 +656,104 @@ type namedFlag struct {
 	given bool
 }
 
-// clashes are the refusals of a call that gives subject together with any of
-// others: one for each that is given, in their order.
-func clashes(subject string, others []namedFlag) []error {
+// operation is one of speca's forms: how a refusal names it, whether the
+// call asks for it, and what it takes.
+type operation struct {
+	name  string
+	given func(o *options) bool
+	// input is what the form takes as its positional argument, and why is
+	// what a package is for (inputPackage) or why there is none (inputNone).
+	input inputRule
+	why   string
+	// task, when the form takes exactly one task id with --task, is what that
+	// task is, and oneAtATime why it is one.
+	task, oneAtATime string
+}
+
+// inputRule is what a form takes as its positional argument. The zero value
+// is a form whose own checks say what it takes.
+type inputRule int
+
+const (
+	// inputNone is a form that works on the spec root and takes no package.
+	inputNone inputRule = iota + 1
+	// inputPackage is a form that needs a package.
+	inputPackage
+)
+
+// operations are speca's forms. A call asks for one at most: a form added
+// here clashes with every other one without a pair to write.
+var operations = []operation{
+	{name: "--validate", given: func(o *options) bool { return o.validate }},
+	{name: "--list", given: func(o *options) bool { return o.list },
+		input: inputNone, why: "it lists every package under the spec root"},
+	{name: "--next", given: func(o *options) bool { return o.next },
+		input: inputNone, why: "it chooses among every package under the spec root"},
+	{name: "--render", given: func(o *options) bool { return o.render }},
+	{name: "--migrate", given: func(o *options) bool { return o.migrate }},
+	{name: "the task form (--task, --state)", given: (*options).taskForm},
+	{name: "the status form (--status, --by)", given: (*options).statusForm},
+	{name: "--gate", given: (*options).gateForm,
+		input: inputPackage, why: "whose test_commands to run"},
+	{name: "--gate-report", given: func(o *options) bool { return o.gateReport },
+		input: inputPackage, why: "whose gate runs to sum"},
+	{name: "--evidence", given: (*options).evidenceForm,
+		input: inputPackage, why: "whose task the evidence is for",
+		task: "the task the evidence is for", oneAtATime: "evidence is recorded for one task at a time"},
+	{name: "--verify-evidence", given: func(o *options) bool { return o.verifyEvidence }},
+	{name: "--replay-red", given: func(o *options) bool { return o.replayRed },
+		input: inputPackage, why: "whose task's failing runs to make again",
+		task: "the task whose failing runs to make again", oneAtATime: "its failing runs are made again one task at a time"},
+	{name: "--begin", given: func(o *options) bool { return o.begin },
+		input: inputPackage, why: "whose task to open",
+		task: "the task to open", oneAtATime: "a task is opened one at a time"},
+	{name: "--finish", given: func(o *options) bool { return o.finish },
+		input: inputPackage, why: "whose task to close",
+		task: "the task to close", oneAtATime: "a task is closed one at a time"},
+}
+
+// operationInputs are the faults of what the forms the call asks for take:
+// a package or none, and one task id.
+func (o *options) operationInputs(ref string) []error {
 	var errs []error
-	for _, f := range others {
-		if f.given {
-			errs = append(errs, fmt.Errorf("%s and %s are two operations: give one", subject, f.name))
+	for _, op := range operations {
+		if !op.given(o) {
+			continue
+		}
+		switch {
+		case op.input == inputNone && ref != "":
+			errs = append(errs, fmt.Errorf("%s takes no input, got %q: %s", op.name, ref, op.why))
+		case op.input == inputPackage && ref == "":
+			errs = append(errs, fmt.Errorf("%s needs a package: name the package %s", op.name, op.why))
+		}
+		if op.task == "" {
+			continue
+		}
+		switch spec, err := parseTaskSpec(o.tasks); {
+		case len(o.tasks) == 0:
+			errs = append(errs, fmt.Errorf("%s needs --task with one task id: %s", op.name, op.task))
+		case err != nil:
+			errs = append(errs, err)
+		case spec.keyword != "" || len(spec.ids) != 1:
+			errs = append(errs, fmt.Errorf("%s takes exactly one task id with --task, not %s: %s", op.name, strings.Join(o.tasks, ","), op.oneAtATime))
+		}
+	}
+	return errs
+}
+
+// operationClashes are the refusals of a call that asks for more than one
+// form: one for each two of them, in the order of operations.
+func (o *options) operationClashes() []error {
+	var given []string
+	for _, op := range operations {
+		if op.given(o) {
+			given = append(given, op.name)
+		}
+	}
+	var errs []error
+	for i, a := range given {
+		for _, b := range given[i+1:] {
+			errs = append(errs, fmt.Errorf("%s and %s are two operations: give one", a, b))
 		}
 	}
 	return errs
@@ -707,9 +785,9 @@ func (o *options) runsTests() bool {
 }
 
 // beginErrors are the faults of a call that gives --begin, --finish,
-// --markdown-file or --message: each form needs a package and --task with
-// one task id, --finish needs --message, and --markdown-file and --message
-// go with --begin and --finish.
+// --markdown-file or --message that operations do not name: --finish needs
+// --message, --markdown-file and --message go with --begin and --finish, and
+// neither form takes --state or --force.
 func (o *options) beginErrors(ref string) []error {
 	var errs []error
 	if o.markdownFile.given && !o.begin {
@@ -718,30 +796,8 @@ func (o *options) beginErrors(ref string) []error {
 	if o.message.given && !o.finish {
 		errs = append(errs, errors.New("--message goes with --finish: it names the file holding the message of the close's commit"))
 	}
-	for _, f := range []struct {
-		name, what string
-		given      bool
-	}{{"--begin", "open", o.begin}, {"--finish", "close", o.finish}} {
-		if !f.given {
-			continue
-		}
-		if ref == "" {
-			errs = append(errs, fmt.Errorf("%s needs a package: name the package whose task to %s", f.name, f.what))
-		}
-		switch spec, err := parseTaskSpec(o.tasks); {
-		case len(o.tasks) == 0:
-			errs = append(errs, fmt.Errorf("%s needs --task with one task id: the task to %s", f.name, f.what))
-		case err != nil:
-			errs = append(errs, err)
-		case spec.keyword != "" || len(spec.ids) != 1:
-			errs = append(errs, fmt.Errorf("%s takes exactly one task id with --task, not %s: a task is %sd one at a time", f.name, strings.Join(o.tasks, ","), f.what))
-		}
-	}
 	if o.finish && !o.message.given {
 		errs = append(errs, errors.New("--finish needs --message: the file holding the message of the commit it makes"))
-	}
-	if o.begin && o.finish {
-		errs = append(errs, errors.New("--begin and --finish are two operations: open a task, or close it"))
 	}
 	for _, f := range []namedFlag{{"--begin", o.begin}, {"--finish", o.finish}} {
 		if !f.given {
@@ -750,11 +806,6 @@ func (o *options) beginErrors(ref string) []error {
 		if o.state != "" {
 			errs = append(errs, fmt.Errorf("%s and --state are two operations: %s moves the task itself", f.name, f.name))
 		}
-		errs = append(errs, clashes(f.name, []namedFlag{
-			{"--evidence", o.evidence.given}, {"--validate", o.validate}, {"--list", o.list}, {"--next", o.next},
-			{"--render", o.render}, {"--migrate", o.migrate}, {"--gate", o.gate.given}, {"--gate-report", o.gateReport},
-			{"--verify-evidence", o.verifyEvidence}, {"--replay-red", o.replayRed}, {"the status form (--status, --by)", o.statusForm()},
-		})...)
 		if o.force {
 			errs = append(errs, fmt.Errorf("%s takes no --force: no check of a task's opening or close is relaxed", f.name))
 		}
@@ -765,29 +816,13 @@ func (o *options) beginErrors(ref string) []error {
 	return errs
 }
 
-// replayErrors are the faults of a call that asks for the replay form: it
-// needs a package and one task id, and is the only operation of the call.
+// replayErrors are the faults of a call that asks for the replay form that
+// operations do not name: it moves no task.
 func (o *options) replayErrors(ref string) []error {
 	var errs []error
-	if ref == "" {
-		errs = append(errs, errors.New("--replay-red needs a package: name the package whose task's failing runs to make again"))
-	}
-	switch spec, err := parseTaskSpec(o.tasks); {
-	case len(o.tasks) == 0:
-		errs = append(errs, errors.New("--replay-red needs --task with one task id: the task whose failing runs to make again"))
-	case err != nil:
-		errs = append(errs, err)
-	case spec.keyword != "" || len(spec.ids) != 1:
-		errs = append(errs, fmt.Errorf("--replay-red takes exactly one task id with --task, not %s", strings.Join(o.tasks, ",")))
-	}
 	if o.state != "" {
 		errs = append(errs, errors.New("--replay-red and --state are two operations: make the task's failing runs again, or move the task"))
 	}
-	errs = append(errs, clashes("--replay-red", []namedFlag{
-		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
-		{"the status form (--status, --by)", o.statusForm()}, {"--evidence", o.evidenceForm()}, {"--verify-evidence", o.verifyEvidence},
-		{"--gate", o.gateForm()}, {"--gate-report", o.gateReport},
-	})...)
 	return errs
 }
 
@@ -826,7 +861,7 @@ func (o *options) environmentErrors() []error {
 }
 
 // verifyErrors are the faults of a call that asks for the verify form: it
-// needs a package and is the only operation of the call.
+// needs a package, or --all and none.
 func (o *options) verifyErrors(ref string) []error {
 	var errs []error
 	switch {
@@ -837,33 +872,16 @@ func (o *options) verifyErrors(ref string) []error {
 		errs = append(errs, errors.New("--all checks the evidence of every package (speca --verify-evidence --all with no package), "+
 			"and means nothing for one package"))
 	}
-	errs = append(errs, clashes("--verify-evidence", []namedFlag{
-		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
-		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-		{"--evidence", o.evidenceForm()}, {"--gate", o.gateForm()}, {"--gate-report", o.gateReport},
-	})...)
 	return errs
 }
 
-// evidenceErrors are the faults of a call that asks for the evidence form: it
-// needs a package, a file, and --task with exactly one task id; it moves no
-// state, has nothing for --force to override, and is the only operation of
-// the call.
+// evidenceErrors are the faults of a call that asks for the evidence form
+// that operations do not name: it needs a file, moves no state, and has
+// nothing for --force to override.
 func (o *options) evidenceErrors(ref string) []error {
 	var errs []error
-	if ref == "" {
-		errs = append(errs, errors.New("--evidence needs a package: name the package whose task the evidence is for"))
-	}
 	if strings.TrimSpace(o.evidence.value) == "" {
 		errs = append(errs, errors.New("--evidence is empty: name the evidence file"))
-	}
-	switch spec, err := parseTaskSpec(o.tasks); {
-	case len(o.tasks) == 0:
-		errs = append(errs, errors.New("--evidence needs --task with one task id: the task the evidence is for"))
-	case err != nil:
-		errs = append(errs, err)
-	case spec.keyword != "" || len(spec.ids) != 1:
-		errs = append(errs, fmt.Errorf("--evidence takes exactly one task id with --task, not %s: evidence is recorded for one task at a time", strings.Join(o.tasks, ",")))
 	}
 	if o.state != "" {
 		errs = append(errs, errors.New("--evidence and --state are two operations: record the evidence, then move the task"))
@@ -871,30 +889,12 @@ func (o *options) evidenceErrors(ref string) []error {
 	if o.force {
 		errs = append(errs, errors.New("--force has no effect with --evidence: no test's rule can be skipped when its runs are recorded"))
 	}
-	errs = append(errs, clashes("--evidence", []namedFlag{
-		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
-		{"the status form (--status, --by)", o.statusForm()}, {"--gate", o.gateForm()}, {"--gate-report", o.gateReport},
-	})...)
 	return errs
 }
 
-// nextErrors are the faults of a call that asks for --next: it takes no input
-// and is the only operation of the call.
-func (o *options) nextErrors(ref string) []error {
-	var errs []error
-	if ref != "" {
-		errs = append(errs, fmt.Errorf("--next takes no input, got %q: it chooses among every package under the spec root", ref))
-	}
-	errs = append(errs, clashes("--next", []namedFlag{
-		{"--validate", o.validate}, {"--list", o.list}, {"--render", o.render}, {"--migrate", o.migrate},
-		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-	})...)
-	return errs
-}
-
-// gateErrors are the faults of a call that asks for the gate form: it needs a
-// package, is the only operation of the call, and its level is task or full.
-// The hint holds the two levels when it is neither.
+// gateErrors are the faults of a call that asks for the gate form that
+// operations do not name: its level is task or full, and --base goes with
+// task. The hint holds the two levels when it is neither.
 func (o *options) gateErrors(ref string) ([]error, *cli.FixHint) {
 	var errs []error
 	var hint *cli.FixHint
@@ -902,45 +902,17 @@ func (o *options) gateErrors(ref string) ([]error, *cli.FixHint) {
 		errs = append(errs, fmt.Errorf("--gate %q is not a gate level: the levels are task and full", o.gate.value))
 		hint = &cli.FixHint{Flag: "--gate", Valid: slices.Clone(gateLevels)}
 	}
-	if ref == "" {
-		errs = append(errs, errors.New("--gate needs a package: name the package whose test_commands to run"))
-	}
 	if o.base.given && o.gate.value != gateLevels[0] {
 		errs = append(errs, fmt.Errorf("--base goes with --gate task: the %s level runs all_tests, from no base", o.gate.value))
 	}
-	errs = append(errs, clashes("--gate", []namedFlag{
-		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
-		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-		{"--gate-report", o.gateReport},
-	})...)
 	return errs, hint
 }
 
-// gateReportErrors are the faults of a call that asks for the gate report: it
-// needs a package and is the only operation of the call. Its clash with --gate
-// is named by gateErrors.
-func (o *options) gateReportErrors(ref string) []error {
-	var errs []error
-	if ref == "" {
-		errs = append(errs, errors.New("--gate-report needs a package: name the package whose gate runs to sum"))
-	}
-	errs = append(errs, clashes("--gate-report", []namedFlag{
-		{"--validate", o.validate}, {"--list", o.list}, {"--next", o.next}, {"--render", o.render}, {"--migrate", o.migrate},
-		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-	})...)
-	return errs
-}
-
 // sweepErrors are the faults of a call that asks for the render form or the
-// migrate form (flag, with why --force is inert for it): it is the only
-// operation of the call, --force has nothing to override, and --all goes with
-// the sweep and not with one package.
+// migrate form (flag, with why --force is inert for it): --force has nothing
+// to override, and --all goes with the sweep and not with one package.
 func (o *options) sweepErrors(flag, forceInert, ref string) []error {
 	var errs []error
-	errs = append(errs, clashes(flag, []namedFlag{
-		{"--validate", o.validate}, {"--list", o.list},
-		{"the task form (--task, --state)", o.taskForm()}, {"the status form (--status, --by)", o.statusForm()},
-	})...)
 	if o.force {
 		errs = append(errs, fmt.Errorf("--force has no effect with %s: %s", flag, forceInert))
 	}
@@ -951,17 +923,12 @@ func (o *options) sweepErrors(flag, forceInert, ref string) []error {
 }
 
 // statusErrors are the faults of a call that asks for the status form, apart
-// from the ones of the flags it shares with the others: it is the only
-// operation of the call, --status is one of the four targets, and --by goes with
-// superseded and with nothing else. The hint holds the targets when --status is
+// from the ones of the flags it shares with the others: --status is one of
+// the four targets, and --by goes with superseded and with nothing else. The hint holds the targets when --status is
 // not one of them.
 func (o *options) statusErrors() ([]error, *cli.FixHint) {
 	var errs []error
 	var hint *cli.FixHint
-	if o.taskForm() {
-		errs = append(errs, errors.New("the status form (--status) and the task form (--task, --state) are two operations: give one"))
-	}
-	errs = append(errs, clashes("the status form (--status)", []namedFlag{{"--validate", o.validate}, {"--list", o.list}})...)
 	status := o.status.value
 	switch {
 	case !o.status.given:

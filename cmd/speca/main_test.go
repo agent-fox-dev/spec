@@ -317,6 +317,38 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
+// Any two of speca's forms given together are refused, whichever two.
+func TestUsageErrors_RefuseEveryTwoForms(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t)
+	forms := map[string][]string{
+		"--validate":        {"--validate"},
+		"--list":            {"--list"},
+		"--next":            {"--next"},
+		"--render":          {"--render"},
+		"--migrate":         {"--migrate"},
+		"the task form":     {"--task", "1", "--state", "done"},
+		"the status form":   {"--status", "sealed"},
+		"--gate":            {"--gate", "full"},
+		"--gate-report":     {"--gate-report"},
+		"--evidence":        {"--task", "1", "--evidence", "e.json"},
+		"--verify-evidence": {"--verify-evidence"},
+		"--replay-red":      {"--task", "1", "--replay-red"},
+		"--begin":           {"--task", "1", "--begin"},
+		"--finish":          {"--task", "1", "--finish", "--message", "m"},
+	}
+	names := slices.Sorted(maps.Keys(forms))
+	for i, a := range names {
+		for _, b := range names[i+1:] {
+			t.Run(a+" with "+b, func(t *testing.T) {
+				t.Parallel()
+				argv := append([]string{"--dir", root, "09_agent_mode"}, forms[a]...)
+				refusedAsUsage(t, root, append(argv, forms[b]...), "two operations")
+			})
+		}
+	}
+}
+
 // The usage errors of one call are all named, in the same order every time.
 func TestUsageErrors_AreInAFixedOrder(t *testing.T) {
 	t.Parallel()
