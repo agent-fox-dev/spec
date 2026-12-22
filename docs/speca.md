@@ -257,7 +257,11 @@ The cross-spec rules (format v3 §10.3: an unknown dependency, a dependency
 cycle, a missing shared actor between two packages that both have execution
 paths, and the handoff rules below) need every package of the spec root, so this form loads each `NN_name` directory that
 loads, adds the package itself when it is not among them — an archived package
-is not — builds the dependency graph and runs `afspec.ValidateCrossSpec`. `spec`
+is not — builds the dependency graph and runs `afspec.ValidateCrossSpec`. The
+packages under `archive/` are read too: a dependency on one of them is known,
+and its edge is held to the actor rule; a take may name a handoff of one; and
+a criterion may amend one of theirs
+([ADR 48](adr/48-count-an-archived-package-as-a-known-dependency.md)). `spec`
 gives every package it writes the same verdict (`specpkg.Verdict`), against the
 spec root as it is then, before it activates the package. Of what that finds it keeps:
 
@@ -286,7 +290,7 @@ The handoff rules read the `handoffs` of `requirements.json` and the
 | Check | Of | When |
 |---|---|---|
 | `cross_spec_handoff_direction` | the sending package, on `requirements.json` | a handoff's `to` names no package under the spec root (an archived one included: it has landed), names the package itself, or names a package that does not depend on the sender, directly or transitively; the message names the handoff, its `to` and which it is |
-| `cross_spec_handoff_taken` | the taking package, on `tasks.json` | a `takes_handoffs` entry names a package that does not exist, a handoff that package does not declare, or one addressed to another package; the message names the task and the entry |
+| `cross_spec_handoff_taken` | the taking package, on `tasks.json` | a `takes_handoffs` entry names a package that is neither under the spec root nor under `archive/`, a handoff that package does not declare, or one addressed to another package; the message names the task and the entry |
 | `handoff_not_taken` (a warning) | the receiving package, on `tasks.json` | a handoff another package addresses to it that no task takes, naming the sending package, the handoff's id and its `what` |
 
 With `--strict-handoffs` (which goes with `--validate` only, and stores
@@ -1594,7 +1598,7 @@ The verdict on the same package, in a spec root that has no package `08`:
     "validation": {
       "valid": false, "error_count": 1, "warning_count": 0,
       "errors": [ { "check": "cross_spec_unknown_dependency", "artifact": "tasks.json", "entity": "09",
-                    "message": "spec 09 declares a dependency on spec \"08\", which does not exist in the spec root" } ]
+                    "message": "spec 09 declares a dependency on spec \"08\", which is neither in the spec root nor under archive/" } ]
     },
     "traceability": { "criteria_covered": 5, "paths_covered": 1 }
   }

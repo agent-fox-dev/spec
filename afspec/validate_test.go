@@ -699,6 +699,35 @@ func TestValidateCrossSpec_ReportsEachBrokenRule(t *testing.T) {
 	}
 }
 
+// A package under archive/ has landed, so a dependency on it is known, and
+// the edge to it is held to the actor rule as an edge inside the root is.
+func TestValidateCrossSpec_KnowsADependencyUnderArchive(t *testing.T) {
+	graph := &DependencyGraph{Edges: []DependencyEdge{{FromSpec: "02", ToSpec: "01"}}}
+	for _, tc := range []struct {
+		name  string
+		actor string // the downstream's actors; empty keeps the fixture's
+		want  []string
+	}{
+		{"sharing an actor with it", "", nil},
+		{"sharing no actor with it", "unrelated actor", []string{"cross_spec_actor"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			downstream := loadFixture(t, fixtureDraft)
+			if tc.actor != "" {
+				for i := range downstream.Requirements.ExecutionPaths {
+					for j := range downstream.Requirements.ExecutionPaths[i].Steps {
+						downstream.Requirements.ExecutionPaths[i].Steps[j].Actor = tc.actor
+					}
+				}
+			}
+			result := ValidateCrossSpec([]*Spec{downstream}, graph, loadFixture(t, fixtureValidSpec))
+			if got := errorChecks(result); !slices.Equal(got, tc.want) {
+				t.Errorf("errors %v; want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // A dependency should name an earlier package: one on a package with a
 // higher number is a warning of the package that declares it, and never an
 // error.

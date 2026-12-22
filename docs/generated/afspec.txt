@@ -1792,13 +1792,15 @@ func StrictHandoffs(v ValidationResult) ValidationResult
 
 func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec) ValidationResult
     ValidateCrossSpec checks the rules that span specs: every declared
-    dependency exists, the dependency graph is acyclic, and each dependency
-    edge between two packages that have execution paths is reflected by a shared
-    actor in their paths (error). A dependency on a package with a higher number
-    is a warning (ADR 29), and so is a package that an active or sealed package
-    supersedes and that was not retired. A criterion amends only a criterion of
-    a package it depends on, or of one of the archived packages, which only that
-    rule reads (error).
+    dependency exists, under the spec root or among the archived packages,
+    the dependency graph is acyclic, and each dependency edge between two
+    packages that have execution paths is reflected by a shared actor in their
+    paths (error). A dependency on a package with a higher number is a warning
+    (ADR 29), and so is a package that an active or sealed package supersedes
+    and that was not retired. A criterion amends only a criterion of a package
+    it depends on, or of one of the archived packages (error). An archived
+    package has landed, so a dependency on it is known, and its edge is held to
+    the actor rule as one inside the root is (ADR 48).
 
     The v2 glossary comparison is gone with the glossary; the v1 external-API
     signature and return-contract comparisons were gone before it.

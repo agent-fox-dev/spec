@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -627,10 +628,12 @@ func hasCriterion(s *Spec, id string) bool {
 // handoffRules are the cross-spec rules of handoffs. A handoff goes to a
 // package of the spec root that depends on the sender, directly or
 // transitively: in dependency order any other lands first, and nothing is
-// left to wire it. A takes_handoffs entry names a handoff its package
-// declares to the taker. Each is an error of the package that wrote it. A
-// handoff no task of its receiver takes is a warning of the receiver.
-func handoffRules(specs []*Spec, byID map[string]*Spec, graph *DependencyGraph) (errs, warns []ValidationEntry) {
+// left to wire it. A takes_handoffs entry names a handoff its package, one
+// of known, declares to the taker: a sender archived after the taker listed
+// its handoff has landed, and the handoff is still its (ADR 48). Each is an
+// error of the package that wrote it. A handoff no task of its receiver takes
+// is a warning of the receiver.
+func handoffRules(specs []*Spec, byID, known map[string]*Spec, graph *DependencyGraph) (errs, warns []ValidationEntry) {
 	if graph == nil {
 		graph = &DependencyGraph{}
 	}
@@ -660,9 +663,9 @@ func handoffRules(specs []*Spec, byID map[string]*Spec, graph *DependencyGraph) 
 			for _, take := range task.TakesHandoffs {
 				from, id, _ := strings.Cut(take, ":")
 				why := ""
-				switch sender := byID[from]; {
+				switch sender := known[from]; {
 				case sender == nil:
-					why = fmt.Sprintf("spec %s is no package under the spec root", from)
+					why = fmt.Sprintf("spec %s is no package under the spec root or archive/", from)
 				case !slices.ContainsFunc(handoffsOf(sender), func(h Handoff) bool { return h.Id == id }):
 					why = fmt.Sprintf("spec %s declares no handoff %s", from, id)
 				default:
@@ -1262,13 +1265,15 @@ func firstDifferingLine(want, got []byte) (int, bool) {
 // ---------------------------------------------------------------------------
 
 // ValidateCrossSpec checks the rules that span specs: every declared
-// dependency exists, the dependency graph is acyclic, and each dependency edge
-// between two packages that have execution paths is reflected by a shared
-// actor in their paths (error). A dependency on a package with a higher
-// number is a warning (ADR 29), and so is a package that an active or sealed
-// package supersedes and that was not retired. A criterion amends only a
-// criterion of a package it depends on, or of one of the archived packages,
-// which only that rule reads (error).
+// dependency exists, under the spec root or among the archived packages, the
+// dependency graph is acyclic, and each dependency edge between two packages
+// that have execution paths is reflected by a shared actor in their paths
+// (error). A dependency on a package with a higher number is a warning
+// (ADR 29), and so is a package that an active or sealed package supersedes
+// and that was not retired. A criterion amends only a criterion of a package
+// it depends on, or of one of the archived packages (error). An archived
+// package has landed, so a dependency on it is known, and its edge is held to
+// the actor rule as one inside the root is (ADR 48).
 //
 // The v2 glossary comparison is gone with the glossary; the v1 external-API
 // signature and return-contract comparisons were gone before it.
@@ -1278,33 +1283,42 @@ func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec)
 		specByID[s.SpecID] = s
 	}
 
-	errors := unknownDependencyRule(specs, specByID)
+	// known is every package a dependency may name: those of the root, then
+	// the archived ones, a root package winning over an archived one of its id.
+	known := maps.Clone(specByID)
+	for _, a := range archived {
+		if _, ok := known[a.SpecID]; !ok {
+			known[a.SpecID] = a
+		}
+	}
+
+	errors := unknownDependencyRule(specs, known)
 	warnings := dependencyOrderRule(specs, specByID)
 	warnings = append(warnings, supersededRule(specs)...)
-	moreErrs, moreWarns := handoffRules(specs, specByID, graph)
+	moreErrs, moreWarns := handoffRules(specs, specByID, known, graph)
 	errors, warnings = append(errors, moreErrs...), append(warnings, moreWarns...)
 	errors = append(errors, amendsTargetRule(specs, specByID, graph, archived)...)
 	if len(specs) > 1 {
 		errors = append(errors, cycleRule(graph)...)
-		errors = append(errors, sharedActorRule(specByID, graph)...)
 	}
+	errors = append(errors, sharedActorRule(known, graph)...)
 	return ValidationResult{Valid: len(errors) == 0, Errors: errors, Warnings: warnings}
 }
 
-// unknownDependencyRule: every dependencies[].spec must exist in the spec
-// root.
-func unknownDependencyRule(specs []*Spec, specByID map[string]*Spec) []ValidationEntry {
+// unknownDependencyRule: every dependencies[].spec must name a package of
+// known, the spec root's and the archived ones.
+func unknownDependencyRule(specs []*Spec, known map[string]*Spec) []ValidationEntry {
 	var errors []ValidationEntry
 	for _, s := range specs {
 		if s.Tasks == nil {
 			continue
 		}
 		for _, dep := range s.Tasks.Dependencies {
-			if _, ok := specByID[dep.Spec]; !ok {
+			if _, ok := known[dep.Spec]; !ok {
 				errors = append(errors, ValidationEntry{
 					Category: "integrity", Check: "cross_spec_unknown_dependency",
 					Artifact: TasksFileName, EntityID: s.SpecID,
-					Message: fmt.Sprintf("spec %s declares a dependency on spec %q, which does not exist in the spec root", s.SpecID, dep.Spec),
+					Message: fmt.Sprintf("spec %s declares a dependency on spec %q, which is neither in the spec root nor under archive/", s.SpecID, dep.Spec),
 				})
 			}
 		}

@@ -424,21 +424,25 @@ func TestVerdict_RefusesAHandoffThatPointsTheWrongWay(t *testing.T) {
 	}
 }
 
-// A takes_handoffs entry names a handoff its package declares to this one.
+// A takes_handoffs entry names a handoff its package declares to this one,
+// the sender under the spec root or archived since.
 func TestVerdict_RefusesATakeOfNoHandoffForThisPackage(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		taker, take string
 		says        string
 	}{
-		"02 takes 01:H-1":        {"02", "01:H-1", ""},
-		"02 takes 01:H-2":        {"02", "01:H-2", "declares no handoff"},
-		"02 takes 09:H-1":        {"02", "09:H-1", "no package under the spec root"},
-		"03 takes 01:H-1, to 02": {"03", "01:H-1", "addressed to spec 02"},
+		"02 takes 01:H-1":           {"02", "01:H-1", ""},
+		"02 takes 01:H-2":           {"02", "01:H-2", "declares no handoff"},
+		"02 takes 09:H-1":           {"02", "09:H-1", "no package under the spec root or archive/"},
+		"02 takes 00:H-1, archived": {"02", "00:H-1", ""},
+		"02 takes 00:H-2, archived": {"02", "00:H-2", "declares no handoff"},
+		"03 takes 01:H-1, to 02":    {"03", "01:H-1", "addressed to spec 02"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, dirs := handoffRoot(t)
 			setHandoffs(t, dirs["01"], [4]string{"H-1", "the hook", "02", "REQ-1.1"})
+			setHandoffs(t, pkgDir(root, "archive/00_zero"), [4]string{"H-1", "the old hook", "02", "REQ-1.1"})
 			setTakes(t, dirs[tc.taker], tc.take)
 			v := validation(t, root, dirs[tc.taker])
 			errs := itemsOf(v.Errors, "cross_spec_handoff_taken")

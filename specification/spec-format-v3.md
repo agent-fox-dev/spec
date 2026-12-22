@@ -764,10 +764,12 @@ when absent.
 
 ### 10.3 Cross-spec
 
-The cross-spec rules check: every `dependencies[].spec` exists; the
+The cross-spec rules check: every `dependencies[].spec` exists, under the
+spec root or under `archive/`, since an archived package has landed; the
 dependency graph is acyclic; and, for each dependency edge where both
-packages have execution paths, the downstream spec has at least one path step
-whose actor also appears in an upstream path (error). An actor matches by
+packages have execution paths, the upstream one archived or not, the
+downstream spec has at least one path step whose actor also appears in an
+upstream path (error). An actor matches by
 name, ignoring case. The v2 glossary comparison is gone with the glossary.
 
 A dependency on a package with a higher number is the warning
@@ -784,8 +786,9 @@ package is never chosen as the next to implement.
 The handoff rules (§6.4.1): a handoff's `to` names a package under the spec
 root, not the package itself, that depends on the sender directly or
 transitively (`cross_spec_handoff_direction`, an error of the sender); a
-`takes_handoffs` entry names a handoff its package declares to the taker
-(`cross_spec_handoff_taken`, an error of the taker); and an inbound handoff
+`takes_handoffs` entry names a handoff its package, under the spec root or
+under `archive/`, declares to the taker (`cross_spec_handoff_taken`, an error
+of the taker); and an inbound handoff
 no task of the receiver takes is the warning `handoff_not_taken`, an error
 when the caller asks for strict handoffs.
 
