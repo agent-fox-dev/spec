@@ -1,7 +1,7 @@
 ---
 name: af-impl
 description: Implement a version 3 specification package with the user watching. Reads the spec's three artefacts, surveys how they map onto the code, then implements the tasks in order on one branch, each claimed with speca, test-first, verified by the spec's own checks, and recorded done with speca before it is committed, and runs from the survey to the merge into the base branch on its own, without waiting to be told to continue. Opens an issue for every open item the merge leaves, linked both ways, with the issue command. Never edits the spec, and merges only on checks that pass on the merged tree.
-argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended | <package> --no-merge [--base <branch>] [--result <file>] | <package> --rework <findings file> [--base <branch>] [--result <file>] | <package> --review [--base <branch>] --findings <file> --result <file> [--run-result <file>]"
+argument-hint: "[path to a spec package, e.g. .specs/16_indexed_code_search] | --reconcile <adopt file> --report <report file> | --repair <issue> | <package> --unattended | <package> --no-merge [--external-review] [--base <branch>] [--result <file>] | <package> --rework <findings file> [--base <branch>] [--result <file>] | <package> --review [--base <branch>] --findings <file> --result <file> [--run-result <file>]"
 disable-model-invocation: false
 ---
 

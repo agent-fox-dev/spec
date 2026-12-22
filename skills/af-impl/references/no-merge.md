@@ -12,6 +12,12 @@ nothing in this file applies.
 Everything the body says still holds, except where this file says what
 takes the place of a check, a branch or a forge call.
 
+`--external-review`, given with `--no-merge`, says the caller reviews the
+branch itself, in a session that did not write it: the conformance pass
+leaves its answers for every criterion and its test to that review
+([conformance.md](conformance.md)) and does everything else. Its usage
+error, without `--no-merge`, is [modes.md](modes.md)'s.
+
 ## The base branch
 
 `--base <branch>` names the base branch, a branch of `origin`; without it,
@@ -258,6 +264,8 @@ inside `gate`, which is `speca`'s answer copied as it is. Its members:
 - `gate`: `speca`'s `result.gate` of the last full gate on the tip, copied
   whole; required for `gate_failed`, and on the two `complete` outcomes its
   `verdict` is `pass`.
+- `review`: `external` when the run was given `--external-review`, `self`
+  otherwise; written on every outcome, refusals included.
 
 `package`, `tasks`, `deviations` and `open_items` are present, the lists
 possibly empty, on every outcome that got past the refusals, and left out

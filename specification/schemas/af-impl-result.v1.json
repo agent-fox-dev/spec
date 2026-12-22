@@ -42,6 +42,7 @@
     "run": { "$ref": "#/$defs/run" },
     "parked": { "$ref": "#/$defs/parked" },
     "gate": { "$ref": "#/$defs/gate" },
+    "review": { "type": "string", "enum": ["self", "external"], "description": "Who reviewed the branch against its package: self, the run's own conformance pass; external, the caller, because the run was given --external-review and left the Review step's answer for every criterion and its test to it. Optional on a --no-merge result, refusals included, where absent means self; refused on every other mode." },
     "base": { "type": "string", "minLength": 1, "description": "The base branch the review read the diff from, origin/<base>. Required for clean and findings; a review's alone." },
     "findings": { "$ref": "#/$defs/finding_counts" },
     "discrimination": { "$ref": "#/$defs/discrimination" }
@@ -84,7 +85,8 @@
           "parked": false,
           "base": false,
           "findings": false,
-          "discrimination": false
+          "discrimination": false,
+          "review": false
         }
       }
     },
@@ -100,7 +102,8 @@
           "run": false,
           "parked": false,
           "open_items": false,
-          "gate": false
+          "gate": false,
+          "review": false
         }
       }
     },

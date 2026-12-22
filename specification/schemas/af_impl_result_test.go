@@ -291,6 +291,14 @@ func TestImplResultSchema_AcceptsEveryResultANoMergeRunWrites(t *testing.T) {
 		{"an item with no evidence", withItem(untestedItem(), set("evidence", []any{}))},
 		{"an item concerning a criterion, a path and a decision", withItem(untestedItem(),
 			set("ids", []any{"REQ-2.3", "PATH-1", "D-3"}))},
+		{"a run that left the review to its caller", set("review", "external")},
+		{"a run that reviewed itself", set("review", "self")},
+		{"a run complete with open items that left the review to its caller", all(set("outcome", "complete_with_open_items",
+			"open_items", []any{untestedItem()}), set("review", "external"))},
+		{"a parked run that left the review to its caller", all(parkedAt(2),
+			set("tasks", []any{taskEntry(1, "done"), taskEntry(2, "in_progress")}), without("summary", "run"),
+			set("review", "external"))},
+		{"a dirty refusal that left the review to its caller", all(implRefusal("refused_dirty"), set("review", "external"))},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := validateImpl(t, schema, compileErr, c); err != nil {
@@ -416,6 +424,9 @@ func TestImplResultSchema_RefusesADocumentThatBreaksARule(t *testing.T) {
 		{implCase{"an awaits item awaiting a package directory name", withItem(untestedItem(),
 			set("kind", "awaits", "awaits", "31_af_impl_rework"))}, "awaits"},
 		{implCase{"an untested item awaiting a package", withItem(untestedItem(), set("awaits", "31"))}, "awaits"},
+		{implCase{"a review by the caller under another name", set("review", "caller")}, "review"},
+		{implCase{"an empty review", set("review", "")}, "review"},
+		{implCase{"a review given as a boolean", set("review", true)}, "review"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateImpl(t, schema, compileErr, c.implCase)
@@ -624,6 +635,9 @@ func TestImplResultSchema_RefusesAReworkDocumentThatBreaksARule(t *testing.T) {
 		{implCase{"a rework carrying a run", set("run", implRun())}, "run"},
 		{implCase{"a rework carrying parked", set("parked", map[string]any{"task": 1, "output": "--- FAIL"})}, "parked"},
 		{implCase{"a no_merge run carrying replies", all(asNoMerge, withReplies(fixedReply()))}, "replies"},
+		{implCase{"a rework saying it reviewed itself", set("review", "self")}, "review"},
+		{implCase{"a dirty refusal of a rework saying it reviewed itself", all(reworkRefusal("refused_dirty"),
+			set("review", "self"))}, "review"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := validateRework(t, schema, compileErr, c.implCase)
@@ -796,6 +810,11 @@ func TestImplResultSchema_RefusesAReviewDocumentThatBreaksARule(t *testing.T) {
 			cases = append(cases, refused{implCase{base.name + " carrying " + f.member, change}, f.member})
 		}
 	}
+	cases = append(cases,
+		refused{implCase{"a clean review saying who reviewed", set("review", "external")}, "review"},
+		refused{implCase{"a findings review saying who reviewed", all(asFindings, set("review", "external"))}, "review"},
+		refused{implCase{"a dirty refusal of a review saying who reviewed", all(refusal, set("review", "external"))}, "review"},
+	)
 	cases = append(cases,
 		refused{implCase{"a dirty refusal of a review with a negative binding count", all(refusal,
 			set("findings", map[string]any{"binding": -1, "other": 0}))}, "binding"},
