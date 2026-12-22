@@ -13,6 +13,8 @@ speca --migrate [--all]                  convert every version 2 package
 speca <spec> --gate task|full            run the package's linter and all_tests (affected_tests at the task level, when named) → one verdict
 speca <spec> --gate-report               sum the package's gate runs since a commit
 speca <spec> --task N --evidence <file>  record the failing run of each test of task N
+speca <spec> --task N --begin            open task N: claim it, keep its start commit, write its render
+speca <spec> --task N --finish --message <file>   close task N: gate it, record it done, commit
 speca <spec> --verify-evidence           run the recorded tests of every done task again
 speca <spec> --verify-evidence --environment E   run and record the tests whose check runs in E, where E is
 speca --verify-evidence --all            the same for every package that requires evidence
@@ -151,6 +153,9 @@ Every one of these messages begins with `speca`.
 | `--verify-evidence --all` with no input | `evidence_check_all`: the same for every package that requires evidence, under the spec root and under `archive/`, with one verdict over them |
 | `--verify-evidence --environment E` | `evidence_check`: the recorded tests whose check runs in the environment `E`, run where it is, each one's run recorded in `progress.json` |
 | `--replay-red --task N` | `replay`: task N's failing runs, each rebuilt from its commit and its patch and run again, with one verdict |
+| `--task N --begin` | the report on the package after the claim, with `task` (the task with its `started_from`), `resumed` for a task already opened, and `markdown_file` with `--markdown-file` |
+| `--task N --finish --message F` | the report on the package after the close, with `changes`, `gate`, `evidence_log` in a package that requires evidence, and `commit` |
+| `--task N --finish --message F --dry-run` | the same checks, nothing written: `dry_run`, `gate` and `would_commit` |
 
 A call names one operation. `--validate` with `--list`, the task form or the
 status form with either of them or with each other, `--next` with any other
@@ -173,10 +178,14 @@ package, never with `--all`, and takes a slug of 1 to 40 lower-case letters and
 digits in words joined by single hyphens; `--strict-environments` goes with
 `--verify-evidence`, with or without `--all`, and never with `--environment`.
 `--replay-red` takes a package and `--task` with exactly one task id, and goes
-with no `--state` and no other operation.
+with no `--state` and no other operation. `--begin` and `--finish` each take
+a package and `--task` with exactly one task id, and go with neither each
+other, `--state`, `--evidence` nor `--force`; `--finish` needs `--message`,
+`--message` goes with `--finish` alone and `--markdown-file` with `--begin`
+alone, and `--begin` takes no `--dry-run`.
 `--timeout` goes with `--gate`, `--evidence`, `--verify-evidence`,
-`--replay-red` and `--state done`, the forms that may run a package's tests,
-and with no other.
+`--replay-red`, `--state done` and `--finish`, the forms that may run a
+package's tests, and with no other.
 
 ## The report: `speca <spec>`
 
@@ -199,7 +208,7 @@ empty, except where the table says the empty list is written.
 | `amended_by` | the criteria of the package that later packages amend (format v3 §6.2.1): one entry per amended criterion, in criterion order, `{criterion, by}`, `by` the amending criteria (`06:REQ-1.1`) in spec order. Amending packages are those `active`, `sealed` or `archived`, under the spec root or under `archive/`; a draft or a superseded package amends nothing. Absent when none is amended; `spec.md` does not show it |
 | `environments` | for each environment a check of the package names (format v3 §6.3), in name order, `{name, criteria, current}`: the criteria whose check runs there (its own `environment`, or that of the check or the smoke check its `same_as` names), and those of them that are current: every task that owns the criterion is `done`, it has evidence, and every test of that evidence has a `pass` recorded in the environment that is not stale (see [the environments](#the-tests-of-an-environment)). Absent when no check names an environment |
 | `evidence_summary` | for a package that requires evidence, six counts of its record: `done_tasks`; `forced`, the tasks closed with `--force`; `no_red`, the exempt entries; `changed_after_red`, the entries that declare a changed test file; `files_unnamed`, the entries of implement tasks that name no `files`; `tests_without_failing_run`, the distinct tests of implement tasks never recorded failing. Absent otherwise |
-| `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, and `forced`, the time of a close with `--force`, when the task was closed so. `[]` when the plan has none |
+| `tasks` | every task of the plan, in order, the derived integration task last: `id`, `title`, `kind` (`implement` for a task of `tasks.json`, `integration` for the derived one), `state` (from `progress.json`; `pending` for a task with no entry), `depends_on` (as `tasks.json` states it: `[]` for a task that waits for nothing, absent for one that states none), `ready`, `evidence` when the task has some (see [the evidence form](#the-evidence-form-speca-spec---task-n---evidence-file)), each entry with its `files` and `changed_after_red` when it has them, `forced`, the time of a close with `--force`, when the task was closed so, and `started_from`, the commit a task opened with `--begin` started from, until it is moved back to `pending`. `[]` when the plan has none |
 | `task_counts` | `pending`, `in_progress`, `done`, `dropped` and `total`, the number of tasks, the integration task among them. A task whose state is none of the four (the package then does not validate) is in the total and in no count |
 | `next_task` | the task to work on now, as the entries of `tasks`: the first task in progress, otherwise the first ready task; absent when there is none |
 | `allowed_status` | the lifecycle states the package may move to from its status, in the order `draft`, `active`, `sealed`, `superseded`, `archived`. `[]` for a terminal status |
@@ -769,6 +778,72 @@ change, stores the time of the close as the task's `forced` in
 `task_evidence_forced` warning. A move to `pending` removes the task's
 evidence, its `touched` and its `forced`; a move to `dropped` needs none.
 `--dry-run` runs the tests and the checks and writes nothing.
+
+## Opening and closing a task: `--begin` and `--finish`
+
+```
+speca <spec> --task N --begin [--markdown-file <file>]
+speca <spec> --task N --finish --message <file> [--timeout <d>] [--dry-run]
+```
+
+The two forms are an implementer's whole bookkeeping of a task: one call
+opens it, one closes it in a commit ([ADR 47](adr/47-open-and-close-a-task-with-one-call-each.md)).
+Each takes a package and `--task` with exactly one task id.
+
+**`--begin`** claims a `pending` task as `--state in_progress` does, records
+the commit `HEAD` names as the task's `started_from` in `progress.json`, and
+answers the report with `task`, the task with its `started_from`. With
+`--markdown-file` it then writes the task's scoped render, the Markdown
+`specr <spec> --task N` writes, to the file, and names it in
+`markdown_file`. A task already `in_progress` with a `started_from` is
+answered as it stands, with `resumed: true`, and its render written again;
+the call writes nothing else. `next` is empty: the implementer works from
+the render.
+
+| Stage | Category | When |
+|---|---|---|
+| `task` | `input` | the task is `in_progress` and has no `started_from`: it was claimed with `--state`, and the message names `--state done` to close it |
+| `task` | `lifecycle` | the task is `done` or `dropped`, or another refusal of the state machine |
+| `git` | `input` | the root is in no git work tree, or the repository has no commit |
+| `disk` | `disk` | the render could not be written; the claim stays |
+
+**`--finish`** closes a task `--begin` opened. After the package's own
+refusals, as the task form makes them, it checks, cheapest first, and the
+first that fails refuses with nothing written and nothing committed:
+
+| Stage | Category | When |
+|---|---|---|
+| `task` | `input` | the task is not `in_progress`, or has no `started_from` (claimed with `--state`; the message names `--state done`) |
+| `message` | `input` | the `--message` file does not exist, holds only white space, is over 65536 bytes, or lies inside the work tree, where the commit would take it in |
+| `nothing_changed` | `input` | no file outside the package changed since `started_from`, committed or not |
+| `spec_changed` | `input` | a file of the package other than `progress.json` and those under `red/` changed since `started_from`, added and removed files included; the message names each, from the top level |
+| `gate` | `evidence` | the task gate, `--gate task --base <started_from>`, did not answer `pass`; `result.gate` holds its answer, and a recorded pass of the same tree is reused as the gate form reuses it |
+| `evidence` and the task form's stages | as the task form | what `--state done` refuses, evidence included: the close goes through the same move plan and the same close on evidence |
+| `commit` | `disk` | git refused the commit (a hook, an identity): `progress.json` is written back byte for byte, the index is put back, and the message holds git's output |
+
+When every check passes, the task is recorded `done` as `--state done`
+records it, and every change of the work tree (`git add -A`) is committed
+with the message file's text, to which the trailer
+`Spec: <NN_name>, task <N>` is added: appended to the last paragraph when
+every line of it is a trailer (`Key: value`), after a blank line otherwise.
+`result.commit` is the new commit, `result.gate` the gate's answer, and
+`next` opens the next ready task with `--begin`, or is empty when no task is
+ready.
+
+With `--dry-run`, `--finish` runs every check in the same order and writes
+nothing: `HEAD`, `progress.json` and the working tree are as they were.
+When every check passes it answers `dry_run: true`, `gate` and
+`would_commit`, the paths the commit would hold: every path that differs
+from `HEAD` or is untracked, with the package's `progress.json`, each from
+the repository's top level, sorted. `next` is the same call without
+`--dry-run`.
+
+`--begin` takes no `--dry-run`: its one write is the claim, which the
+report shows. Neither form takes `--state`, `--evidence` or `--force`, and
+the two never go together: each is a usage error, exit 2, naming the
+flags. `--message` goes with `--finish` alone, `--markdown-file` with
+`--begin` alone. A task claimed with `--state in_progress` keeps the task
+form's close (`--gate task`, `--state done`, a commit of one's own).
 
 ## The verify form: `speca <spec> --verify-evidence`
 
