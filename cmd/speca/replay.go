@@ -165,8 +165,7 @@ func patchPath(spec *afspec.Spec, patch string) string {
 }
 
 // replayRun rebuilds the run's tree in a temporary directory, which it
-// removes however it ends: the commit's files checked out, the patch
-// applied with git apply. It says whether the result, read as the gate reads
+// removes however it ends. It says whether the result, read as the gate reads
 // a tree, is the tree the run recorded, and runs the run's tests there.
 func (c *call) replayRun(top string, spec *afspec.Spec, run *failingRun) (envelope.ReplayRun, error) {
 	out := envelope.ReplayRun{Commit: run.commit, Patch: run.patch}
@@ -175,20 +174,8 @@ func (c *call) replayRun(top string, spec *afspec.Spec, run *failingRun) (envelo
 		return out, err
 	}
 	defer gate.RemoveAll(tmp)
-	if err := exportCommit(top, run.commit, tmp); err != nil {
+	if err := rebuildTree(top, spec, run, tmp); err != nil {
 		return out, err
-	}
-	if err := runIn(tmp, "git", "init", "-q"); err != nil {
-		return out, err
-	}
-	if run.patch != "" {
-		patch, err := filepath.Abs(patchPath(spec, run.patch))
-		if err != nil {
-			return out, err
-		}
-		if err := runIn(tmp, "git", "apply", "--binary", patch); err != nil {
-			return out, fmt.Errorf("its patch does not apply: %w", err)
-		}
 	}
 	if prefix, err := gitPrefix(spec.Dir); err == nil && run.tree != nil {
 		tree, err := gate.ReadTreeWithout(tmp, ownFiles(filepath.Join(tmp, filepath.FromSlash(prefix)))...)
@@ -210,6 +197,28 @@ func (c *call) replayRun(top string, spec *afspec.Spec, run *failingRun) (envelo
 		out.Tests = append(out.Tests, envelope.ReplayTest{Test: test, Status: string(status)})
 	}
 	return out, nil
+}
+
+// rebuildTree writes the tree of the run into dir, an empty directory: the
+// commit's files checked out, the patch applied with git apply.
+func rebuildTree(top string, spec *afspec.Spec, run *failingRun, dir string) error {
+	if err := exportCommit(top, run.commit, dir); err != nil {
+		return err
+	}
+	if err := runIn(dir, "git", "init", "-q"); err != nil {
+		return err
+	}
+	if run.patch == "" {
+		return nil
+	}
+	patch, err := filepath.Abs(patchPath(spec, run.patch))
+	if err != nil {
+		return err
+	}
+	if err := runIn(dir, "git", "apply", "--binary", patch); err != nil {
+		return fmt.Errorf("its patch does not apply: %w", err)
+	}
+	return nil
 }
 
 // exportCommit writes the files of commit, in the repository at top, into

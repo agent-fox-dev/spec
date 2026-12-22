@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -2341,4 +2342,218 @@ func TestTask_FinishDryRunWritesNothing(t *testing.T) {
 			}
 		}
 	})
+}
+
+// mutationRepo is an evidenceRepo whose package names a mutation command: a
+// stub that notes its directory and its arguments in the file ran, outside
+// the repository, and prints the lines of the file mutants. Task 1 touches
+// what the caller says; calc/ holds the code and its test.
+type mutationRepo struct {
+	*evidenceRepo
+	ran, mutants string
+}
+
+// newMutationRepo lays the repository out with calc/calc.go, calc/sub.go and
+// docs/notes.md committed, and calc/calc_test.go and calc/stub.go written and
+// not committed, as an implementer has them at the evidence call.
+func newMutationRepo(t *testing.T, touches ...string) *mutationRepo {
+	t.Helper()
+	bin := t.TempDir()
+	m := &mutationRepo{ran: filepath.Join(bin, "ran"), mutants: filepath.Join(bin, "mutants")}
+	writeFile(t, m.mutants, "")
+	m.evidenceRepo = newEvidenceRepoWith(t, true, touches, func(dir string) {
+		setMutationCommand(t, dir, executable(t, "mutate", "pwd > '"+m.ran+"'; for a in \"$@\"; do echo \"$a\"; done >> '"+m.ran+"'; cat '"+m.mutants+"'")+" --in {files} -- {tests}")
+		root := filepath.Dir(filepath.Dir(dir))
+		for name, content := range map[string]string{"calc/calc.go": "one\ntwo\nthree\n", "calc/sub.go": "sub\n", "docs/notes.md": "notes\n", ".gitignore": "ignored.go\n"} {
+			mustMkdir(t, filepath.Dir(filepath.Join(root, name)))
+			writeFile(t, filepath.Join(root, name), content)
+		}
+	})
+	m.write(t, "calc/calc_test.go", "the tests\n")
+	m.write(t, "calc/stub.go", "a stub\n")
+	return m
+}
+
+// setMutationCommand sets the mutation command in the package's tasks.json.
+func setMutationCommand(t *testing.T, dir, command string) {
+	t.Helper()
+	editJSON(t, filepath.Join(dir, afspec.TasksFileName), func(m map[string]any) {
+		m["test_commands"].(map[string]any)["mutation_tests"] = command
+	})
+}
+
+// executable writes a shell script in a directory of its own.
+func executable(t *testing.T, name, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// calcEntries are the evidence entries of task 1: two tests, each under more
+// than one criterion, in calc/calc_test.go.
+func calcEntries() []entry {
+	files := []string{"calc/calc_test.go"}
+	return []entry{
+		{Covers: "REQ-1.1", Tests: []string{"./calc:TestAdd", "./calc:TestSub"}, Files: files},
+		{Covers: "REQ-1.2", Tests: []string{"./calc:TestSub"}, Files: files},
+		{Covers: "REQ-1.3", Tests: []string{"./calc:TestAdd"}, Files: files},
+	}
+}
+
+// pass makes the two tests pass.
+func (m *mutationRepo) pass(t *testing.T) {
+	t.Helper()
+	m.answer(t, map[string]string{"./calc:TestAdd": "pass", "./calc:TestSub": "pass"})
+}
+
+// closes closes task 1, its tests passing, and fails the test when it does
+// not close.
+func (m *mutationRepo) closes(t *testing.T, extra ...string) envelope.AdminEnvelope {
+	t.Helper()
+	m.pass(t)
+	env, code := m.move(t, "1", "done", extra...)
+	if code != cli.ExitOK || result(t, env).Tasks[0].State != "done" {
+		t.Fatalf("code %d, error %+v; want task 1 closed", code, env.Error)
+	}
+	return env
+}
+
+// calledWith is the directory the mutation command ran in and its arguments,
+// none when it was not started.
+func (m *mutationRepo) calledWith(t *testing.T) (dir string, argv []string) {
+	t.Helper()
+	b, err := os.ReadFile(m.ran)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	return lines[0], lines[1:]
+}
+
+// The close of a task runs the mutation command once its tests have passed,
+// in --dir, with the files the task changed and the tests the close ran.
+func TestTask_RunsTheMutationCommandAtTheClose(t *testing.T) {
+	t.Parallel()
+	m := newMutationRepo(t, "calc/sub.go", "calc/calc.go", "calc/calc_test.go")
+	m.recordAll(t, calcEntries()...)
+	m.write(t, "calc/calc.go", "one\nTWO\nthree\n")
+	m.write(t, "calc/sub.go", "SUB\n")
+	m.closes(t)
+	dir, argv := m.calledWith(t)
+	if want := []string{"--in", "calc/calc.go", "calc/sub.go", "--", "./calc:TestAdd", "./calc:TestSub"}; !slices.Equal(argv, want) {
+		t.Errorf("the mutation command received %q; want %q", argv, want)
+	}
+	want, _ := filepath.EvalSymlinks(m.root)
+	if got, _ := filepath.EvalSymlinks(dir); got != want {
+		t.Errorf("the mutation command ran in %s; want %s", dir, want)
+	}
+}
+
+// The files given to the mutation command are those the task touches that
+// are not as they were in its failing run, less its test files and any that
+// is gone. A file that was not committed at the failing run and did not
+// change since is not one of them.
+func TestTask_GivesTheMutationCommandTheFilesTheTaskChanged(t *testing.T) {
+	t.Parallel()
+	touches := []string{"calc/", "docs/notes.md"}
+	edit := func(t *testing.T, m *mutationRepo) { m.write(t, "calc/calc.go", "one\nTWO\nthree\n") }
+	for name, tc := range map[string]struct {
+		touches []string
+		change  func(t *testing.T, m *mutationRepo)
+		want    []string
+	}{
+		"a file edited":  {touches, edit, []string{"calc/calc.go"}},
+		"a file created": {touches, func(t *testing.T, m *mutationRepo) { m.write(t, "calc/new.go", "new\n") }, []string{"calc/new.go"}},
+		"a file and its test, declared": {touches, func(t *testing.T, m *mutationRepo) {
+			edit(t, m)
+			m.write(t, "calc/calc_test.go", "corrected\n")
+			declared := calcEntries()
+			for i := range declared {
+				declared[i].ChangedAfterRed = "a typo"
+			}
+			if env, code := m.record(t, 1, m.file(t, declared...)); code != cli.ExitOK {
+				t.Fatalf("declaring the change: %+v", env.Error)
+			}
+		}, []string{"calc/calc.go"}},
+		"a file removed beside it": {touches, func(t *testing.T, m *mutationRepo) {
+			edit(t, m)
+			if err := os.Remove(filepath.Join(m.root, "docs", "notes.md")); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"calc/calc.go"}},
+		"an ignored file created": {touches, func(t *testing.T, m *mutationRepo) {
+			edit(t, m)
+			m.write(t, "calc/ignored.go", "ignored\n")
+		}, []string{"calc/calc.go"}},
+		"committed since": {touches, func(t *testing.T, m *mutationRepo) {
+			edit(t, m)
+			m.commitAll(t, "the work")
+		}, []string{"calc/calc.go"}},
+		"the whole repository, the package's own record left out": {[]string{"."}, edit, []string{"calc/calc.go", "impl/behaviour"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMutationRepo(t, tc.touches...)
+			m.recordAll(t, calcEntries()...)
+			tc.change(t, m)
+			m.closes(t)
+			_, argv := m.calledWith(t)
+			end := slices.Index(argv, "--")
+			if end < 0 || !slices.Equal(argv[1:end], tc.want) {
+				t.Errorf("the mutation command received %q; want the files %q", argv, tc.want)
+			}
+		})
+	}
+}
+
+// The change is measured from the earliest failing run of the task: what was
+// written before a later test was seen failing is the task's as well.
+func TestTask_MeasuresTheChangeFromTheEarliestFailingRun(t *testing.T) {
+	t.Parallel()
+	m := newMutationRepo(t, "calc/")
+	all := calcEntries()
+	m.recordAll(t, all[2])
+	m.ageFailingRuns(t, 1)
+	m.write(t, "calc/calc.go", "one\nTWO\nthree\n")
+	m.recordAll(t, all[1], all[0], all[2])
+	m.write(t, "calc/sub.go", "SUB\n")
+	m.closes(t)
+	if _, argv := m.calledWith(t); !slices.Contains(argv, "calc/calc.go") || !slices.Contains(argv, "calc/sub.go") {
+		t.Errorf("the mutation command received %q; want both files changed since the first failing run", argv)
+	}
+}
+
+// A mutation command that does not put back what it mutated stops the close:
+// the file the tests passed on is not the file the close would record.
+func TestTask_RefusesACloseWhoseMutationCommandLeftAMutant(t *testing.T) {
+	t.Parallel()
+	m := newMutationRepo(t, "calc/")
+	m.setMutation(t, executable(t, "in-place", "echo mutant > calc/calc.go; echo '"+`{"file":"calc/calc.go","line":1,"status":"killed"}`+"'")+" {files} {tests}")
+	m.recordAll(t, calcEntries()...)
+	m.write(t, "calc/calc.go", "one\nTWO\nthree\n")
+	m.pass(t)
+	before := treeBytes(t, m.dir)
+	env, code := m.move(t, "1", "done")
+	e := refusedAtEvidence(t, env, code, before, treeBytes(t, m.dir))
+	if !strings.Contains(e.Message, "calc/calc.go") || !strings.Contains(e.Message, "in-place") {
+		t.Errorf("the refusal %q; want it to name the file and the command", e.Message)
+	}
+}
+
+// setMutation activates the package again with the mutation command.
+func (m *mutationRepo) setMutation(t *testing.T, command string) {
+	t.Helper()
+	spec := loadSpec(t, m.dir)
+	spec.Tasks.TestCommands.MutationTests = &command
+	spec.ContractHash, _ = spec.ComputeContractHash()
+	asActivatedNow(spec)
+	if err := spec.Save(m.dir); err != nil {
+		t.Fatal(err)
+	}
 }

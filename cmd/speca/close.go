@@ -24,7 +24,8 @@ import (
 // an implement task has a failing run or is exempt; every test, run now, is
 // pass. When every task to close passes, each test's passing run is recorded
 // in the progress the call writes; when one does not, the whole call is
-// refused, naming every fault. --force closes a task without the checks, with
+// refused, naming every fault. Then the package's mutation command, if it
+// names one, measures the tests of each implement task (ADR 49). --force closes a task without the checks, with
 // a high warning, and leaves its evidence as it is. A package that does not
 // require evidence is left as it is.
 func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (string, *cli.ErrorInfo) {
@@ -85,6 +86,19 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 			Message: fmt.Sprintf("%s: %s cannot close on the evidence, so no task was changed: %s; record the evidence with --evidence, "+
 				"make the tests pass, or give --force to close without the checks (a high task_evidence_forced warning)",
 				name, noun, strings.Join(faults, ". "))}
+	}
+
+	if mutationCommand(spec) != "" {
+		for _, task := range closing {
+			if task.Kind != afspec.TaskKindImplement {
+				continue
+			}
+			m, refusal := c.measureTask(name, spec, task, elsewhere)
+			if refusal != nil {
+				return "", refusal
+			}
+			plan.measured = append(plan.measured, m)
+		}
 	}
 
 	passed := &afspec.EvidenceRun{At: ran.at, Tree: ran.tree}
