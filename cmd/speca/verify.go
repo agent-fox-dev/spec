@@ -208,7 +208,7 @@ func executeVerifyAll(c *call) (*Result, *cli.ErrorInfo) {
 	var listed, checked []*verified
 	for _, d := range dirs {
 		name := specpkg.Display(d.path, c.root)
-		spec, err := afspec.LoadSpec(d.path)
+		spec, err := c.readOnly(d.path)
 		if err != nil {
 			id, _, _ := strings.Cut(filepath.Base(d.path), "_")
 			p := &verified{name: name, id: id, check: newCheck()}
@@ -420,7 +420,7 @@ func (c *call) amendments() map[string][]string {
 	for _, root := range []string{c.specsDir, filepath.Join(c.specsDir, "archive")} {
 		names, _ := specpkg.List(root)
 		for _, name := range names {
-			spec, err := afspec.LoadSpec(filepath.Join(root, name))
+			spec, err := c.readOnly(filepath.Join(root, name))
 			if err != nil {
 				continue
 			}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Tree is the working tree a gate runs on, as git sees it.
@@ -65,9 +66,17 @@ func Diff(dir, commit string, without ...string) ([]byte, error) {
 type Snapshot struct {
 	Tree
 	tmp, objects string
+	// alternates is the repository's own object directory, which the
+	// snapshot's git calls read beside its own.
+	alternates string
 	// without are the paths the snapshot leaves out, which every Diff of it
 	// leaves out too.
 	without []string
+
+	// mu guards prefixes, git's prefix of each directory a Diff has left a
+	// path out of, which does not change for the life of the snapshot.
+	mu       sync.Mutex
+	prefixes map[string]string
 }
 
 // Snap takes the snapshot of the work tree that holds dir, without changing
@@ -97,7 +106,7 @@ func (s *Snapshot) Diff(commit string, paths, without []string) ([]byte, error) 
 		args = append(args, ":(literal)"+p)
 	}
 	for _, file := range without {
-		prefix, err := gitOut(filepath.Dir(file), nil, "rev-parse", "--show-prefix")
+		prefix, err := s.prefix(filepath.Dir(file))
 		if err != nil {
 			return nil, err
 		}
@@ -106,17 +115,32 @@ func (s *Snapshot) Diff(commit string, paths, without []string) ([]byte, error) 
 	return s.git(args...)
 }
 
+// prefix is git's prefix of dir, the path from the top of the work tree that
+// ends in a slash, asked of git once per directory.
+func (s *Snapshot) prefix(dir string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.prefixes[dir]; ok {
+		return p, nil
+	}
+	p, err := gitOut(dir, nil, "rev-parse", "--show-prefix")
+	if err != nil {
+		return "", err
+	}
+	if s.prefixes == nil {
+		s.prefixes = map[string]string{}
+	}
+	s.prefixes[dir] = p
+	return p, nil
+}
+
 // git runs git at the top of the snapshot's work tree, reading the
 // snapshot's objects and the repository's, and returns its output as it is.
 func (s *Snapshot) git(args ...string) ([]byte, error) {
-	objects, err := gitOut(s.Top, nil, "rev-parse", "--git-path", "objects")
-	if err != nil {
-		return nil, err
-	}
 	cmd := exec.Command("git", args...)
 	cmd.Dir = s.Top
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
-		"GIT_OBJECT_DIRECTORY="+s.objects, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+absUnder(s.Top, objects))
+		"GIT_OBJECT_DIRECTORY="+s.objects, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+s.alternates)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -141,12 +165,16 @@ func writeTree(dir string, without []string) (*Snapshot, error) {
 		return nil, err
 	}
 	index = absUnder(top, index)
+	objects, err := gitOut(top, nil, "rev-parse", "--git-path", "objects")
+	if err != nil {
+		return nil, err
+	}
 
 	tmp, err := os.MkdirTemp("", "speca-gate-tree-")
 	if err != nil {
 		return nil, err
 	}
-	s := &Snapshot{tmp: tmp, objects: filepath.Join(tmp, "objects"), without: without}
+	s := &Snapshot{tmp: tmp, objects: filepath.Join(tmp, "objects"), alternates: absUnder(top, objects), without: without}
 	fail := func(err error) (*Snapshot, error) {
 		RemoveAll(tmp)
 		return nil, err
