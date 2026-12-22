@@ -85,6 +85,17 @@ in notes. In a package that requires evidence the deviation is declared in
 the evidence file itself, as the entry's `no_red` with the reason, and the
 close raises a low `evidence_no_red` warning for it.
 
+**The two mutation warnings.** A close in a package that names
+`mutation_tests` may warn, and the task is `done` either way. To act before
+the commit, run the close first with `--dry-run`, which measures as well.
+`evidence_mutation_low` lists the lines where a wrong change went unnoticed:
+read each one, and where a criterion asks for the behaviour there, make the
+test assert it and record the evidence again, seen failing, before closing.
+A mutant that changes nothing a criterion asks for needs no test; say so in
+the commit body with the count. Never write a test only to raise the score.
+`evidence_mutation_not_run` names why nothing was measured: report the reason
+in the commit body, and do not call the tests measured.
+
 ## The integration task
 
 **The integration task** is last: task N+1, derived by the tools from the

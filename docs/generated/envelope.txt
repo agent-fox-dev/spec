@@ -322,9 +322,10 @@ type AdminResult struct {
 	WouldCommit  []string  `json:"would_commit,omitzero" description:"the finish form under --dry-run only: the paths the commit would hold, every path that differs from HEAD or is untracked, from the repository's top level"`
 	MarkdownFile string    `json:"markdown_file,omitempty" description:"the begin form only: the absolute path --markdown-file named, where the task's scoped render was written, the bytes specr <package> --task N writes; absent without --markdown-file"`
 
-	Changes     []Change `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
-	EvidenceLog string   `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
-	DryRun      bool     `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`
+	Changes     []Change       `json:"changes,omitempty" description:"what the call changed, each with its kind, what it left and what it entered: the tasks in plan order for the task form; status, then supersedes, then moved for the status form, in the order they were written; with --dry-run, what it would have changed; absent when nothing changed; the task and status forms only"`
+	EvidenceLog string         `json:"evidence_log,omitempty" description:"the log of the evidence command's run, its stdout and stderr, under the gate's state directory; absent when no test ran or the log could not be written; the evidence form and a close on evidence"`
+	Mutation    []TaskMutation `json:"mutation,omitempty" description:"for each task the call measured with the package's mutation_tests command, in task order, how many of the mutants on the lines the task changed its tests killed, and where the others are; absent when none was measured; a close on evidence only, --dry-run included"`
+	DryRun      bool           `json:"dry_run,omitempty" description:"true under --dry-run: every check ran and nothing was written, and the result is what the call would have produced; the task and status forms only"`
 
 	Packages []PackageInfo `json:"packages,omitzero" description:"one entry for every package under the spec root in number order, then with --all those under archive/; [] when there are none; --list only"`
 
@@ -732,6 +733,13 @@ type ModelInfo struct {
     ModelInfo records which models served the run: what --model resolved to,
     and the model and effort of every phase.
 
+type MutationCount struct {
+	Killed int `json:"killed" description:"the counted mutants a test failed on, or did not end on"`
+	Total  int `json:"total" description:"the mutants counted: those on lines the task changed since its earliest failing run, the invalid ones left out; 0 when the command reported none there"`
+}
+    MutationCount is how many mutants of a task's change were counted, and how
+    many of them its tests killed.
+
 type Next struct {
 	Tool  string   `json:"tool" description:"the command to run"`
 	Input string   `json:"input" description:"its one positional input"`
@@ -1091,6 +1099,12 @@ type SideEffect struct {
 }
     SideEffect is one write a run made to a forge, in the order it happened.
 
+type SourceLine struct {
+	File string `json:"file" description:"the file, from the repository's top level"`
+	Line int    `json:"line" description:"the line, from 1"`
+}
+    SourceLine is a line of a file of the repository.
+
 type SpecEnvelope = Envelope[*SpecResult]
     SpecEnvelope is what the spec command writes.
 
@@ -1164,11 +1178,19 @@ type TaskInfo struct {
 	Ready     bool           `json:"ready,omitempty" description:"true for a pending task whose dependencies are all done; absent otherwise"`
 	Evidence  []TaskEvidence `json:"evidence,omitempty" description:"speca's report only, never specr: in a package that requires evidence, the tests that cover each criterion the task owns, from progress.json; absent for a task that has none"`
 	Forced    string         `json:"forced,omitempty" description:"speca's report only, never specr: when the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task that was not"`
+	Mutation  *MutationCount `json:"mutation,omitempty" description:"speca's report only, never specr: how many mutants of the lines the task changed its tests killed when it closed, from progress.json; absent for a task whose close measured none, and removed when the task moves to pending"`
 	// StartedFrom is the commit --begin recorded the task as starting from.
 	StartedFrom string `json:"started_from,omitempty" description:"speca's report only, never specr: the 40-digit commit HEAD named when --begin opened the task, from progress.json; the --finish of the task runs its gate from it; absent for a task not opened with --begin, and removed when the task moves to pending"`
 }
     TaskInfo is one task of the plan, by id, without its body: a task of
     tasks.json, or the derived integration task.
+
+type TaskMutation struct {
+	Task int `json:"task" description:"the task's id"`
+	MutationCount
+	Survivors []SourceLine `json:"survivors" description:"the lines of the mutants no test noticed, one entry per mutant, in file then line order, at most the first 20; [] when none survived"`
+}
+    TaskMutation is what the mutation run at the close of one task counted.
 
 type TraceReport struct {
 	CriteriaCovered   int      `json:"criteria_covered"`
@@ -1276,6 +1298,10 @@ const (
 	WarnEvidenceTouchesUnhashed WarnCode = "evidence_touches_unhashed"
 	WarnEvidenceNoTree          WarnCode = "evidence_no_tree"
 	WarnTaskEvidenceForced      WarnCode = "task_evidence_forced"
+	// The mutation run of a close: its tests killed few of the mutants of
+	// the task's change, or no measure was taken.
+	WarnEvidenceMutationLow    WarnCode = "evidence_mutation_low"
+	WarnEvidenceMutationNotRun WarnCode = "evidence_mutation_not_run"
 	// specr's codes.
 	WarnSpecInvalid   WarnCode = "spec_invalid"
 	WarnSectionAbsent WarnCode = "section_absent"
