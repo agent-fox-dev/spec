@@ -54,10 +54,9 @@ type pkgStep struct {
 	result                                               *implResult
 	// back are the findings the round's rework answers.
 	back []finding
-	// workTip is the work branch's tip the landing merges, merge the
-	// merge commit that landed it, and since the base branch's commit the
-	// step started from.
-	workTip, merge, since string
+	// workTip is the work branch's tip the landing merges, and merge the
+	// merge commit that landed it.
+	workTip, merge string
 	// binding is the binding count of each review, in order.
 	binding []int
 	// sessionID is the implementing session's claude session_id.
@@ -83,7 +82,7 @@ func (r *run) newPkgStep(dir, name string) *pkgStep {
 // its earlier phases gave. A step whose implementing result can no longer be
 // read is taken up from its start: af-impl finds its finished tasks done.
 func (st *pkgStep) takeUp(run *runningStep) {
-	st.since, st.sessions, st.reworks = run.Head, run.Sessions, run.ReworkRounds
+	st.sessions = run.Sessions
 	if run.Phase == phaseImplement || run.Files == nil {
 		return
 	}
@@ -101,20 +100,29 @@ func (st *pkgStep) takeUp(run *runningStep) {
 		}
 		st.back = back
 	}
+	// What the step's earlier rounds gave, and no more: a phase cut short
+	// runs again, so neither its review nor its rework counts yet.
+	st.reworks = max(st.round-1, 0)
+	reviewed := st.round - 1
+	if st.phase != phaseReview {
+		reviewed = st.round
+	}
+	st.binding = st.binding[:min(len(st.binding), max(reviewed, 0))]
+	st.reworkItems = st.reworkItems[:min(len(st.reworkItems), st.reworks)]
 }
 
 // stepSession runs a session of the step, of the kind, and records it with
 // its minutes by the clock, at once, so that a run cut short loses none.
 func (r *run) stepSession(st *pkgStep, kind, name, prompt string) (outcome, string) {
-	if kind == phaseRework {
-		st.reworks++
-	}
 	start := r.host.now().UTC().Truncate(time.Second)
 	o, reason := r.runSession(name, prompt)
 	end := r.host.now().UTC().Truncate(time.Second)
+	if kind == phaseRework && reason != reasonNoSession {
+		st.reworks++
+	}
 	st.sessions = append(st.sessions, sessionRecord{Kind: kind, Stream: filepath.Join(r.runDir, name+".jsonl"), Minutes: end.Sub(start).Minutes()})
 	if run := r.state.Running; run != nil {
-		run.Sessions, run.ReworkRounds = st.sessions, st.reworks
+		run.Sessions = st.sessions
 		r.saveState()
 	}
 	return o, reason
@@ -245,14 +253,11 @@ func (r *run) owe(st *pkgStep) {
 }
 
 // mergeOf is the merge commit on the branch at ref whose second parent is
-// the step's work tip, looked for since the step started; "" when there is
-// none.
+// the step's work tip, "" when there is none. It is looked for in the whole
+// history: the commit a step records as its start moves with every run that
+// takes it up, and may be past the merge.
 func (r *run) mergeOf(st *pkgStep, ref string) string {
-	span := ref
-	if st.since != "" && isAncestor(r.root, st.since, ref) {
-		span = st.since + ".." + ref
-	}
-	out, _ := gitOutput(r.root, "rev-list", "--merges", "--parents", span)
+	out, _ := gitOutput(r.root, "rev-list", "--merges", "--parents", ref)
 	for _, line := range strings.Split(out, "\n") {
 		if f := strings.Fields(line); len(f) > 2 && f[2] == st.workTip {
 			return f[0]
@@ -537,7 +542,10 @@ func (r *run) reviewPhase(st *pkgStep, round int) (*implResult, string) {
 	result := filepath.Join(r.runDir, name+"-result.json")
 	st.reviewResult = result
 	r.enter(st, phaseReview)
-	before, _ := worktreeOf(r.root)
+	before, err := worktreeOf(r.root)
+	if err != nil {
+		return nil, fmt.Sprintf("the work branch could not be read before the review: %v", err)
+	}
 	prompt := fmt.Sprintf("/af-impl %s --review --base %s --findings %s --result %s --run-result %s",
 		st.dir, r.base, findings, result, st.resultPath)
 	o, reason := r.stepSession(st, phaseReview, name, prompt)

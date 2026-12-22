@@ -687,7 +687,7 @@ func (r *run) syncBase() (string, *envelope.ErrorInfo) {
 			return "", r.baseFailure("the base branch %s could not be checked out: %v", r.base, err)
 		}
 	}
-	if _, err := gitOutput(r.root, "pull", "--quiet", "--ff-only", "origin", r.base); err != nil {
+	if _, err := gitOutput(r.root, "pull", "--quiet", "--ff-only", "origin", r.base); err != nil && !r.landingCutShort() {
 		// The repository is left as it was found.
 		if was != "" && was != r.base {
 			_, _ = gitOutput(r.root, "switch", "--quiet", was)
@@ -699,6 +699,15 @@ func (r *run) syncBase() (string, *envelope.ErrorInfo) {
 		return "", failure("preflight", "input", "%v", err)
 	}
 	return head, nil
+}
+
+// landingCutShort reports whether the state keeps an implement step cut
+// short at its landing: the base branch may hold its merge, unchecked and
+// unpushed, while origin's moved on, and taking the landing up puts it back
+// on origin's.
+func (r *run) landingCutShort() bool {
+	run := r.state.Running
+	return run != nil && run.Kind == kindImplement && run.Phase == phaseLand
 }
 
 // baseFailure is the preflight's failure to make the base branch ready,
@@ -733,34 +742,9 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: why}
 	}
 	started := r.host.now().UTC().Truncate(time.Second)
-	st := r.newPkgStep(next.Dir, step)
-	resumedFrom := ""
-	if run := r.state.Running; run != nil && run.Kind == kindImplement && run.SpecDir == next.Dir && run.Phase != "" {
-		// The step an earlier run cut short goes on at its phase, as this
-		// run's from here: its line times this run's part of it.
-		st.takeUp(run)
-		resumedFrom = run.RunID
-		run.StartedAt = started.Format(time.RFC3339)
-		run.Head, run.PID, run.RunID = before, os.Getpid(), r.runID
-		r.saveState()
-		fmt.Fprintf(r.stderr, "%s: %s taken up at its %s phase\n", tool, subject, st.phase)
-	} else {
-		r.startStep(kindImplement, next, before, started)
-	}
+	st, resumedFrom := r.beginStep(next, step, before, started)
 	reason, detail, check := r.runPackage(st)
-
-	ended := r.host.now().UTC().Truncate(time.Second)
-	line := ledgerLine{Kind: kindImplement, Subject: subject, StartedAt: started.Format(time.RFC3339),
-		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
-		ClaudeSessionID: st.sessionID, ResumedFrom: resumedFrom}
-	reviews, reworks := len(st.binding), st.reworks
-	line.ReviewRounds, line.BindingFindings, line.ReworkRounds = &reviews, st.binding, &reworks
-	line.Sessions = r.measured(st)
-	if run := r.state.Running; run != nil {
-		// Counted in this line, the sessions are in no later one.
-		run.Sessions = nil
-		r.saveState()
-	}
+	line := r.stepLine(st, started, resumedFrom)
 	line.withEvidence(check)
 	short := ""
 	var labelErr, issuesErr error
@@ -833,6 +817,43 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 		return s
 	}
 	return nil
+}
+
+// beginStep is the implement step of the package, recorded as running: the
+// step an earlier run cut short goes on at its phase, as this run's from
+// here, with the run it was taken up from; any other starts.
+func (r *run) beginStep(next *afspec.NextPackage, step, before string, started time.Time) (*pkgStep, string) {
+	st := r.newPkgStep(next.Dir, step)
+	run := r.state.Running
+	if run == nil || run.Kind != kindImplement || run.SpecDir != next.Dir || run.Phase == "" {
+		r.startStep(kindImplement, next, before, started)
+		return st, ""
+	}
+	st.takeUp(run)
+	from := run.RunID
+	// The ledger line times this run's part of the step.
+	run.StartedAt = started.Format(time.RFC3339)
+	run.Head, run.PID, run.RunID = before, os.Getpid(), r.runID
+	r.saveState()
+	fmt.Fprintf(r.stderr, "%s: %s taken up at its %s phase\n", tool, st.subject, st.phase)
+	return st, from
+}
+
+// stepLine is the ledger line of the step that ended now, landed until the
+// caller says otherwise: its times, its reviews and reworks, and what each
+// of its sessions spent, which no later line counts again.
+func (r *run) stepLine(st *pkgStep, started time.Time, resumedFrom string) ledgerLine {
+	ended := r.host.now().UTC().Truncate(time.Second)
+	reviews, reworks := len(st.binding), st.reworks
+	line := ledgerLine{Kind: kindImplement, Subject: st.subject, StartedAt: started.Format(time.RFC3339),
+		EndedAt: ended.Format(time.RFC3339), WallMinutes: ended.Sub(started).Minutes(), Outcome: outcomeLanded,
+		ClaudeSessionID: st.sessionID, ResumedFrom: resumedFrom,
+		ReviewRounds: &reviews, BindingFindings: st.binding, ReworkRounds: &reworks, Sessions: r.measured(st)}
+	if run := r.state.Running; run != nil {
+		run.Sessions = nil
+		r.saveState()
+	}
+	return line
 }
 
 // afterLanding applies the label rules for the package in specDir, which

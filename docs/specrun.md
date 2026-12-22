@@ -181,7 +181,8 @@ step (`<step>`, as `0001-implement-01_cache`).
    still finds, or a rework's outcome is `rework_failed`, the step stops with
    `review unresolved`: `result.stopped.findings` lists each binding finding
    of the last review (or each finding the failed rework replied `failed`
-   to) with its `id`, its `criterion` where it has one, and its `text`, and
+   to, every finding it was sent when it replied `failed` to none) with its
+   `id`, its `criterion` where it has one, and its `text`, and
    `result.stopped.branch` names the work branch, pushed and kept. Origin's
    base branch is unchanged.
 6. **Land**, without a model, after a clean review
@@ -451,8 +452,8 @@ An implement step also records, before each phase begins, the `phase`
 (`implement`, `review`, `rework`, `land` or `issues`), the review `round` it
 belongs to, the result `files` it has read and writes, the `work_tip` a
 landing merges, the `binding_findings` of each review so far, the
-`rework_items` (the open items of each rework) and `rework_rounds`, and the
-`sessions` no ledger line has counted yet. The open items a landing still owes
+`rework_items` (the open items of each rework), and the `sessions` no
+ledger line has counted yet. The open items a landing still owes
 their issues are `owed_issues`:
 
 ```json
@@ -471,7 +472,6 @@ their issues are `owed_issues`:
     "sessions": [
       { "kind": "implement", "stream": "~/.cache/agent-fox/specrun/widgets/runs/20261112T180047Z-7f3a/0002-implement-02_search.jsonl", "minutes": 41 }
     ],
-    "rework_rounds": 1,
     "phase": "review",
     "round": 2,
     "files": {
@@ -646,7 +646,12 @@ an interrupted task leaves on its package's branch get their own first step,
 `git stash push --include-untracked`: af-impl starts that task again from the
 branch's last commit, so they are set aside, and `git stash drop` discards
 them for good. specrun never moves the base branch or the working tree
-itself: what they hold may be someone's work.
+itself to get past a refusal: what they hold may be someone's work. Its
+landing does move them, as [the loop](#the-loop) says: it undoes a merge
+that failed its checks, puts the base branch back on origin's after a
+refused push and when it takes up a landing cut short, and checks out the
+work branch at origin's tip before a rework; the reflog keeps what they
+held.
 
 ## Watching a session
 
@@ -815,7 +820,11 @@ after a crash, a kill or a reboot.
   or `(`, by its name or a path ending in `/<name>`, one call counted once
   for each program it runs. A stream that cannot be read leaves that
   session's five counts out, with a low `session_unmeasured` warning naming
-  the file. A step taken up after a run that wrote no line for it counts that
+  the file. `review_rounds`, `binding_findings` and `rework_rounds` count the
+  whole step, a step taken up from an earlier run included, so that they
+  agree with the merge commit's `Reviews:` line; `sessions` holds only the
+  sessions no earlier line counted, so that a sum over the ledger counts each
+  once. A step taken up after a run that wrote no line for it counts that
   run's sessions too. These members of the line of the tests' end-to-end
   landing, a package reviewed twice with one rework between:
 
@@ -986,7 +995,7 @@ tests; the home directory is written `~` and the hashes are cut short.)
 | `waiting` | the open packages that cannot start, each with `spec_dir`, `spec_id`, `waits_on` and `reason` |
 | `stopped` | the step the loop stopped at: `step` (`0003-implement-19_speca_gate`), `kind`, `subject` and `reason` (a check of [the loop](#the-loop), the error the session ended with, `stalled`, `interrupted`, or `the session could not start`); `detail`, what the check found, for `review unresolved` each finding, joined by `; `; `findings`, for `review unresolved`, each finding with `id`, `criterion` where it has one, and `text`, and `branch`, the work branch that holds the work; `session_report`, the first paragraph of the session's final message, and `log`, the file that holds it |
 | `diagnosis`, `recovery` | for a stop of a step kept to take up again, a preflight that found the working tree not clean or could not check out or pull the base branch, or a dry run with such a step: where the repository stands and what to do, in order ([A stopped step explained](#a-stopped-step-explained)) |
-| `dry_run`, `next_step` | under `--dry-run`: `true`, and the step it would take, `kind` and `spec_dir`, with `resumes: true` when it takes up a stopped step, and `verifies`, the call the step would end with, `speca --verify-evidence --all`, for every package |
+| `dry_run`, `next_step` | under `--dry-run`: `true`, and the step it would take, `kind` and `spec_dir`, with `resumes: true` when it takes up a stopped step, and `verifies`, the check of every package's evidence the step's landing makes after the package's full gate, `speca --verify-evidence --all` |
 | `versions` | what the run runs: `specrun`, `skill_path`, `skill_sha256`, `built_skill_sha256`, `claude`, `issue` |
 | `stopped_as_asked` | true when an interrupt asked the loop to stop and it stopped between steps, with nothing to take up again |
 | `run_id`, `run_dir` | the run's ID and its directory under the log directory; absent when the run stopped before the log directory was ready, and for a dry run |

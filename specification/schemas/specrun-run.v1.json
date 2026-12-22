@@ -48,7 +48,7 @@
         "strict_skills": { "type": "boolean", "description": "--strict-skills: whether an af-impl skill other than the one specrun was built with refuses the run." },
         "strict_handoffs": { "type": "boolean", "description": "--strict-handoffs: whether a package that leaves an inbound handoff untaken is refused." }
       },
-      "required": ["max", "stall", "log_dir", "reconcile_every", "rework_rounds", "stop_on", "repair", "repair_on", "repair_max", "repair_security", "strict_skills", "strict_handoffs"],
+      "required": ["max", "stall", "log_dir", "reconcile_every", "stop_on", "repair", "repair_on", "repair_max", "repair_security", "strict_skills", "strict_handoffs"],
       "additionalProperties": false
     },
     "versions": {

@@ -77,10 +77,8 @@ type runningStep struct {
 	// branch's tip the landing merges; BindingFindings is the binding count
 	// of each review so far, and ReworkItems the open items of each rework.
 	// A step written by a specrun that records no phase has none of them.
-	// Sessions are the step's sessions no ledger line has counted yet,
-	// and ReworkRounds the reworks the step has run.
+	// Sessions are the step's sessions no ledger line has counted yet.
 	Sessions        []sessionRecord `json:"sessions,omitempty"`
-	ReworkRounds    int             `json:"rework_rounds,omitempty"`
 	Phase           string          `json:"phase,omitempty"`
 	Round           int             `json:"round,omitempty"`
 	Files           *stepFiles      `json:"files,omitempty"`

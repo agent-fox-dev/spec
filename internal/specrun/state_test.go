@@ -348,12 +348,16 @@ func mergeWork(t *testing.T, f *fixture, pushed bool) string {
 	return git(t, f.root, "rev-parse", "HEAD")
 }
 
-// atPhase records the running step at the phase, with the work tip.
-func (f *fixture) atPhase(t *testing.T, phase, workTip string, owed ...map[string]any) {
+// atPhase records the running step at the phase, with the work tip, and,
+// when head is given, the commit a run that took it up started from.
+func (f *fixture) atPhase(t *testing.T, phase, workTip, head string, owed ...map[string]any) {
 	t.Helper()
 	editJSON(t, f.statePath(), func(m map[string]any) {
 		running := m["running"].(map[string]any)
 		running["phase"], running["work_tip"] = phase, workTip
+		if head != "" {
+			running["head"] = head
+		}
 		if owed != nil {
 			m["owed_issues"] = owed
 		}
@@ -379,16 +383,19 @@ func TestState_TakesUpAStepAtItsPhase(t *testing.T) {
 		mode  string // the first session of the second run
 		files string // what its file names carry
 		local bool   // it starts at the local tip, ahead of origin's
+		// binding and reworks are the step's rounds the landed line holds.
+		binding string
+		reworks float64
 	}{
 		"review, round 2": {map[string]any{"runs": []any{land(0)},
 			"review": []any{reviewing(reviewFinding("f1", true, "REQ-1.1")), noResult, reviewing()},
-			"rework": []any{reworking(map[string]any{}, "commit", "push")}}, "review", "-review-2.json", false},
+			"rework": []any{reworking(map[string]any{}, "commit", "push")}}, "review", "-review-2.json", false, "[1 0]", 1},
 		"rework, round 1, the local branch diverged": {map[string]any{"runs": []any{land(0)},
 			"review": []any{reviewing(reviewFinding("f1", true, "REQ-1.1")), reviewing()},
 			"rework": []any{map[string]any{"events": 1, "actions": []string{"amend"}}, reworking(map[string]any{}, "commit", "push")}},
-			"rework", "-rework-1-findings.json", false},
+			"rework", "-rework-1-findings.json", false, "[1 0]", 1},
 		"implement, the local branch a commit ahead": {map[string]any{
-			"runs": []any{map[string]any{"events": 1, "actions": []string{"done_one", "push", "commit"}}, land(0)}}, "implement", "", true},
+			"runs": []any{map[string]any{"events": 1, "actions": []string{"done_one", "push", "commit"}}, land(0)}}, "implement", "", true, "[0]", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -410,6 +417,13 @@ func TestState_TakesUpAStepAtItsPhase(t *testing.T) {
 			if s[0].Mode != tc.mode || !strings.Contains(s[0].prompt(), tc.files) || s[0].Branch != "specrun/01_a" || s[0].Head != want {
 				t.Errorf("the first session: %s %q on %s at %s; want %s with %s on specrun/01_a at %s", s[0].Mode, s[0].prompt(), s[0].Branch, s[0].Head, tc.mode, tc.files, want)
 			}
+			// The rounds count the step's reviews and reworks once each,
+			// a phase run again included.
+			l := f.ledgerLines(t)
+			at := slices.IndexFunc(l, func(l map[string]any) bool { return l["subject"] == "01_a" && l["outcome"] == "landed" })
+			if landed := l[at]; fmt.Sprint(landed["binding_findings"]) != tc.binding || landed["rework_rounds"] != tc.reworks {
+				t.Errorf("the landed line's binding_findings %v and rework_rounds %v; want %s and %v", landed["binding_findings"], landed["rework_rounds"], tc.binding, tc.reworks)
+			}
 			if tc.mode != "implement" && slices.Contains(modes(s), "implement") {
 				t.Errorf("sessions %v; want no implementing session again", modes(s))
 			}
@@ -421,7 +435,7 @@ func TestState_TakesUpAStepAtItsPhase(t *testing.T) {
 		item := openItemOf("untested", "an untested branch", nil)
 		tip := stoppedAtFirstReview(t, f, item)
 		merge := mergeWork(t, f, true)
-		f.atPhase(t, "issues", tip, map[string]any{"package": "01_a", "spec_id": "01", "merge": merge, "item": item})
+		f.atPhase(t, "issues", tip, "", map[string]any{"package": "01_a", "spec_id": "01", "merge": merge, "item": item})
 		before := len(f.starts(t))
 		env, code, stderr := runMain(t, "--max", "1")
 		if code != 0 || !f.landed01(t) {
@@ -443,11 +457,12 @@ func TestState_TakesUpAStepAtItsPhase(t *testing.T) {
 func TestState_TakesUpALandingWithoutMergingTwice(t *testing.T) {
 	for name, tc := range map[string]struct {
 		pushed bool // the merge reached origin
-		later  bool // a commit on top of it there
+		later  bool // a commit on top of origin's base after it
 	}{
-		"origin holds the merge":                 {true, false},
-		"origin holds the merge and a later one": {true, true},
-		"only the local base holds the merge":    {false, false},
+		"origin holds the merge":                                {true, false},
+		"origin holds the merge and a later one":                {true, true},
+		"only the local base holds the merge":                   {false, false},
+		"only the local base holds the merge, and origin moved": {false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -458,8 +473,15 @@ func TestState_TakesUpALandingWithoutMergingTwice(t *testing.T) {
 			if tc.later {
 				f.pushFromCloneNow(t, "LATER.md")
 			}
-			f.atPhase(t, "land", tip)
+			// A run that took the step up already, and was cut short too,
+			// recorded the base branch it started from: the merge.
+			head := ""
+			if tc.pushed {
+				head = merge
+			}
+			f.atPhase(t, "land", tip, head)
 			originBefore := f.originTip(t, "main")
+			calls := len(f.specaHeads(t))
 			before := len(f.starts(t))
 			env, code, stderr := runMain(t, "--max", "1")
 			if code != 0 || !f.landed01(t) {
@@ -468,10 +490,16 @@ func TestState_TakesUpALandingWithoutMergingTwice(t *testing.T) {
 			if got := modes(f.starts(t)[before:]); slices.ContainsFunc(got, func(m string) bool { return m != "reconcile" }) {
 				t.Errorf("sessions %v; want none of 01_a", got)
 			}
-			if !slices.ContainsFunc(f.forge.issues, func(is issuex.Issue) bool { return is.Title == "01_a: an untested branch" }) {
-				t.Errorf("issues %v; want the result's open item's", f.forge.issues)
-			}
 			c := f.originTip(t, "main")
+			landed := merge
+			if !tc.pushed {
+				landed = c
+			}
+			if !slices.ContainsFunc(f.forge.issues, func(is issuex.Issue) bool {
+				return is.Title == "01_a: an untested branch" && strings.Contains(is.Body, landed)
+			}) {
+				t.Errorf("issues %v; want the result's open item's, naming the merge %s", f.forge.issues, landed)
+			}
 			merges := strings.Fields(git(t, f.origin, "log", "--merges", "--format=%P", "main"))
 			n := 0
 			for i := 1; i < len(merges); i += 2 {
@@ -490,6 +518,15 @@ func TestState_TakesUpALandingWithoutMergingTwice(t *testing.T) {
 			}
 			if parents := git(t, f.origin, "log", "-1", "--format=%P", c); c == merge || parents != originBefore+" "+tip {
 				t.Errorf("origin's main is %s with parents %s; want a new merge of %s onto %s", c, parents, tip, originBefore)
+			}
+			var checked []string
+			for _, h := range f.specaHeads(t)[calls:] {
+				if h[1] == c {
+					checked = append(checked, h[0])
+				}
+			}
+			if !slices.Equal(checked, []string{".specs/01_a --gate full", "--verify-evidence --all"}) {
+				t.Errorf("speca ran %v at the new merge; want the full gate, then the evidence", checked)
 			}
 		})
 	}

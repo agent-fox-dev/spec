@@ -1061,8 +1061,8 @@ func TestLoop_MergesAgainWhenOriginRefusesThePush(t *testing.T) {
 		f.plan(t, land(0))
 		env, code, stderr := runMain(t, "--max", "1")
 		r := env.Result
-		if code != 1 || r == nil || r.Stopped == nil || !strings.HasPrefix(r.Stopped.Reason, "push failed") {
-			t.Fatalf("code %d, result %+v, error %+v; want a stop: push failed\n%s", code, r, env.Error, stderr)
+		if code != 1 || r == nil || r.Stopped == nil || !strings.HasPrefix(r.Stopped.Reason, "push failed") || !strings.Contains(r.Stopped.Reason, "refused: refs/heads/main") {
+			t.Fatalf("code %d, result %+v, error %+v; want a stop: push failed, with git's message\n%s", code, r, env.Error, stderr)
 		}
 		if main := git(t, f.root, "rev-parse", "main"); main != f.originTip(t, "main") {
 			t.Errorf("the local main is at %s; want origin's", main)
