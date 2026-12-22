@@ -85,6 +85,16 @@ func (s *Spec) TaskForced(id int) *string {
 	return nil
 }
 
+// TaskMutation is a copy of the count progress.json records of the mutation
+// run at the close of the task with the given id, nil for a task whose close
+// measured none.
+func (s *Spec) TaskMutation(id int) *MutationCount {
+	if e := s.progressEntry(id); e != nil {
+		return cloneOf(e.Mutation)
+	}
+	return nil
+}
+
 // TaskStartedFrom is the commit progress.json records the task with the given
 // id as started from, the one HEAD named when speca's --begin opened it, and
 // "" for a task that has none.

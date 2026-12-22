@@ -2,6 +2,7 @@ package afspec
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -535,6 +536,26 @@ func TestRenderTasks_ListsTheEvidenceCommand(t *testing.T) {
 	line := "- **evidence_tests:** `run-tests {tests}`\n"
 	if !strings.Contains(out, line) || strings.Index(out, line) < strings.Index(out, "- **affected_tests:**") {
 		t.Errorf("the render has no line for evidence_tests after affected_tests:\n%s", out)
+	}
+}
+
+// The render lists the mutation command after the evidence command, and a
+// package without one has no line for it.
+func TestRenderTasks_ListsTheMutationCommand(t *testing.T) {
+	dir := copyFixture(t, fixtureValidSpec)
+	commands := map[string]any{"evidence_tests": "run-tests {tests}"}
+	render := func() string {
+		editRaw(t, filepath.Join(dir, TasksFileName), func(m map[string]any) {
+			maps.Copy(m["test_commands"].(map[string]any), commands)
+		})
+		return loadFixture(t, dir).RenderTasks()
+	}
+	if out := render(); strings.Contains(out, "mutation_tests") {
+		t.Errorf("the render of a package without mutation_tests names it:\n%s", out)
+	}
+	commands["mutation_tests"] = "mutate {files} {tests}"
+	if out := render(); !strings.Contains(out, "- **evidence_tests:** `run-tests {tests}`\n- **mutation_tests:** `mutate {files} {tests}`\n") {
+		t.Errorf("the render has no line for mutation_tests after evidence_tests:\n%s", out)
 	}
 }
 

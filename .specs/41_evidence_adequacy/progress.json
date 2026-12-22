@@ -3,7 +3,7 @@
   "spec_id": "41",
   "spec_name": "evidence_adequacy",
   "schema_version": 3,
-  "updated_at": "",
+  "updated_at": "2026-12-22T13:28:39Z",
   "activation": {
     "profile": "full",
     "intent_hash": "035046348b27f6f1601f34f184061dadd8992575621e766cbf84527d4b83b738",
@@ -15,7 +15,164 @@
   "tasks": [
     {
       "id": 1,
-      "state": "pending"
+      "state": "done",
+      "started_from": "0ac27e2232337e5169f39bbc458410144a815855",
+      "evidence": [
+        {
+          "covers": "REQ-1.1",
+          "tests": [
+            {
+              "test": "./afspec:TestValidate_ChecksThePlaceholdersOfTheMutationCommand",
+              "failed": {
+                "at": "2026-12-22T13:25:46Z",
+                "tree": "e45b68830613283cb04b522a3238c139a0f7e942",
+                "commit": "0ac27e2232337e5169f39bbc458410144a815855",
+                "patch": "ed9087dcae13ed772057b415852cdf592c55ef2a1293d719b025ab9b6e4f866f"
+              },
+              "passed": {
+                "at": "2026-12-22T13:28:39Z",
+                "tree": "8c05a74682ba1c1ed3a733c891a29d100b94fdb8"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "afspec/validate_test.go",
+              "red": "98fb31a0775517c9e9f38fefcb7a8451a7f3126a0cb0893b9a61299fd1ed9e1f"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.2",
+          "tests": [
+            {
+              "test": "./afspec:TestValidate_ChecksThePlaceholdersOfTheMutationCommand",
+              "failed": {
+                "at": "2026-12-22T13:25:46Z",
+                "tree": "e45b68830613283cb04b522a3238c139a0f7e942",
+                "commit": "0ac27e2232337e5169f39bbc458410144a815855",
+                "patch": "ed9087dcae13ed772057b415852cdf592c55ef2a1293d719b025ab9b6e4f866f"
+              },
+              "passed": {
+                "at": "2026-12-22T13:28:39Z",
+                "tree": "8c05a74682ba1c1ed3a733c891a29d100b94fdb8"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "afspec/validate_test.go",
+              "red": "98fb31a0775517c9e9f38fefcb7a8451a7f3126a0cb0893b9a61299fd1ed9e1f"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.3",
+          "tests": [
+            {
+              "test": "./afspec:TestValidate_HoldsATasksMutationToItsTwoCounts",
+              "failed": {
+                "at": "2026-12-22T13:25:46Z",
+                "tree": "e45b68830613283cb04b522a3238c139a0f7e942",
+                "commit": "0ac27e2232337e5169f39bbc458410144a815855",
+                "patch": "ed9087dcae13ed772057b415852cdf592c55ef2a1293d719b025ab9b6e4f866f"
+              },
+              "passed": {
+                "at": "2026-12-22T13:28:39Z",
+                "tree": "8c05a74682ba1c1ed3a733c891a29d100b94fdb8"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "afspec/validate_test.go",
+              "red": "98fb31a0775517c9e9f38fefcb7a8451a7f3126a0cb0893b9a61299fd1ed9e1f"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-1.4",
+          "tests": [
+            {
+              "test": "./afspec:TestRenderTasks_ListsTheMutationCommand",
+              "failed": {
+                "at": "2026-12-22T13:25:46Z",
+                "tree": "e45b68830613283cb04b522a3238c139a0f7e942",
+                "commit": "0ac27e2232337e5169f39bbc458410144a815855",
+                "patch": "ed9087dcae13ed772057b415852cdf592c55ef2a1293d719b025ab9b6e4f866f"
+              },
+              "passed": {
+                "at": "2026-12-22T13:28:39Z",
+                "tree": "8c05a74682ba1c1ed3a733c891a29d100b94fdb8"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "afspec/render_test.go",
+              "red": "b939e77d8792c58453b84cfff9a4e8b424331bd60ed2f331131b4d107d91faa3"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "afspec/evidence.go",
+          "sha256": "759cf5ab95e31a4662571ff23ffc8e0941b717810d5f79278781cff57f5c54d0"
+        },
+        {
+          "path": "afspec/marshal.go",
+          "sha256": "b5186acaa44dadfe05b95ca71ccf15db7dd0c83020870c2c3b542f81ec72856b"
+        },
+        {
+          "path": "afspec/progress.v3.go",
+          "sha256": "28021685abbc5e7bc09981ed30bb2016914bfd60dde816d9bfaf5a7d2e6bd4e9"
+        },
+        {
+          "path": "afspec/render.go",
+          "sha256": "4bdefd3c2140f68dfe7a1f2daa3639341533106b12e6ba1c57c6e2107bb8ceae"
+        },
+        {
+          "path": "afspec/render_test.go",
+          "sha256": "b939e77d8792c58453b84cfff9a4e8b424331bd60ed2f331131b4d107d91faa3"
+        },
+        {
+          "path": "afspec/schemas/progress.v3.json",
+          "sha256": "b7580f145ce9fe5ac036be7a23a08cff75108a0e290165b2861bdd1065483b6b"
+        },
+        {
+          "path": "afspec/schemas/tasks.v3.json",
+          "sha256": "7cc64be1ad158fe4507d215e3e88c94f2707ede193a4c6b2299c86e2424be47f"
+        },
+        {
+          "path": "afspec/task.go",
+          "sha256": "f5ab811de58a2319d4af57d90a022f6c33a3c57371fdb956249deaf1bb70e7fb"
+        },
+        {
+          "path": "afspec/tasks.v3.go",
+          "sha256": "52bc038ba06f475436c8a0d5ad8cb06964baed9beac88576d15e99873e647859"
+        },
+        {
+          "path": "afspec/validate.go",
+          "sha256": "3d40158e8a2a948da2732051d69a92bbb20238f018a6e31a214ba52730734830"
+        },
+        {
+          "path": "afspec/validate_test.go",
+          "sha256": "98fb31a0775517c9e9f38fefcb7a8451a7f3126a0cb0893b9a61299fd1ed9e1f"
+        },
+        {
+          "path": "specification/schemas/progress.v3.json",
+          "sha256": "b7580f145ce9fe5ac036be7a23a08cff75108a0e290165b2861bdd1065483b6b"
+        },
+        {
+          "path": "specification/schemas/tasks.v3.json",
+          "sha256": "7cc64be1ad158fe4507d215e3e88c94f2707ede193a4c6b2299c86e2424be47f"
+        },
+        {
+          "path": "specification/spec-format-v3.md",
+          "sha256": "4104fced87c60816259591f0d9fffc3e68dcc20b039307238f460644cc87475f"
+        }
+      ]
     },
     {
       "id": 2,

@@ -168,6 +168,42 @@ func emptyEvidenceFiles(p *ProgressV3Json) []ValidationEntry {
 	return out
 }
 
+// malformedMutations are the faults of the tasks' mutations in a progress file
+// read as JSON that the types cannot hold: a count that is not there decodes
+// as 0, which is a count, and a key too many is dropped.
+func malformedMutations(raw any) []ValidationEntry {
+	var out []ValidationEntry
+	file, _ := raw.(map[string]any)
+	tasks, _ := file["tasks"].([]any)
+	for i, t := range tasks {
+		task, _ := t.(map[string]any)
+		mutation, ok := task["mutation"].(map[string]any)
+		if !ok {
+			continue
+		}
+		fault := func(keyword, format string, args ...any) {
+			at := fmt.Sprintf("/tasks/%d/mutation", i)
+			out = append(out, ValidationEntry{
+				Category: "schema", Check: "json_schema", Artifact: ProgressFileName,
+				Message: fmt.Sprintf("at '%s': ", at) + fmt.Sprintf(format, args...),
+				Path:    at, Keyword: "/" + keyword,
+			})
+		}
+		counts := []string{"killed", "total"}
+		for _, key := range counts {
+			if mutation[key] == nil {
+				fault("required", "missing property '%s'", key)
+			}
+		}
+		for _, key := range slices.Sorted(maps.Keys(mutation)) {
+			if !slices.Contains(counts, key) {
+				fault("additionalProperties", "additional properties '%s' not allowed", key)
+			}
+		}
+	}
+	return out
+}
+
 // ValidateArtifactSchema validates one already-decoded artifact against the
 // named bundled schema. It is exported so the generation pipeline can check a
 // model's tool input before it is turned into a Spec.
@@ -324,6 +360,9 @@ func (s *Spec) ValidateSchema() ValidationResult {
 	if s.Progress != nil {
 		errors = append(errors, ValidateArtifactSchema(s.Progress, ProgressSchemaName, ProgressFileName)...)
 		errors = append(errors, emptyEvidenceFiles(s.Progress)...)
+		if s.Progress == s.readProgress {
+			errors = append(errors, s.malformed...)
+		}
 	}
 	// Keys on disk that no schema allows: the decode dropped them, so the
 	// schema run above never saw them.
@@ -477,6 +516,7 @@ func (s *Spec) ValidateCrossFile() ValidationResult {
 	errors = append(errors, s.checkC8()...)
 	errors = append(errors, s.checkAffectedTestsBase()...)
 	errors = append(errors, s.checkEvidenceTestsPlaceholder()...)
+	errors = append(errors, s.checkMutationTestsPlaceholders()...)
 
 	return ValidationResult{
 		Valid:    len(errors) == 0,
@@ -537,10 +577,49 @@ func EvidenceTestsArgument(command string) int {
 	if err != nil {
 		return -1
 	}
+	return placeholderArgument(argv, EvidenceTestsPlaceholder)
+}
+
+// MutationFilesPlaceholder is the placeholder the mutation command holds
+// exactly once, as an argument of its own, where speca puts one argument per
+// file; the tests go in place of EvidenceTestsPlaceholder.
+const MutationFilesPlaceholder = "{files}"
+
+// checkMutationTestsPlaceholders: a mutation command, split as the gate
+// splits a command, has exactly one argument that is {files} and exactly one
+// that is {tests}, and holds neither anywhere else.
+func (s *Spec) checkMutationTestsPlaceholders() []ValidationEntry {
+	c := s.Tasks.TestCommands.MutationTests
+	if c == nil || *c == "" {
+		return nil
+	}
+	if files, tests := MutationTestsArguments(*c); files >= 0 && tests >= 0 {
+		return nil
+	}
+	return []ValidationEntry{{Category: "integrity", Check: "mutation_tests_placeholder", Artifact: TasksFileName,
+		EntityID: "test_commands.mutation_tests",
+		Message: fmt.Sprintf("test_commands.mutation_tests is %q: %s and %s must each appear exactly once, as an argument of its own, "+
+			"where speca puts one argument per file and one per test identifier", *c, MutationFilesPlaceholder, EvidenceTestsPlaceholder)}}
+}
+
+// MutationTestsArguments are the indexes, in the command split as the gate
+// splits it, of the one argument that is {files} and the one that is {tests},
+// each -1 as EvidenceTestsArgument's is.
+func MutationTestsArguments(command string) (files, tests int) {
+	argv, err := gate.Split(command)
+	if err != nil {
+		return -1, -1
+	}
+	return placeholderArgument(argv, MutationFilesPlaceholder), placeholderArgument(argv, EvidenceTestsPlaceholder)
+}
+
+// placeholderArgument is the index of the one argument that is the
+// placeholder, -1 when there is none or the placeholder is anywhere else too.
+func placeholderArgument(argv []string, placeholder string) int {
 	at, seen := -1, 0
 	for i, a := range argv {
-		seen += strings.Count(a, EvidenceTestsPlaceholder)
-		if a == EvidenceTestsPlaceholder {
+		seen += strings.Count(a, placeholder)
+		if a == placeholder {
 			at = i
 		}
 	}

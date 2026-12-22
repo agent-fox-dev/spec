@@ -107,10 +107,20 @@
         },
         "touched": { "type": "array", "items": { "$ref": "#/$defs/touched_file" }, "maxItems": 200, "description": "The files the task's touches name, each with its hash when the task's evidence was recorded, sorted by path; absent when none was recorded." },
         "forced": { "type": "string", "minLength": 1, "description": "When the task was closed with --force, without the checks of its evidence, RFC 3339; absent for a task closed on its evidence. A move to pending removes it." },
+        "mutation": { "$ref": "#/$defs/mutation_count", "description": "The count of the close's mutation run: the mutants of the lines the task changed. Absent for a task whose close measured none. A move to pending removes it." },
         "started_from": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit HEAD named when speca <package> --task N --begin opened the task: the base its --finish runs the task gate from. Absent for a task not opened with --begin. A move to pending removes it." }
       },
       "required": ["id", "state"],
       "patternProperties": { "^x-": { "description": "An extension key: a team's own metadata, any value, kept by every save. The format gives it no meaning." } },
+      "additionalProperties": false
+    },
+    "mutation_count": {
+      "type": "object",
+      "properties": {
+        "killed": { "type": "integer", "minimum": 0, "description": "The counted mutants the task's tests failed on, or ran out of time on." },
+        "total": { "type": "integer", "minimum": 0, "description": "The mutants counted: those on lines the task changed, the invalid ones left out." }
+      },
+      "required": ["killed", "total"],
       "additionalProperties": false
     },
     "touched_file": {

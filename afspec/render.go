@@ -717,6 +717,9 @@ func renderPlanContext(sb *strings.Builder, t *TasksV3Json) {
 	if t.TestCommands.EvidenceTests != nil && *t.TestCommands.EvidenceTests != "" {
 		sb.WriteString(fmt.Sprintf("- **evidence_tests:** %s\n", code(*t.TestCommands.EvidenceTests)))
 	}
+	if t.TestCommands.MutationTests != nil && *t.TestCommands.MutationTests != "" {
+		sb.WriteString(fmt.Sprintf("- **mutation_tests:** %s\n", code(*t.TestCommands.MutationTests)))
+	}
 	sb.WriteString("\n## Dependencies\n\n")
 	if len(t.Dependencies) == 0 {
 		sb.WriteString("None: this spec depends on no other spec.\n\n")

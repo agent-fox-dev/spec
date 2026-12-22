@@ -81,6 +81,15 @@ type TestCommands struct {
 	// Linter corresponds to the JSON schema field "linter".
 	Linter string `json:"linter" yaml:"linter" mapstructure:"linter"`
 
+	// The command that mutates the files it is given and runs the tests it is given
+	// against each mutant, with the placeholders {files} and {tests} each exactly
+	// once as an argument of its own, which speca replaces with one argument per
+	// file, from the repository's top level, and one per test identifier; it prints
+	// one JSON line per mutant, {"file": <path as given>, "line": <line, from 1>,
+	// "status": killed|survived|timeout|invalid}. Without it, a close measures
+	// nothing.
+	MutationTests *string `json:"mutation_tests,omitempty,omitzero" yaml:"mutation_tests,omitempty" mapstructure:"mutation_tests,omitempty"`
+
 	// SpecTests corresponds to the JSON schema field "spec_tests".
 	SpecTests *string `json:"spec_tests,omitempty,omitzero" yaml:"spec_tests,omitempty" mapstructure:"spec_tests,omitempty"`
 }
