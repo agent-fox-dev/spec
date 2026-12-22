@@ -1,99 +1,44 @@
 # Agent Instructions
 
-## Before You Code
-
-Before making any changes, orient yourself:
-
-Read `.specs/steering.md`, the project's steering directives:
-
 @.specs/steering.md
 
-1. **Read ADRs and errata** in `docs/` for architectural context.
-2. **Check git state:** `git log --oneline -20`, `git status --short --branch`.
+The steering holds the rules for design, tests and documentation. This file
+holds how to work here.
 
-Only read files tracked by git (`git ls-files`): what `.gitignore` excludes
-is private notes and local secrets, not project material.
+## Before you change code
 
-Do not implement anything before completing these steps.
+- Read the ADRs in `docs/adr/` that concern the area, and the errata in
+  `docs/errata/` of the specs it came from (`NN` is the spec number). They
+  hold decisions the code does not show.
+- Find your way with `docs/generated/`: the exported API of every public
+  package. The code is authoritative where they disagree.
+- Read only files git tracks. Ignored files are private notes and secrets.
 
-## Spec-Driven Workflow
+Work from a brief you were handed without repeating these steps.
 
-This project uses spec-driven development. Specifications live in
-`.specs/NN_name/` (numbered by creation order) and contain:
+## Specs
 
-- `prd.md` — product requirements, goals, tech stack, high-level design
-- `requirements.json` — EARS-syntax acceptance criteria, each with its check, execution paths, each with its smoke check, external API contracts
-- `tasks.json` — implementation plan: implement tasks owning criteria, with steps, test commands and cross-spec dependencies; the integration task is derived from it
-- `progress.json` — the state of every task, the integration task included; written by the tools (`speca`), never by hand
-- `architecture.md` — (optional) detailed architecture
+Packages live in `.specs/NN_name/`; finished ones in `.specs/archive/`, for
+reference only. `specification/spec-format-v3.md` defines the format.
 
-`.specs/archive/` holds old specs. Ignore them for coding tasks, except for reference.
+- Read a package with `specr`, and check it and move its tasks with `speca`.
+  Never edit `progress.json`, `spec.md` or an activated package's
+  `requirements.json` and `tasks.json` by hand.
+- Check the signatures in `external_apis` against the installed library.
 
-Cross-reference `external_apis` in `requirements.json` against installed
-libraries — API signatures in specs may be unverified assumptions.
+## Checks
 
-## Quality Commands
+- While working: `go test ./<package> -run <Name>`.
+- Closing a spec's task: `speca <package> --gate task`.
+- Before merging into `main`: `make check`. It must pass.
 
-The baseline is what the spec packages define: every task in a spec's
-`tasks.json` lists its `test_commands`. Run those for the task you are
-working on, and they must pass.
+The tests need no network and no API key.
 
-If the repository has a `Makefile` (or another task runner), look at its
-targets (`make help`, or read it). Where a target such as `check` or `test`
-is more thorough than the `test_commands` — for example `make check` running
-formatting, static analysis and linting on top of the tests — run that target
-instead. Where it is not, stay with the `test_commands`.
+## Git
 
-Before committing, run the most thorough quality suite the repository offers.
-
-## Git Workflow
-
-When implementing a spec or any other feature:
-
-- **Branch from `main`:** `feature/<descriptive-name>`.
-- **Never commit directly** to `main`.
-- **Conventional commits:** `<type>: <description>` (e.g. `feat:`, `fix:`,
-  `refactor:`, `docs:`, `test:`, `chore:`).
-- **Commit discipline:** only commit files relevant to the current change.
-- **Never add `Co-Authored-By` lines.** No AI attribution in commits — ever.
-- **Feature branches are pushed to origin** — push to origin, then merge into main and then switch back to main for the next task.
-
-## Scope Discipline
-
-- Focus on one coherent change per session.
-- Do not include unrelated "while here" fixes.
-- Priority: fix broken behavior before adding new behavior.
-
-## Documentation
-
-- **PRDs** are kept as PRD documents in `.specs/prd/`:
-  `NN-name.prd.json`, with its Markdown render `NN-name.md` beside it, both
-  committed. `NN` is the next free number of that directory. The `af-prd`
-  skill writes them, and `specp` renders and checks them; never edit a
-  render. The Markdown PRDs written before documents stay in `docs/prd/`.
-- **ADRs** live in `docs/adr/NN-imperative-verb-phrase.md`. To choose NN,
-  list existing files, find the max numeric prefix, and use the next number
-  zero-padded to two digits for consistency (three digits once past 99).
-- **Errata** live in `docs/errata/NN_snake_case_topic.md` — for spec
-  divergences. NN is the spec number the erratum relates to (e.g.
-  `28_github_issue_rest_api.md` for spec 28). For project-wide errata not
-  tied to a specific spec, omit the numeric prefix.
-- **Generated API docs** live in `docs/generated` (generated by `make doc` and
-  committed; see the Generated Docs section of `.specs/steering.md`).
-- **Reference docs** live in `docs/`: `api.md`, `cli.md`, `configuration.md`
-  and `architecture.md`. None exists yet; `.specs/steering.md` says when
-  each one is created and updated.
-- **Other docs** live in `docs/{topic}.md`.
-- When you add or change user-facing behavior, public APIs, configuration, or
-  architecture, update the relevant documentation in the same session.
-
-## Session Completion
-
-A session is not complete until:
-
-1. The quality suite (see Quality Commands) passes (no regressions).
-2. Changes are committed with a clear conventional commit message.
-3. The feature branch is pushed to origin and merged into `main`, and `main`
-   is pushed.
-4. `git status` shows a clean working tree.
-5. You provide a brief handoff note summarizing what was done and what remains.
+- Branch from `main` as `feature/<name>`. Never commit to `main` directly.
+- Conventional commits (`feat:`, `fix:`, `docs:`, ...), holding only files of
+  the change. Never add `Co-Authored-By` or any other AI attribution.
+- One coherent change per branch, without unrelated fixes.
+- When done: push the branch, merge it into `main`, push `main` and stay on
+  it with a clean tree. Report what was done and what remains.
