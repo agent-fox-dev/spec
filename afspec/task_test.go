@@ -245,6 +245,26 @@ func TestGetTask_ReturnsACopy(t *testing.T) {
 	}
 }
 
+func TestGetTask_IsThePlansEntryForEveryId(t *testing.T) {
+	for name, spec := range map[string]*Spec{
+		"full": loadFixture(t, fixtureValidSpec),
+		"lite": plan(planTask(1, TaskStateDone, nil), planTask(2, TaskStateInProgress, nil)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			planned := spec.Plan()
+			for _, want := range planned {
+				got, ok := spec.GetTask(want.Id)
+				if !ok || !reflect.DeepEqual(*got, want) {
+					t.Errorf("GetTask(%d) = %+v, %v; want %+v", want.Id, got, ok, want)
+				}
+			}
+			if _, ok := spec.GetTask(planned[len(planned)-1].Id + 1); ok {
+				t.Error("GetTask found a task one past the plan")
+			}
+		})
+	}
+}
+
 // IsReady follows depends_on, an explicit empty list, and the previous-task
 // default.
 func TestIsReady_FollowsDependsOn(t *testing.T) {
