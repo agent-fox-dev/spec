@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,15 +96,42 @@ func mutationCommand(spec *afspec.Spec) string {
 	return valueOf(spec.Tasks.TestCommands.MutationTests)
 }
 
+// measureTasks measures each implement task of closing, whose checks have all
+// passed, when the package names a mutation command: the counts and the
+// warnings go to the plan. A package whose progress the close could not write
+// is refused first, so that a refused close runs no mutation command.
+func (c *call) measureTasks(name string, spec *afspec.Spec, closing []*afspec.PlannedTask, elsewhere map[string]bool, plan *movePlan) *cli.ErrorInfo {
+	if mutationCommand(spec) == "" {
+		return nil
+	}
+	if refusal := lossyWrite(name, spec.Validate().Errors, ""); refusal != nil {
+		return refusal
+	}
+	for _, task := range closing {
+		if task.Kind != afspec.TaskKindImplement {
+			continue
+		}
+		m, refusal := c.measureTask(name, spec, task, elsewhere)
+		if refusal != nil {
+			return refusal
+		}
+		plan.measured = append(plan.measured, m)
+		plan.warnings = append(plan.warnings, m.warnings()...)
+		if m.notRun == "" {
+			setMutation(plan.after, task.Id, &afspec.MutationCount{Killed: m.count.Killed, Total: m.count.Total})
+		}
+	}
+	return nil
+}
+
 // measureTask runs the package's mutation command on the files the task
 // changed since its earliest failing run, with the tests the close just saw
 // pass, and counts the mutants on the lines it changed (ADR 49). A measure
 // that cannot be taken says why and does not stop the close. What does is a
-// file that the command, which mutates it, did not leave as it was: the
-// tests passed on another tree than the one the close would record.
+// work tree that the command, which mutates files, did not leave as it was:
+// the tests passed on another tree than the one the close would record.
 func (c *call) measureTask(name string, spec *afspec.Spec, task *afspec.PlannedTask, elsewhere map[string]bool) (measurement, *cli.ErrorInfo) {
 	m := measurement{task: task.Id}
-	top := c.repoTop()
 	entries := spec.TaskEvidence(task.Id)
 	var tests []string
 	for _, e := range entries {
@@ -117,7 +145,23 @@ func (c *call) measureTask(name string, spec *afspec.Spec, task *afspec.PlannedT
 		m.notRun = "the close ran none of its tests"
 		return m, nil
 	}
-	changed, err := changedSinceFailing(top, spec, task, entries)
+	run, err := earliestFailingRun(entries)
+	if err != nil {
+		m.notRun = err.Error()
+		return m, nil
+	}
+	snap, err := gate.Snap(c.root, ownFiles(spec.Dir)...)
+	if err != nil {
+		m.notRun = err.Error()
+		return m, nil
+	}
+	defer snap.Close()
+	before, err := snap.Files()
+	if err != nil {
+		m.notRun = err.Error()
+		return m, nil
+	}
+	changed, err := changedSinceFailing(snap, before, spec, task, run)
 	switch {
 	case err != nil:
 		m.notRun = err.Error()
@@ -128,18 +172,14 @@ func (c *call) measureTask(name string, spec *afspec.Spec, task *afspec.PlannedT
 	}
 
 	files := make([]string, len(changed))
-	lines := map[string]map[int]bool{}
-	before := map[string]string{}
+	lines, sums := map[string]map[int]bool{}, map[string]string{}
 	for i, f := range changed {
-		files[i], lines[f.path], before[f.path] = f.path, f.lines, fileNow(top, f.path)
+		files[i], lines[f.path], sums[f.path] = f.path, f.lines, fileNow(snap.Top, f.path)
 	}
 	command := mutationCommand(spec)
 	mutants, err := evidence.MutationRunner{Command: command, Dir: c.root, Timeout: c.opts.timeout.value}.Run(files, tests)
-	if left := slices.DeleteFunc(slices.Clone(files), func(f string) bool { return fileNow(top, f) == before[f] }); len(left) > 0 {
-		return m, &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence,
-			Message: fmt.Sprintf("%s: task %d cannot close, so no task was changed: %s changed while the mutation command %q ran, "+
-				"so it may hold a mutant, and it is not the file the tests passed on; put it back as it was, and have the command mutate a copy",
-				name, task.Id, strings.Join(left, ", "), command)}
+	if refusal := c.leftChanged(name, spec, task, before, sums); refusal != nil {
+		return m, refusal
 	}
 	if err != nil {
 		m.notRun = err.Error()
@@ -149,20 +189,64 @@ func (c *call) measureTask(name string, spec *afspec.Spec, task *afspec.PlannedT
 	return m, nil
 }
 
-// changedSinceFailing are the files the task touches that are not as they
-// were in the tree of its earliest failing run, in path order, less the files
-// its entries name as their tests', the package's own files speca writes, and
-// a file that is gone. The tree is rebuilt in a temporary directory, removed
-// however it ends; an error says why it cannot be.
-func changedSinceFailing(top string, spec *afspec.Spec, task *afspec.PlannedTask, entries []afspec.EvidenceEntry) ([]changedFile, error) {
-	run, err := earliestFailingRun(entries)
-	if err != nil {
-		return nil, err
+// maxLeft is how many of the files a mutation command left changed a refusal
+// names.
+const maxLeft = 10
+
+// leftChanged refuses the close when the work tree is not as it was before
+// the mutation command ran: before are its files then, and sums the hashes of
+// those the command was given, which git may ignore.
+func (c *call) leftChanged(name string, spec *afspec.Spec, task *afspec.PlannedTask, before map[string]gate.TreeFile, sums map[string]string) *cli.ErrorInfo {
+	refusal := func(what string) *cli.ErrorInfo {
+		return &cli.ErrorInfo{Stage: "evidence", Category: envelope.CategoryEvidence, Message: fmt.Sprintf(
+			"%s: task %d cannot close, so no task was changed: %s after the mutation command %q ran, so the tree may hold a mutant, "+
+				"and it is not the tree the tests passed on; put it back as it was, and have the command work on a copy or in an ignored directory",
+			name, task.Id, what, mutationCommand(spec))}
 	}
-	if fault := rebuildable(top, spec, run); fault != "" {
+	snap, err := gate.Snap(c.root, ownFiles(spec.Dir)...)
+	if err != nil {
+		return refusal(fmt.Sprintf("the work tree could not be read (%v)", err))
+	}
+	defer snap.Close()
+	after, err := snap.Files()
+	if err != nil {
+		return refusal(fmt.Sprintf("the work tree could not be read (%v)", err))
+	}
+	left := map[string]bool{}
+	for path, f := range before {
+		left[path] = after[path] != f
+	}
+	for path := range after {
+		if _, ok := before[path]; !ok {
+			left[path] = true
+		}
+	}
+	for path, sum := range sums {
+		left[path] = left[path] || fileNow(snap.Top, path) != sum
+	}
+	maps.DeleteFunc(left, func(_ string, changed bool) bool { return !changed })
+	if len(left) == 0 {
+		return nil
+	}
+	named := slices.Sorted(maps.Keys(left))
+	more := ""
+	if n := len(named) - maxLeft; n > 0 {
+		named, more = named[:maxLeft], fmt.Sprintf(" and %d more", n)
+	}
+	return refusal(strings.Join(named, ", ") + more + " changed")
+}
+
+// changedSinceFailing are the files the task touches that are not as they
+// were in the tree of run, in path order, less the files its entries name as
+// their tests', the package's own files speca writes, and a file that is
+// gone. now are the files of snap, the work tree; both sides are compared as
+// git stores them. A file the tree of run does not hold is changed on every
+// line. An error says why that tree cannot be had.
+func changedSinceFailing(snap *gate.Snapshot, now map[string]gate.TreeFile, spec *afspec.Spec, task *afspec.PlannedTask, run *failingRun) ([]changedFile, error) {
+	if fault := rebuildable(snap.Top, spec, run); fault != "" {
 		return nil, errors.New(fault)
 	}
-	touched, n, err := touchedFiles(top, task.Touches)
+	touched, n, err := touchedFiles(snap.Top, task.Touches)
 	switch {
 	case err != nil:
 		return nil, err
@@ -173,14 +257,21 @@ func changedSinceFailing(top string, spec *afspec.Spec, task *afspec.PlannedTask
 	if err != nil {
 		return nil, err
 	}
-	touched = slices.DeleteFunc(touched, func(f afspec.TouchedFile) bool {
-		return f.Sha256 == nil || f.Path == own+afspec.ProgressFileName || strings.HasPrefix(f.Path, own+redDir+"/") ||
-			slices.ContainsFunc(entries, func(e afspec.EvidenceEntry) bool {
-				return slices.ContainsFunc(e.Files, func(named afspec.EvidenceFile) bool { return named.Path == f.Path })
-			})
-	})
-	if len(touched) == 0 {
-		return nil, nil
+	skip := map[string]bool{own + afspec.ProgressFileName: true}
+	for _, e := range spec.TaskEvidence(task.Id) {
+		for _, f := range e.Files {
+			skip[f.Path] = true
+		}
+	}
+	patch := ""
+	if run.patch != "" {
+		if patch, err = filepath.Abs(patchPath(spec, run.patch)); err != nil {
+			return nil, err
+		}
+	}
+	then, err := snap.FilesAt(run.commit, patch)
+	if err != nil {
+		return nil, fmt.Errorf("the tree of its failing run on %s cannot be rebuilt: %w", run.commit, err)
 	}
 
 	tmp, err := os.MkdirTemp("", "speca-mutation-")
@@ -188,25 +279,45 @@ func changedSinceFailing(top string, spec *afspec.Spec, task *afspec.PlannedTask
 		return nil, err
 	}
 	defer gate.RemoveAll(tmp)
-	if err := rebuildTree(top, spec, run, tmp); err != nil {
-		return nil, fmt.Errorf("the tree of its failing run on %s cannot be rebuilt: %w", run.commit, err)
-	}
 	var changed []changedFile
 	for _, f := range touched {
-		before := filepath.Join(tmp, filepath.FromSlash(f.Path))
-		switch fileNow(tmp, f.Path) {
-		case *f.Sha256:
+		if f.Sha256 == nil || skip[f.Path] || strings.HasPrefix(f.Path, own+redDir+"/") {
 			continue
-		case "":
-			before = ""
 		}
-		lines, err := changedLines(before, filepath.Join(top, filepath.FromSlash(f.Path)))
+		was, held := then[f.Path]
+		is, tracked := now[f.Path]
+		if held && tracked && was.ID == is.ID {
+			continue
+		}
+		before, after := "", filepath.Join(snap.Top, filepath.FromSlash(f.Path))
+		if held {
+			before = filepath.Join(tmp, "before")
+			if err := writeContent(snap, was, before); err != nil {
+				return nil, err
+			}
+			if tracked {
+				after = filepath.Join(tmp, "after")
+				if err := writeContent(snap, is, after); err != nil {
+					return nil, err
+				}
+			}
+		}
+		lines, err := changedLines(before, after)
 		if err != nil {
 			return nil, fmt.Errorf("the lines changed in %s cannot be read: %w", f.Path, err)
 		}
 		changed = append(changed, changedFile{f.Path, lines})
 	}
 	return changed, nil
+}
+
+// writeContent writes the content of f, a file of snap, to path.
+func writeContent(snap *gate.Snapshot, f gate.TreeFile, path string) error {
+	b, err := snap.Content(f)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
 }
 
 // earliestFailingRun is the first of the failing runs the entries record, by
@@ -221,7 +332,10 @@ func earliestFailingRun(entries []afspec.EvidenceEntry) (*failingRun, error) {
 			if t.Failed == nil {
 				continue
 			}
-			when, _ := time.Parse(time.RFC3339, t.Failed.At)
+			when, err := time.Parse(time.RFC3339, t.Failed.At)
+			if err != nil {
+				return nil, fmt.Errorf("the time of the failing run of %s cannot be read: %w", t.Test, err)
+			}
 			if first == nil || when.Before(at) {
 				first, test, at = t.Failed, t.Test, when
 			}
@@ -250,7 +364,7 @@ func changedLines(before, after string) (map[int]bool, error) {
 	cmd := exec.Command("git", "-c", "core.attributesFile="+os.DevNull, "diff", "--no-index", "--unified=0", "--inter-hunk-context=0",
 		"--text", "--no-ext-diff", "--no-textconv", "--no-color", "--", before, after)
 	cmd.Dir = os.TempDir()
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "GIT_DIFF_OPTS=", "GIT_OPTIONAL_LOCKS=0")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

@@ -50,10 +50,15 @@ module takes longer than a close should.
   could observe, and no tool can tell which. A refusal would be answered with
   tests written for the tool, or with `--force`, which drops the other checks
   as well.
-- **A file the command did not put back refuses the close.** `speca` compares
-  each file it gave the command before and after. A tool that mutates in
-  place and is ended at the timeout leaves a mutant behind, and `--finish`
-  would commit it as the task's work.
+- **The two trees are compared as git stores them.** The failing run's patch
+  is applied to its commit in a temporary index, and the work tree is read as
+  the gate reads one. A repository that converts line endings would otherwise
+  show every line of every file as changed.
+- **A work tree the command changed refuses the close.** `speca` reads the
+  tree before and after the run, ignored files left out. A tool that mutates in
+  place and is ended at the timeout leaves a mutant behind, and one that
+  writes its output into the repository leaves files the tests never ran
+  with. `--finish` would commit either as the task's work.
 
 ## Consequences
 
@@ -61,6 +66,10 @@ module takes longer than a close should.
   report shows it, and a move to `pending` removes it with the evidence.
 - A close takes as long as the mutation command does. A project that finds it
   too long mutates only the files it is given, or raises `--timeout`.
-- The command should mutate a copy of the tree. One that works in place must
-  restore every file, also when it is ended.
+- The command should mutate a copy of the tree and write its output to an
+  ignored directory. One that works in place must restore every file, also
+  when it is ended.
+- Interrupting `speca` does not end the command, which runs in a process group
+  of its own, as the evidence and the gate commands do. A tool that works in
+  place can then still be changing files.
 - A package without `mutation_tests` closes as before.

@@ -97,15 +97,19 @@ func (c *call) applyMoves(dir, name string, spec *afspec.Spec, moves movePlan) (
 		// overrides. The other artifacts are not written by a task move, so
 		// their keys are safe.
 		v := validity
-		switch unknown := progressUnknownKeys(v.Errors); {
-		case len(unknown) > 0 && !c.opts.force:
-			return c.refused(dir, spec, &cli.ErrorInfo{Stage: "validate", Category: envelope.CategoryInvalidSpec,
-				Message: fmt.Sprintf("%s holds keys the schema does not allow, and a save would delete them: %s; "+
-					"remove them yourself, or give --force to write over them", name, strings.Join(unknown, ", "))})
-		case len(unknown) > 0:
+		if refusal := lossyWrite(name, v.Errors, ", or give --force to write over it"); refusal != nil && !c.opts.force {
+			return c.refused(dir, spec, refusal)
+		}
+		unknown, missing := progressUnknownKeys(v.Errors), missingCounts(v.Errors)
+		if len(unknown) > 0 {
 			warnings = append(warnings, plannedWarning{cli.WarnSpecInvalid, "high", fmt.Sprintf(
 				"the package holds keys the schema does not allow, and this write deletes them: %s", strings.Join(unknown, ", "))})
-		case !v.Valid:
+		}
+		if len(missing) > 0 {
+			warnings = append(warnings, plannedWarning{cli.WarnSpecInvalid, "high", fmt.Sprintf(
+				"progress.json lacks a count of a mutation, and this write stores 0 for it, unless its task moves to pending: %s", strings.Join(missing, ", "))})
+		}
+		if len(unknown)+len(missing) == 0 && !v.Valid {
 			warnings = append(warnings, plannedWarning{cli.WarnSpecInvalid, "low", fmt.Sprintf(
 				"the package does not validate (%d errors: %s); the change went ahead", len(v.Errors), strings.Join(specpkg.Rules(v.Errors), ", "))})
 		}
@@ -336,6 +340,37 @@ func unknownKeys(entries []afspec.ValidationEntry) []string {
 // task move writes.
 func progressUnknownKeys(entries []afspec.ValidationEntry) []string {
 	return unknownKeysOf(entries, afspec.ProgressFileName)
+}
+
+// lossyWrite is the refusal of a write of progress.json that would lose what
+// the file holds, given the package's errors, or nil: keys its schema lacks,
+// which the write deletes, and a mutation without one of its counts, which
+// the write would store as 0. orElse ends the message with what the calling
+// form offers beside a repair by hand, "" for nothing.
+func lossyWrite(name string, entries []afspec.ValidationEntry, orElse string) *cli.ErrorInfo {
+	var message string
+	unknown, missing := progressUnknownKeys(entries), missingCounts(entries)
+	switch {
+	case len(unknown) > 0:
+		message = fmt.Sprintf("%s holds keys the schema does not allow, and a save would delete them: %s; remove them yourself", name, strings.Join(unknown, ", "))
+	case len(missing) > 0:
+		message = fmt.Sprintf("%s lacks a count of a mutation in progress.json, and a save would store 0 for it: %s; put the count back", name, strings.Join(missing, ", "))
+	default:
+		return nil
+	}
+	return &cli.ErrorInfo{Stage: "validate", Category: envelope.CategoryInvalidSpec, Message: message + orElse}
+}
+
+// missingCounts are the errors of the mutations of progress.json that lack
+// one of their counts.
+func missingCounts(entries []afspec.ValidationEntry) []string {
+	var out []string
+	for _, e := range entries {
+		if e.Artifact == afspec.ProgressFileName && e.Keyword == "/required" && strings.HasSuffix(e.Path, "/mutation") {
+			out = append(out, e.Message)
+		}
+	}
+	return out
 }
 
 // unknownKeysOf is unknownKeys for the artifact named, or for all of them when

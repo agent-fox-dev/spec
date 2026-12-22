@@ -1,7 +1,6 @@
 package evidence
 
 import (
-	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -101,15 +100,13 @@ func (r MutationRunner) Run(files, tests []string) ([]Mutant, error) {
 // is one of the four. Every other line is ignored.
 func parseMutants(stdout []byte, files []string) []Mutant {
 	var out []Mutant
-	sc := bufio.NewScanner(bytes.NewReader(stdout))
-	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	for sc.Scan() {
+	for line := range bytes.Lines(stdout) {
 		var m struct {
 			File   string       `json:"file"`
 			Line   int          `json:"line"`
 			Status MutantStatus `json:"status"`
 		}
-		if json.Unmarshal(sc.Bytes(), &m) != nil || m.Line < 1 || !slices.Contains(files, m.File) {
+		if json.Unmarshal(line, &m) != nil || m.Line < 1 || !slices.Contains(files, m.File) {
 			continue
 		}
 		switch m.Status {

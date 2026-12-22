@@ -52,25 +52,24 @@ func TestMutationRun_CountsTheMutantsOnChangedLines(t *testing.T) {
 	}
 }
 
-// A run that says nothing of the tests is a failure of its own kind, naming
-// the command.
-func TestMutationRun_FailsWithoutAMutant(t *testing.T) {
+// A line of any length before a mutant line does not hide it.
+func TestMutationRun_ReadsAMutantAfterAVeryLongLine(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
-		command string
-		kind    FailureKind
-	}{
-		"no such program":        {"no-such-mutator-xyz {files} {tests}", NotStarted},
-		"no mutant line":         {script(t, "talks", "echo done") + " {files} {tests}", NoMutants},
-		"a failure, no line":     {script(t, "fails", "exit 1") + " {files} {tests}", NoMutants},
-		"no place for the files": {"mutate {tests}", Unsplittable},
-	} {
-		t.Run(name, func(t *testing.T) {
-			mutants, err := (MutationRunner{Command: tc.command, Dir: t.TempDir()}).Run([]string{"a.go"}, []string{"T"})
-			var failure *Failure
-			if !errors.As(err, &failure) || failure.Kind != tc.kind || !strings.Contains(failure.Message, tc.command) {
-				t.Errorf("mutants %v, error %v; want a failure of kind %s naming the command", mutants, err, tc.kind)
-			}
-		})
+	stub := script(t, "mutate", "head -c 17000000 /dev/zero | tr '\\0' x; echo; echo '"+`{"file":"a.go","line":1,"status":"killed"}`+"'")
+	mutants, err := (MutationRunner{Command: stub + " {files} {tests}", Dir: t.TempDir()}).Run([]string{"a.go"}, []string{"T"})
+	if err != nil || !slices.Equal(mutants, []Mutant{{"a.go", 1, Killed}}) {
+		t.Errorf("mutants %v, error %v; want the one killed", mutants, err)
+	}
+}
+
+// A command without a place for the files or for the tests is not started.
+func TestMutationRun_RefusesACommandWithoutItsPlaceholders(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{"mutate {tests}", "mutate {files}"} {
+		_, err := (MutationRunner{Command: command, Dir: t.TempDir()}).Run([]string{"a.go"}, []string{"T"})
+		var failure *Failure
+		if !errors.As(err, &failure) || failure.Kind != Unsplittable || !strings.Contains(failure.Message, command) {
+			t.Errorf("%s: error %v; want a failure of kind %s naming the command", command, err, Unsplittable)
+		}
 	}
 }

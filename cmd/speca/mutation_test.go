@@ -45,3 +45,19 @@ func TestChangedLines_AreTheAddedAndReplacedLines(t *testing.T) {
 		})
 	}
 }
+
+// The caller's git environment does not widen the changed lines.
+func TestChangedLines_IgnoreTheCallersDiffOptions(t *testing.T) {
+	t.Setenv("GIT_DIFF_OPTS", "--unified=3")
+	dir := t.TempDir()
+	before, after := filepath.Join(dir, "before"), filepath.Join(dir, "after")
+	writeFile(t, before, "a\nb\nc\nd\ne\n")
+	writeFile(t, after, "a\nb\nC\nd\ne\n")
+	got, err := changedLines(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := slices.Sorted(maps.Keys(got)); !slices.Equal(lines, []int{3}) {
+		t.Errorf("changed lines %v; want 3 alone", lines)
+	}
+}

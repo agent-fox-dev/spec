@@ -757,8 +757,14 @@ func endedAll(t *testing.T, pids string) {
 // it again with that contract.
 func (r *evidenceRepo) setCommand(t *testing.T, command *string) {
 	t.Helper()
+	r.reactivate(t, func(spec *afspec.Spec) { spec.Tasks.TestCommands.EvidenceTests = command })
+}
+
+// reactivate activates the package again with the edit made to its contract.
+func (r *evidenceRepo) reactivate(t *testing.T, edit func(spec *afspec.Spec)) {
+	t.Helper()
 	spec := loadSpec(t, r.dir)
-	spec.Tasks.TestCommands.EvidenceTests = command
+	edit(spec)
 	spec.ContractHash, _ = spec.ComputeContractHash()
 	asActivatedNow(spec)
 	if err := spec.Save(r.dir); err != nil {
