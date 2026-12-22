@@ -162,9 +162,11 @@ Before reading any code in depth, check what would make the run pointless:
   after the package was activated; the library refuses every write to such a
   package, so no task state could be recorded, and whether the new intent is a
   new package is the owner's question. Report it and stop.
-- Every id in `result.depends_on` names a package that is sealed or whose
-  last task is `done`: run `speca <id>` for each and read its `status` and
-  the `state` of its last task. One that is not stops you here; ask.
+- Every id in `result.depends_on` names a package that is sealed, archived
+  or whose last task is `done`: run `speca <id>` for each and read its
+  `status` and the `state` of its last task. An archived package has landed:
+  `speca` refuses its bare id and names its path under `archive/`, which is
+  the answer. One that is none of these stops you here; ask.
 - The package can take the state changes the run will make. Run the first one
   as a dry run: `speca <package> --task <N> --state in_progress --dry-run` for
   a `next_task` N that is `pending`, or `--state done` for one already
