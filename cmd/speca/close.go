@@ -99,6 +99,7 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 				return "", refusal
 			}
 			plan.measured = append(plan.measured, m)
+			plan.warnings = append(plan.warnings, m.warnings()...)
 			if m.notRun == "" {
 				setMutation(plan.after, task.Id, &afspec.MutationCount{Killed: m.count.Killed, Total: m.count.Total})
 			}

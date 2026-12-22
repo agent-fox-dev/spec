@@ -40,6 +40,36 @@ func (m measurement) survivors() []envelope.SourceLine {
 	return out
 }
 
+// low says whether the tests killed few enough of enough mutants to warn of:
+// under 60 % of 5 or more (ADR 49).
+func (m measurement) low() bool {
+	return m.count.Total >= 5 && m.count.Killed*5 < m.count.Total*3
+}
+
+// warnings are what the close says of the measure: that it was not taken, or
+// that it is low.
+func (m measurement) warnings() []plannedWarning {
+	switch {
+	case m.notRun != "":
+		return []plannedWarning{{cli.WarnEvidenceMutationNotRun, "low", fmt.Sprintf(
+			"task %d closes with no measure of how many mutants of its change its tests kill: %s", m.task, m.notRun)}}
+	case m.low():
+		listed := m.survivors()
+		at := make([]string, len(listed))
+		for i, s := range listed {
+			at[i] = fmt.Sprintf("%s:%d", s.File, s.Line)
+		}
+		which := "no test noticed those at"
+		if n := len(m.count.Survivors); n > len(listed) {
+			which = fmt.Sprintf("no test noticed %d, the first %d of them at", n, len(listed))
+		}
+		return []plannedWarning{{cli.WarnEvidenceMutationLow, "medium", fmt.Sprintf(
+			"task %d closes with %d/%d mutants of the lines it changed killed by its tests, under 60 %%: %s %s",
+			m.task, m.count.Killed, m.count.Total, which, strings.Join(at, ", "))}}
+	}
+	return nil
+}
+
 // mutationsOf are the tasks whose measure was taken, as the result lists
 // them.
 func mutationsOf(measured []measurement) []envelope.TaskMutation {

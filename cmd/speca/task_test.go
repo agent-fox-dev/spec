@@ -2799,3 +2799,153 @@ func TestTask_ADryRunCloseMeasuresAndStoresNothing(t *testing.T) {
 		t.Error("the dry run wrote to the package")
 	}
 }
+
+// A close whose tests killed under 60 % of 5 mutants or more is warned of
+// with the places of the survivors, and is not refused.
+func TestTask_WarnsWhenTheTestsKillFewMutants(t *testing.T) {
+	t.Parallel()
+	const calc = "calc/calc.go"
+	for _, tc := range []struct {
+		killed, total int
+		warns         bool
+	}{
+		{59, 100, true},
+		{60, 100, false},
+		{61, 100, false},
+		{2, 5, true},
+		{3, 5, false},
+		{0, 4, false},
+	} {
+		t.Run(fmt.Sprintf("%d of %d", tc.killed, tc.total), func(t *testing.T) {
+			t.Parallel()
+			m := newMutationRepo(t, "calc/")
+			m.changesLines(t, tc.total)
+			m.prints(t, mutantsOn(calc, 1, tc.killed, "killed"), mutantsOn(calc, tc.killed+1, tc.total, "survived"))
+			env := m.closes(t)
+			if !tc.warns {
+				if ws := warningsOf(env, "evidence_mutation_low"); len(ws) != 0 {
+					t.Errorf("warnings %+v; want no evidence_mutation_low", ws)
+				}
+				return
+			}
+			w := oneWarning(t, env, "evidence_mutation_low", "medium")
+			want := []string{"task 1", fmt.Sprintf("%d/%d", tc.killed, tc.total)}
+			for line := tc.killed + 1; line <= min(tc.total, tc.killed+20); line++ {
+				want = append(want, fmt.Sprintf("%s:%d", calc, line))
+			}
+			saysAll(t, nil, w.Message, want...)
+			if over := fmt.Sprintf("%s:%d", calc, tc.killed+21); strings.Contains(w.Message, over) {
+				t.Errorf("message %q names %s; want the 20 survivors of the result", w.Message, over)
+			}
+		})
+	}
+}
+
+// notMeasured closes task 1 and holds the close to what one without a
+// measure leaves: the task done, no count stored or listed, and one low
+// warning that says why.
+func (m *mutationRepo) notMeasured(t *testing.T, extra []string, why ...string) {
+	t.Helper()
+	m.pass(t)
+	env, got := m.moveRaw(t, "1", "done", extra...)
+	if !env.OK || onDisk(t, m.dir)[1] != "done" {
+		t.Fatalf("error %+v, task 1 is %s; want it done", env.Error, onDisk(t, m.dir)[1])
+	}
+	if stored := m.storedMutation(t, 1); got != nil || stored != "" {
+		t.Errorf("result %+v, stored %q; want no mutation", got, stored)
+	}
+	saysAll(t, extra, oneWarning(t, env, "evidence_mutation_not_run", "low").Message, append(why, "task 1")...)
+}
+
+// A mutation command that times out, cannot start or reports no mutant
+// leaves the task closed and not measured, and none of its processes running.
+func TestTask_ClosesWithoutTheMeasureOfACommandThatFails(t *testing.T) {
+	t.Parallel()
+	pids := filepath.Join(t.TempDir(), "pids")
+	for name, tc := range map[string]struct {
+		command string
+		extra   []string
+		why     string
+		started string
+	}{
+		"past the timeout":           {executable(t, "slow", "sleep 60 & echo $$ $! > '"+pids+"'; wait"), []string{"--timeout", "2s"}, "timed out: it was still running after 2s", pids},
+		"no such program":            {"no-such-mutator-xyz", nil, "could not start", ""},
+		"no mutant line":             {executable(t, "talks", "echo done"), nil, "printed no mutant line", ""},
+		"nothing printed, a failure": {executable(t, "fails", "exit 1"), nil, "printed no mutant line", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMutationRepo(t, "calc/")
+			command := tc.command + " {files} {tests}"
+			m.reactivate(t, func(spec *afspec.Spec) { spec.Tasks.TestCommands.MutationTests = &command })
+			m.changesLines(t, 3)
+			m.notMeasured(t, tc.extra, tc.command, tc.why)
+			if tc.started != "" {
+				endedAll(t, tc.started)
+			}
+		})
+	}
+}
+
+// Where nothing shows what the task changed, the mutation command is not
+// started, and the task closes without a measure.
+func TestTask_ClosesWithoutAMeasureWhereTheChangeIsUnknown(t *testing.T) {
+	t.Parallel()
+	record := func(t *testing.T, m *mutationRepo) { m.changesLines(t, 3) }
+	failedRuns := func(edit func(failed map[string]any)) func(t *testing.T, m *mutationRepo) {
+		return func(t *testing.T, m *mutationRepo) {
+			record(t, m)
+			m.editFailingRuns(t, 1, edit)
+		}
+	}
+	for name, tc := range map[string]struct {
+		touches []string
+		arrange func(t *testing.T, m *mutationRepo)
+		why     string
+	}{
+		"no file changed outside the tests": {[]string{"calc/doc.go"}, func(t *testing.T, m *mutationRepo) {
+			entries := calcEntries()
+			for i := range entries {
+				entries[i].Files = nil
+			}
+			m.write(t, "calc/doc.go", "doc\n")
+			m.recordAll(t, entries...)
+			m.write(t, "calc/calc.go", "fixed\n")
+		}, "no file changed outside its tests"},
+		"every entry exempt from a failing run": {[]string{"calc/"}, func(t *testing.T, m *mutationRepo) {
+			entries := calcEntries()
+			for i := range entries {
+				entries[i].NoRed = "it holds already"
+			}
+			m.pass(t)
+			if env, code := m.record(t, 1, m.file(t, entries...)); code != cli.ExitOK {
+				t.Fatal(env.Error)
+			}
+			m.write(t, "calc/calc.go", "fixed\n")
+		}, "no failing run with a commit"},
+		"a commit the repository does not hold": {[]string{"calc/"}, failedRuns(func(failed map[string]any) {
+			failed["commit"] = strings.Repeat("ab", 20)
+		}), "is not in the repository"},
+		"a patch that is gone": {[]string{"calc/"}, func(t *testing.T, m *mutationRepo) {
+			record(t, m)
+			if err := os.RemoveAll(filepath.Join(m.dir, "red")); err != nil {
+				t.Fatal(err)
+			}
+		}, "is missing"},
+		"a patch that was not stored": {[]string{"calc/"}, failedRuns(func(failed map[string]any) {
+			delete(failed, "patch")
+			failed["patch_not_stored"] = true
+		}), "was not stored"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMutationRepo(t, tc.touches...)
+			m.prints(t, mutantsOn("calc/calc.go", 1, 3, "killed"))
+			tc.arrange(t, m)
+			m.notMeasured(t, nil, tc.why)
+			if _, argv := m.calledWith(t); argv != nil {
+				t.Errorf("the mutation command received %q; want it not started", argv)
+			}
+		})
+	}
+}

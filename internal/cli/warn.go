@@ -58,6 +58,8 @@ const (
 	WarnEvidenceTouchesUnhashed  = envelope.WarnEvidenceTouchesUnhashed
 	WarnEvidenceNoTree           = envelope.WarnEvidenceNoTree
 	WarnTaskEvidenceForced       = envelope.WarnTaskEvidenceForced
+	WarnEvidenceMutationLow      = envelope.WarnEvidenceMutationLow
+	WarnEvidenceMutationNotRun   = envelope.WarnEvidenceMutationNotRun
 )
 
 // warnStages is the one place a code's stage is decided.
@@ -111,6 +113,8 @@ var warnStages = map[WarnCode]string{
 	WarnEvidenceTouchesUnhashed:  "task",
 	WarnEvidenceNoTree:           "task",
 	WarnTaskEvidenceForced:       "task",
+	WarnEvidenceMutationLow:      "task",
+	WarnEvidenceMutationNotRun:   "task",
 }
 
 // WarnStage returns the stage a code is recorded against, and whether the

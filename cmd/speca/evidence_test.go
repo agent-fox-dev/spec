@@ -223,6 +223,12 @@ const longAgo = "2000-01-01T00:00:00Z"
 // longAgo.
 func (r *evidenceRepo) ageFailingRuns(t *testing.T, id int) {
 	t.Helper()
+	r.editFailingRuns(t, id, func(failed map[string]any) { failed["at"] = longAgo })
+}
+
+// editFailingRuns edits every failing run of the task in progress.json.
+func (r *evidenceRepo) editFailingRuns(t *testing.T, id int, edit func(failed map[string]any)) {
+	t.Helper()
 	editJSON(t, filepath.Join(r.dir, afspec.ProgressFileName), func(m map[string]any) {
 		for _, raw := range m["tasks"].([]any) {
 			task := raw.(map[string]any)
@@ -233,7 +239,7 @@ func (r *evidenceRepo) ageFailingRuns(t *testing.T, id int) {
 			for _, e := range list {
 				for _, test := range e.(map[string]any)["tests"].([]any) {
 					if failed, ok := test.(map[string]any)["failed"].(map[string]any); ok {
-						failed["at"] = longAgo
+						edit(failed)
 					}
 				}
 			}
@@ -720,6 +726,13 @@ func TestEvidence_EndsACommandAndItsProcessesAtTheTimeout(t *testing.T) {
 	if e.Category != "evidence" || !strings.Contains(e.Message, "timed out") {
 		t.Errorf("error %+v; want category evidence, saying it timed out", e)
 	}
+	endedAll(t, pids)
+}
+
+// endedAll fails the test when a process whose id the file holds is still
+// running, and ends it.
+func endedAll(t *testing.T, pids string) {
+	t.Helper()
 	b, err := os.ReadFile(pids)
 	if err != nil {
 		t.Fatal(err)
