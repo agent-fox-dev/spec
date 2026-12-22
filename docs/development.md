@@ -116,12 +116,11 @@ and no API key: the command's tests run against a scripted model.
 
 ## Working on the repository
 
-The rules every coding session follows — reading order, the spec-driven
-workflow, conventional commits, what a finished session looks like — are in
-[AGENTS.md](../AGENTS.md). The project-level directives the skills and the
-`spec` command read are in `.specs/steering.md`. Decisions are recorded as
-ADRs under [adr/](adr/), and every divergence between a spec and its
-implementation as an erratum under [errata/](errata/).
+How to work here (orientation, specs, checks, git) is in
+[AGENTS.md](../AGENTS.md). The rules for design, tests and documentation,
+which the skills and the `spec` command read too, are in
+`.specs/steering.md`. Decisions, and divergences from a spec, are recorded as
+ADRs under [adr/](adr/); [errata/](errata/) holds the older divergences.
 
 Project-agnostic versions of `AGENTS.md` and `.specs/steering.md`, to paste
-into a new project as a starting point, are in [templates/](templates/README.md).
+into a new project as a starting point, are in [templates/](templates/).
