@@ -451,6 +451,9 @@ func (r *run) loop() int {
 		if stop != nil {
 			return r.stop(stop)
 		}
+		if stop := r.fileOwedAtStart(); stop != nil {
+			return r.stop(stop)
+		}
 		if stop := r.recheckLabels(); stop != nil {
 			return r.stop(stop)
 		}
@@ -623,7 +626,7 @@ func stopStage(reason string) string {
 	if strings.HasPrefix(reason, reasonSessionError) || strings.HasPrefix(reason, reasonAPIError) {
 		return "session"
 	}
-	if strings.HasPrefix(reason, "serious defects:") {
+	if strings.HasPrefix(reason, "serious defects:") || strings.HasPrefix(reason, reasonIssuesOwed) {
 		return "forge"
 	}
 	for _, rule := range []string{ruleIncompleteLabels, ruleAwaitsFinished, ruleAdoptionUnsettled, ruleDeviationAccepted, ruleDeviationRejected, "reconcile:"} {
@@ -741,7 +744,7 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 		ClaudeSessionID: st.sessionID}
 	line.withEvidence(check)
 	short := ""
-	var labelErr error
+	var labelErr, issuesErr error
 	var serious []StopIssue
 	switch reason {
 	case "":
@@ -749,8 +752,15 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 			line.Gate, line.OpenItems = t.Gate, t.OpenItems
 			short = trailerSummary(t)
 		}
-		serious, labelErr = r.afterLanding(next.Dir)
-		line.Issues = serious
+		// The open items are owed their issues from the moment the package
+		// landed: kept in the state, they survive a forge that refuses.
+		merge, _ := gitOutput(r.root, "rev-parse", "HEAD")
+		r.state.OwedIssues = append(r.state.OwedIssues, owedItems(st, merge)...)
+		r.saveState()
+		if issuesErr = r.fileOwed(); issuesErr == nil {
+			serious, labelErr = r.afterLanding(next.Dir)
+			line.Issues = serious
+		}
 	case reasonStalled:
 		line.Outcome = outcomeStalled
 	default:
@@ -775,6 +785,14 @@ func (r *run) implement(next *afspec.NextPackage, before string) *Stopped {
 	if median, slow := slowerThanUsual(earlier, line.WallMinutes); slow {
 		fmt.Fprintf(r.stderr, "%s: warning: %s took %.1f min, more than twice the median of %.1f min of the packages landed before it\n",
 			tool, subject, line.WallMinutes, median)
+	}
+	if issuesErr != nil {
+		// The label rules wait for the issues they judge.
+		r.state.LabelCheck = next.Dir
+		r.saveState()
+		reason := owedReason(r, issuesErr)
+		fmt.Fprintf(r.stderr, "%s: %s: %s\n", tool, step, reason)
+		return &Stopped{Step: step, Kind: kindImplement, Subject: subject, Reason: reason}
 	}
 	if labelErr != nil {
 		reason := labelErr.Error()

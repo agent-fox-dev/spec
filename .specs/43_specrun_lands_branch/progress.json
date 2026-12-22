@@ -3,7 +3,7 @@
   "spec_id": "43",
   "spec_name": "specrun_lands_branch",
   "schema_version": 3,
-  "updated_at": "2026-12-22T02:59:51Z",
+  "updated_at": "2026-12-22T03:09:34Z",
   "activation": {
     "profile": "full",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -639,7 +639,107 @@
     },
     {
       "id": 3,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "REQ-4.1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestIssues_OpenOneIssuePerOpenItemOfALanding",
+              "failed": {
+                "at": "2026-12-22T03:04:26Z",
+                "tree": "9bd940c60d6594b83d208c2ee27e802542213c86",
+                "commit": "36afd3ffc09b56e0a9d96cbb583c5c00dab10df6",
+                "patch": "e74b737f94b36c95bd80d6b09e130046e9fdc79c32ffaec00090a932f30ff97f"
+              },
+              "passed": {
+                "at": "2026-12-22T03:09:31Z",
+                "tree": "2d0b0a96f284e3de30045f9c75beb32d5fff127c"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/issues_test.go",
+              "red": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.2",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestIssues_OpenNoSecondIssueForAnItemFiledAlready",
+              "failed": {
+                "at": "2026-12-22T03:04:26Z",
+                "tree": "9bd940c60d6594b83d208c2ee27e802542213c86",
+                "commit": "36afd3ffc09b56e0a9d96cbb583c5c00dab10df6",
+                "patch": "e74b737f94b36c95bd80d6b09e130046e9fdc79c32ffaec00090a932f30ff97f"
+              },
+              "passed": {
+                "at": "2026-12-22T03:09:31Z",
+                "tree": "2d0b0a96f284e3de30045f9c75beb32d5fff127c"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/issues_test.go",
+              "red": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+            }
+          ]
+        },
+        {
+          "covers": "REQ-4.3",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestIssues_OpenAtTheNextStartTheItemsTheForgeRefused",
+              "failed": {
+                "at": "2026-12-22T03:04:26Z",
+                "tree": "9bd940c60d6594b83d208c2ee27e802542213c86",
+                "commit": "36afd3ffc09b56e0a9d96cbb583c5c00dab10df6",
+                "patch": "e74b737f94b36c95bd80d6b09e130046e9fdc79c32ffaec00090a932f30ff97f"
+              },
+              "passed": {
+                "at": "2026-12-22T03:09:31Z",
+                "tree": "2d0b0a96f284e3de30045f9c75beb32d5fff127c"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/issues_test.go",
+              "red": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+            }
+          ]
+        }
+      ],
+      "touched": [
+        {
+          "path": "internal/specrun/forge.go",
+          "sha256": "dfcc564d4528a0552b2a6f7ebe91bb5bfd512259d9fa630b5ee841999370a270"
+        },
+        {
+          "path": "internal/specrun/helpers_test.go",
+          "sha256": "f85104feaa57abf7c4b961ef5061f727476e0495cacbe27007b93d7966258ca7"
+        },
+        {
+          "path": "internal/specrun/issues.go",
+          "absent": true
+        },
+        {
+          "path": "internal/specrun/issues_test.go",
+          "sha256": "40158c92f32ef9588d615d8affadce06a8bee77da1ea27949dc8564298a8e4d4"
+        },
+        {
+          "path": "internal/specrun/specrun.go",
+          "sha256": "30e42a0dc5f474645cbfb3dd6a0b2821b98efb54777ce9bfb01acd58f69f12e4"
+        },
+        {
+          "path": "internal/specrun/state.go",
+          "sha256": "6b94934455706b375bdc28569259a08186cc24b1504c4ac4c11d8c066d87842b"
+        }
+      ]
     },
     {
       "id": 4,

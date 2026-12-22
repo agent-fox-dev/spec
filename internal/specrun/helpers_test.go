@@ -706,10 +706,15 @@ type memForge struct {
 	comments map[int][]string
 	calls    []string
 	fail     map[string]int // a method's name, and how many of its calls fail
+	// failAt is a method's name and the call of it, counted from one, that
+	// fails; count is the calls of each method so far.
+	failAt map[string]int
+	count  map[string]int
 	// starts, when set, counts the sessions started so far; EnsureLabel
 	// records it, so a test can tell the labels came first.
 	starts         func() int
 	startsAtLabels []int
+	startsAtCreate []int // the sessions started at each CreateIssue
 	// actions is the file a fake session writes its forge actions to; they
 	// are applied before the next call, and are not the run's own calls.
 	actions string
@@ -770,7 +775,8 @@ func (m *memForge) CloseIssue(_ context.Context, ref issuex.IssueRef, comment st
 }
 
 func newMemForge() *memForge {
-	return &memForge{NoOpClient: &issuex.NoOpClient{}, labels: map[string]bool{}, comments: map[int][]string{}, fail: map[string]int{}}
+	return &memForge{NoOpClient: &issuex.NoOpClient{}, labels: map[string]bool{}, comments: map[int][]string{}, fail: map[string]int{},
+		failAt: map[string]int{}, count: map[string]int{}}
 }
 
 func (m *memForge) Authenticated() bool { return true }
@@ -778,11 +784,28 @@ func (m *memForge) Authenticated() bool { return true }
 func (m *memForge) call(name, detail string) error {
 	m.replay()
 	m.calls = append(m.calls, name+" "+detail)
-	if m.fail[name] > 0 {
-		m.fail[name]--
+	m.count[name]++
+	if m.fail[name] > 0 || m.failAt[name] == m.count[name] {
+		if m.fail[name] > 0 {
+			m.fail[name]--
+		}
 		return fmt.Errorf("%s: the forge said 502", name)
 	}
 	return nil
+}
+
+func (m *memForge) CreateIssue(_ context.Context, _ issuex.Repo, req issuex.CreateIssueRequest) (issuex.Issue, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.starts != nil {
+		m.startsAtCreate = append(m.startsAtCreate, m.starts())
+	}
+	if err := m.call("CreateIssue", req.Title); err != nil {
+		return issuex.Issue{}, err
+	}
+	is := issuex.Issue{Number: len(m.issues) + 1, Title: req.Title, Body: req.Body, State: "open", Labels: slices.Clone(req.Labels)}
+	m.issues = append(m.issues, is)
+	return is, nil
 }
 
 func (m *memForge) EnsureLabel(_ context.Context, _ issuex.Repo, l issuex.Label) (issuex.Label, bool, error) {

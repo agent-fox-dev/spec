@@ -40,6 +40,8 @@ type pkgStep struct {
 	sessionID string
 	// unresolved are the findings a stop on an unresolved review names.
 	unresolved []finding
+	// reworkItems are the open items of each rework the step took.
+	reworkItems [][]openItem
 }
 
 // newPkgStep is the step that implements the package in dir, named name.
@@ -180,7 +182,11 @@ func (r *run) reworkPhase(st *pkgStep, round int, findings []finding) ([]finding
 	case res.Outcome != "reworked" && res.Outcome != "nothing_changed":
 		return nil, o.explain(withDetail("rework "+res.Outcome, res.Reason))
 	}
-	return nil, o.explain(r.onWorkBranch(st.branch))
+	if reason := o.explain(r.onWorkBranch(st.branch)); reason != "" {
+		return nil, reason
+	}
+	st.reworkItems = append(st.reworkItems, res.OpenItems)
+	return nil, ""
 }
 
 // failedOf are the findings a failed rework replied failed to, in the order

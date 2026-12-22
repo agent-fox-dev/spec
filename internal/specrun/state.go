@@ -41,6 +41,9 @@ type state struct {
 	SinceReconcile int `json:"since_reconcile"`
 	// RepairQueue is the rest of the repairs the last reconcile queued.
 	RepairQueue []queued `json:"repair_queue,omitempty"`
+	// OwedIssues are the open items of landed packages that the forge has
+	// not yet taken as issues: the next start files them first.
+	OwedIssues []owedIssue `json:"owed_issues,omitempty"`
 }
 
 // pendingComment is a comment a label rule owes an issue.
