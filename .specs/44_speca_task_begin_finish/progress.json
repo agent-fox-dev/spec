@@ -3,7 +3,7 @@
   "spec_id": "44",
   "spec_name": "speca_task_begin_finish",
   "schema_version": 3,
-  "updated_at": "2026-12-22T07:13:19Z",
+  "updated_at": "2026-12-22T07:21:28Z",
   "activation": {
     "profile": "full",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -936,7 +936,29 @@
     },
     {
       "id": 4,
-      "state": "pending"
+      "state": "done",
+      "started_from": "64d0209d8fd6ba67d8ad23256f2365f2487f9a05",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "no_red": "the integration test composes --begin and --finish, which tasks 1 to 3 delivered and whose own tests were recorded failing first; written after them, it passes from its first run",
+          "tests": [
+            {
+              "test": "./cmd/speca:TestAnImplementerOpensATaskClosesItInACommitAndFollowsNext",
+              "passed": {
+                "at": "2026-12-22T07:21:20Z",
+                "tree": "6b6a266551bfa39da642199bcda61e93f14b86c2"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "cmd/speca/e2e_test.go",
+              "red": "ca8dd0987ed306417a334af0e24e51eca846e134bef6e09b1e98bc04f4ec82dc"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
