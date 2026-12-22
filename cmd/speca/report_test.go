@@ -720,3 +720,26 @@ func TestReport_ShowsTheCriteriaLaterPackagesAmend(t *testing.T) {
 		t.Errorf("06 has amended_by %s; want none", raw["amended_by"])
 	}
 }
+
+// The report shows on each task the count its close stored, and nothing on a
+// task that has none.
+func TestReport_ShowsEachTasksMutation(t *testing.T) {
+	t.Parallel()
+	root := newRepo(t)
+	dir := pkgDir(root, "09_agent_mode")
+	setTasks(t, dir, planTask(1, "done", nil), planTask(2, "pending", nil))
+	editJSON(t, filepath.Join(dir, afspec.ProgressFileName), func(m map[string]any) {
+		m["tasks"].([]any)[0].(map[string]any)["mutation"] = map[string]any{"killed": 4, "total": 6}
+	})
+	_, raw := rawRun(t, "--dir", root, "09")
+	var tasks []map[string]any
+	if err := json.Unmarshal(raw["tasks"], &tasks); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]any{"killed": 4.0, "total": 6.0}; !reflect.DeepEqual(tasks[0]["mutation"], want) {
+		t.Errorf("task 1 shows the mutation %v; want %v", tasks[0]["mutation"], want)
+	}
+	if got, ok := tasks[1]["mutation"]; ok {
+		t.Errorf("task 2 shows the mutation %v; want no key", got)
+	}
+}

@@ -39,6 +39,7 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 			setEvidence(plan.after, m.id, nil)
 			setTouched(plan.after, m.id, nil)
 			setForced(plan.after, m.id, nil)
+			setMutation(plan.after, m.id, nil)
 		case afspec.TaskStateDone:
 			if c.opts.force {
 				plan.moves[i].forced = true
@@ -98,6 +99,9 @@ func (c *call) closeOnEvidence(name string, spec *afspec.Spec, plan *movePlan) (
 				return "", refusal
 			}
 			plan.measured = append(plan.measured, m)
+			if m.notRun == "" {
+				setMutation(plan.after, task.Id, &afspec.MutationCount{Killed: m.count.Killed, Total: m.count.Total})
+			}
 		}
 	}
 
@@ -352,6 +356,16 @@ func setForced(p *afspec.ProgressV3Json, id int, at *string) {
 	for i := range p.Tasks {
 		if p.Tasks[i].Id == id {
 			p.Tasks[i].Forced = at
+		}
+	}
+}
+
+// setMutation sets the count of the mutation run of the task with the given id
+// in p, nil for none.
+func setMutation(p *afspec.ProgressV3Json, id int, count *afspec.MutationCount) {
+	for i := range p.Tasks {
+		if p.Tasks[i].Id == id {
+			p.Tasks[i].Mutation = count
 		}
 	}
 }

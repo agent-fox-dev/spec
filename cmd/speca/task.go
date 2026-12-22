@@ -133,6 +133,7 @@ func (c *call) applyMoves(dir, name string, spec *afspec.Spec, moves movePlan) (
 	for _, m := range moves.moves {
 		r.Changes = append(r.Changes, envelope.Change{Kind: "task", ID: m.id, From: string(m.from), To: string(m.to), Forced: m.forced})
 	}
+	r.Mutation = mutationsOf(moves.measured)
 	return r, nil
 }
 

@@ -27,6 +27,32 @@ type measurement struct {
 	notRun string
 }
 
+// maxSurvivors is how many surviving mutants of a task a result lists.
+const maxSurvivors = 20
+
+// survivors are the survivors of the measure a result and its warning list:
+// the first maxSurvivors, never nil.
+func (m measurement) survivors() []envelope.SourceLine {
+	out := []envelope.SourceLine{}
+	for _, p := range m.count.Survivors[:min(len(m.count.Survivors), maxSurvivors)] {
+		out = append(out, envelope.SourceLine{File: p.File, Line: p.Line})
+	}
+	return out
+}
+
+// mutationsOf are the tasks whose measure was taken, as the result lists
+// them.
+func mutationsOf(measured []measurement) []envelope.TaskMutation {
+	var out []envelope.TaskMutation
+	for _, m := range measured {
+		if m.notRun == "" {
+			out = append(out, envelope.TaskMutation{Task: m.task, Survivors: m.survivors(),
+				MutationCount: envelope.MutationCount{Killed: m.count.Killed, Total: m.count.Total}})
+		}
+	}
+	return out
+}
+
 // changedFile is a file a task changed outside its tests, by its path from
 // the repository's top level, with the lines the task wrote.
 type changedFile struct {
