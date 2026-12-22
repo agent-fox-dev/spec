@@ -1273,14 +1273,28 @@ func firstDifferingLine(want, got []byte) (int, bool) {
 // The v2 glossary comparison is gone with the glossary; the v1 external-API
 // signature and return-contract comparisons were gone before it.
 func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec) ValidationResult {
-	var errors, warnings []ValidationEntry
-
 	specByID := make(map[string]*Spec, len(specs))
 	for _, s := range specs {
 		specByID[s.SpecID] = s
 	}
 
-	// Every dependencies[].spec must exist in the spec root.
+	errors := unknownDependencyRule(specs, specByID)
+	warnings := dependencyOrderRule(specs, specByID)
+	warnings = append(warnings, supersededRule(specs)...)
+	moreErrs, moreWarns := handoffRules(specs, specByID, graph)
+	errors, warnings = append(errors, moreErrs...), append(warnings, moreWarns...)
+	errors = append(errors, amendsTargetRule(specs, specByID, graph, archived)...)
+	if len(specs) > 1 {
+		errors = append(errors, cycleRule(graph)...)
+		errors = append(errors, sharedActorRule(specByID, graph)...)
+	}
+	return ValidationResult{Valid: len(errors) == 0, Errors: errors, Warnings: warnings}
+}
+
+// unknownDependencyRule: every dependencies[].spec must exist in the spec
+// root.
+func unknownDependencyRule(specs []*Spec, specByID map[string]*Spec) []ValidationEntry {
+	var errors []ValidationEntry
 	for _, s := range specs {
 		if s.Tasks == nil {
 			continue
@@ -1295,83 +1309,80 @@ func ValidateCrossSpec(specs []*Spec, graph *DependencyGraph, archived ...*Spec)
 			}
 		}
 	}
+	return errors
+}
 
-	warnings = append(warnings, dependencyOrderRule(specs, specByID)...)
-	warnings = append(warnings, supersededRule(specs)...)
-
-	moreErrs, moreWarns := handoffRules(specs, specByID, graph)
-	errors, warnings = append(errors, moreErrs...), append(warnings, moreWarns...)
-	errors = append(errors, amendsTargetRule(specs, specByID, graph, archived)...)
-
-	if len(specs) <= 1 {
-		return ValidationResult{Valid: len(errors) == 0, Errors: errors, Warnings: warnings}
+// cycleRule: the dependency graph must be acyclic.
+func cycleRule(graph *DependencyGraph) []ValidationEntry {
+	if graph == nil {
+		return nil
 	}
+	if _, err := graph.TopologicalSort(); err != nil {
+		return []ValidationEntry{{
+			Category: "integrity", Check: "cross_spec_cycle",
+			Message: fmt.Sprintf("the spec dependency graph is not acyclic: %s", err),
+		}}
+	}
+	return nil
+}
 
-	// The dependency graph must be acyclic.
-	if graph != nil {
-		if _, err := graph.TopologicalSort(); err != nil {
+// sharedActorRule: along each dependency edge between two packages that have
+// paths, the downstream spec must have at least one execution path step
+// whose actor also appears in an upstream path. A lite package has no path
+// and is held to nothing here, on either side.
+func sharedActorRule(specByID map[string]*Spec, graph *DependencyGraph) []ValidationEntry {
+	if graph == nil {
+		return nil
+	}
+	var errors []ValidationEntry
+	seen := map[[2]string]bool{}
+	for _, edge := range graph.Edges {
+		key := [2]string{edge.FromSpec, edge.ToSpec}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		// FromSpec depends on ToSpec, so ToSpec is upstream.
+		downstream, upstream := specByID[edge.FromSpec], specByID[edge.ToSpec]
+		if downstream == nil || upstream == nil ||
+			downstream.Requirements == nil || upstream.Requirements == nil ||
+			len(downstream.Requirements.ExecutionPaths) == 0 {
+			continue
+		}
+		upstreamActors := pathActors(upstream)
+		if len(upstreamActors) == 0 {
+			continue
+		}
+		shared := false
+		for actor := range pathActors(downstream) {
+			if upstreamActors[actor] {
+				shared = true
+				break
+			}
+		}
+		if !shared {
 			errors = append(errors, ValidationEntry{
-				Category: "integrity", Check: "cross_spec_cycle",
-				Message: fmt.Sprintf("the spec dependency graph is not acyclic: %s", err),
+				Category: "integrity", Check: "cross_spec_actor",
+				EntityID: downstream.SpecID,
+				Message: fmt.Sprintf("spec %s depends on spec %s but has no execution path step whose actor appears in spec %s",
+					downstream.SpecID, upstream.SpecID, upstream.SpecID),
 			})
 		}
 	}
+	return errors
+}
 
-	// Along each dependency edge between two packages that have paths, the
-	// downstream spec must have at least one execution path step whose actor
-	// also appears in an upstream path. A lite package has no path and is
-	// held to nothing here, on either side.
-	if graph != nil {
-		seen := map[[2]string]bool{}
-		for _, edge := range graph.Edges {
-			key := [2]string{edge.FromSpec, edge.ToSpec}
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-
-			// FromSpec depends on ToSpec, so ToSpec is upstream.
-			downstream, upstream := specByID[edge.FromSpec], specByID[edge.ToSpec]
-			if downstream == nil || upstream == nil ||
-				downstream.Requirements == nil || upstream.Requirements == nil ||
-				len(downstream.Requirements.ExecutionPaths) == 0 {
-				continue
-			}
-
-			upstreamActors := map[string]bool{}
-			for _, p := range upstream.Requirements.ExecutionPaths {
-				for _, step := range p.Steps {
-					upstreamActors[strings.ToLower(step.Actor)] = true
-				}
-			}
-			if len(upstreamActors) == 0 {
-				continue
-			}
-
-			found := false
-			for _, p := range downstream.Requirements.ExecutionPaths {
-				for _, step := range p.Steps {
-					if upstreamActors[strings.ToLower(step.Actor)] {
-						found = true
-						break
-					}
-				}
-				if found {
-					break
-				}
-			}
-			if !found {
-				errors = append(errors, ValidationEntry{
-					Category: "integrity", Check: "cross_spec_actor",
-					EntityID: downstream.SpecID,
-					Message: fmt.Sprintf("spec %s depends on spec %s but has no execution path step whose actor appears in spec %s",
-						downstream.SpecID, upstream.SpecID, upstream.SpecID),
-				})
-			}
+// pathActors is the actors of every step of the package's execution paths,
+// in lower case.
+func pathActors(s *Spec) map[string]bool {
+	actors := map[string]bool{}
+	for _, p := range s.Requirements.ExecutionPaths {
+		for _, step := range p.Steps {
+			actors[strings.ToLower(step.Actor)] = true
 		}
 	}
-
-	return ValidationResult{Valid: len(errors) == 0, Errors: errors, Warnings: warnings}
+	return actors
 }
 
 // CheckSupersededNotRetired is the check of the warning that a package an
