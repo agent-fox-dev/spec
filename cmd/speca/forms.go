@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 
 	"github.com/agent-fox-dev/spec/afspec"
@@ -18,6 +19,33 @@ type call struct {
 	run      *cli.Run
 	root     string
 	specsDir string
+
+	// top is repoTop's answer, asked of git once a call.
+	top string
+	// loaded are the packages read by readOnly, by directory, so that the
+	// forms that read every package and then each one read each once.
+	loaded map[string]loadedSpec
+}
+
+// loadedSpec is a package as LoadSpec read it, or why it could not.
+type loadedSpec struct {
+	spec *afspec.Spec
+	err  error
+}
+
+// readOnly is LoadSpec of dir, read once a call: the package it returns is
+// shared, so it is for the forms that write nothing.
+func (c *call) readOnly(dir string) (*afspec.Spec, error) {
+	dir = filepath.Clean(dir)
+	if l, ok := c.loaded[dir]; ok {
+		return l.spec, l.err
+	}
+	spec, err := afspec.LoadSpec(dir)
+	if c.loaded == nil {
+		c.loaded = map[string]loadedSpec{}
+	}
+	c.loaded[dir] = loadedSpec{spec, err}
+	return spec, err
 }
 
 // execute resolves where the call works, then runs the form the flags name:

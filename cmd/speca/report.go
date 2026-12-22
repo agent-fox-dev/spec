@@ -107,7 +107,12 @@ func (c *call) reportWith(dir string, spec *afspec.Spec, v afspec.ValidationResu
 		r.NextTask = &info
 	}
 	r.AllowedStatus = allowedStatus(spec.Status)
-	r.DependsOn = dependsOn(spec)
+	// The package's own tasks.json is enough, so the ids are known when the
+	// spec root cannot be read; none is [], not null.
+	r.DependsOn = spec.DependencyIDs()
+	if r.DependsOn == nil {
+		r.DependsOn = []string{}
+	}
 	if metas, ok := c.discover("dependents is left out"); ok {
 		r.Dependents = dependentsOf(metas, c.specsDir, spec.SpecID)
 	}
@@ -297,22 +302,6 @@ func allowedStatus(status string) []string {
 	for _, target := range lifecycle {
 		if afspec.ValidTransition(status, target) {
 			out = append(out, target)
-		}
-	}
-	return out
-}
-
-// dependsOn lists the spec ids the package's own tasks.json depends on, in
-// file order, each once. It does not need the spec root, so it is known when
-// the root cannot be read.
-func dependsOn(spec *afspec.Spec) []string {
-	out := []string{}
-	if spec.Tasks == nil {
-		return out
-	}
-	for _, d := range spec.Tasks.Dependencies {
-		if !slices.Contains(out, d.Spec) {
-			out = append(out, d.Spec)
 		}
 	}
 	return out

@@ -100,7 +100,7 @@ func ChooseNext(specsDir string, display func(string) string) (NextChoice, error
 			n.loadError = err.Error()
 		} else {
 			n.spec = spec
-			n.deps = dependencyIDs(spec)
+			n.deps = spec.DependencyIDs()
 			g.byID[spec.SpecID] = append(g.byID[spec.SpecID], i)
 		}
 		g.nodes = append(g.nodes, n)
@@ -224,9 +224,9 @@ func (s *Spec) OpenTasks() []PlannedTask {
 	return out
 }
 
-// dependencyIDs is the spec ids the package's tasks.json depends on, in file
-// order, each once.
-func dependencyIDs(s *Spec) []string {
+// DependencyIDs is the spec ids the package's tasks.json depends on, in file
+// order, each once; nil when it depends on none.
+func (s *Spec) DependencyIDs() []string {
 	var out []string
 	if s.Tasks == nil {
 		return out

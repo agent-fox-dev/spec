@@ -54,30 +54,76 @@ func executeGate(c *call, dir string) (*Result, *cli.ErrorInfo) {
 	if failure != nil {
 		return nil, failure
 	}
-	cmds := gateCommands(spec)
-	key := gate.Key{Level: c.opts.gate.value, Linter: cmds[0].Line, AllTests: cmds[1].Line, CleanEnv: c.opts.cleanEnv}
-	base := ""
-	affected := affectedTests(spec)
-	if useBase := affected != "" && key.Level == envelope.GateLevelTask; useBase || c.opts.base.given {
-		id, refusal := baseCommit(c, useBase)
-		if refusal != nil {
-			return nil, refusal
-		}
-		if useBase {
-			if n := strings.Count(affected, afspec.AffectedTestsBase); n != 1 {
-				g := envelope.GateResult{Level: key.Level, Verdict: envelope.GateVerdictNotRun, Commands: []envelope.GateCommand{},
-					Reason: fmt.Sprintf("the affected_tests command %q holds %d %s placeholder(s), and exactly one is needed", affected, n, afspec.AffectedTestsBase)}
-				return &Result{AdminResult: envelope.AdminResult{
-					SpecDir: specpkg.Display(dir, c.root), SpecID: spec.SpecID, SpecName: spec.SpecName, Status: spec.Status, Gate: &g,
-				}}, nil
-			}
-			base = id
-			cmds[1] = gate.Command{Name: gate.AffectedTests, Line: strings.Replace(affected, afspec.AffectedTestsBase, id, 1)}
-			key.AllTests, key.AffectedTests = "", cmds[1].Line
-		}
+	result := func(g envelope.GateResult) *Result {
+		return &Result{AdminResult: envelope.AdminResult{
+			SpecDir: specpkg.Display(dir, c.root), SpecID: spec.SpecID, SpecName: spec.SpecName, Status: spec.Status, Gate: &g,
+		}}
 	}
-
+	k, notRun, refusal := gateKeyOf(c, spec)
+	if refusal != nil {
+		return nil, refusal
+	}
+	if notRun != nil {
+		return result(*notRun), nil
+	}
 	// The tree is read before anything runs: a command may change it.
+	w := openGateStore(c, &k.key)
+	at := time.Now().UTC()
+	g := runOrReuse(c, w, k, at)
+	g.Level, g.CleanEnv, g.Base = k.key.Level, k.key.CleanEnv, k.base
+	measureGate(c, w, k.key, &g)
+	appendGateRun(c, w, spec.SpecID, at, g)
+	return result(g), nil
+}
+
+// gateKey is what a gate runs and the key its pass is recorded under, before
+// the tree is read: the two commands, and the base commit when the task gate
+// runs the affected tests from one.
+type gateKey struct {
+	key  gate.Key
+	cmds []gate.Command
+	base string
+}
+
+// gateKeyOf works out the gate's commands and key from the package and the
+// flags. A task gate of a package with affected_tests runs them from --base,
+// or the commit it resolves to; a command that does not hold the placeholder
+// exactly once is a gate that cannot run, which notRun answers.
+func gateKeyOf(c *call, spec *afspec.Spec) (k gateKey, notRun *envelope.GateResult, refusal *cli.ErrorInfo) {
+	k.cmds = gateCommands(spec)
+	k.key = gate.Key{Level: c.opts.gate.value, Linter: k.cmds[0].Line, AllTests: k.cmds[1].Line, CleanEnv: c.opts.cleanEnv}
+	affected := affectedTests(spec)
+	useBase := affected != "" && k.key.Level == envelope.GateLevelTask
+	if !useBase && !c.opts.base.given {
+		return k, nil, nil
+	}
+	id, refusal := baseCommit(c, useBase)
+	if refusal != nil || !useBase {
+		return k, nil, refusal
+	}
+	if n := strings.Count(affected, afspec.AffectedTestsBase); n != 1 {
+		return k, &envelope.GateResult{Level: k.key.Level, Verdict: envelope.GateVerdictNotRun, Commands: []envelope.GateCommand{},
+			Reason: fmt.Sprintf("the affected_tests command %q holds %d %s placeholder(s), and exactly one is needed", affected, n, afspec.AffectedTestsBase)}, nil
+	}
+	k.base = id
+	k.cmds[1] = gate.Command{Name: gate.AffectedTests, Line: strings.Replace(affected, afspec.AffectedTestsBase, id, 1)}
+	k.key.AllTests, k.key.AffectedTests = "", k.cmds[1].Line
+	return k, nil, nil
+}
+
+// gateStore is where a gate keeps what it measured: the tree it ran on and
+// the state directory. recording is false when either could not be had, and
+// the gate then runs without reusing or recording anything.
+type gateStore struct {
+	tree      gate.Tree
+	store     *gate.Store
+	recording bool
+}
+
+// openGateStore reads the tree, completes the key with it, and opens the
+// state directory of its repository, warning of what keeps the gate from
+// being recorded.
+func openGateStore(c *call, key *gate.Key) gateStore {
 	repo := c.root
 	tree, treeErr := gate.ReadTree(c.root)
 	if treeErr == nil {
@@ -93,68 +139,85 @@ func executeGate(c *call, dir string) (*Result, *cli.ErrorInfo) {
 		c.run.Warn(cli.WarnGateNotRecorded, "low", "there is no tree id to record the result under (%v): the gate runs, "+
 			"and its result is not recorded for reuse", treeErr)
 	}
-	recording := storeErr == nil && treeErr == nil
+	return gateStore{tree: tree, store: store, recording: storeErr == nil && treeErr == nil}
+}
 
-	var g envelope.GateResult
-	at := time.Now().UTC()
-	if p, ok := lookup(store, key, recording); ok {
-		g = reusedPass(p)
-	} else {
-		runner := gate.Runner{Dir: c.root, Timeout: c.opts.timeout.value, Now: gateClock}
-		if store != nil {
-			runner.LogDir = store.LogDir()
-		}
-		if key.Level == envelope.GateLevelFull {
-			runner.Units = gate.AllTests
-		}
-		g = runGate(runner, cmds, c.opts.cleanEnv)
-		if key.Level == envelope.GateLevelFull && g.Slowest == nil {
-			g.Slowest = []envelope.GateUnit{}
-		}
-		if recording && g.Verdict == envelope.GateVerdictPass {
-			// The pass is of the tree the commands ran on. One that changed
-			// while they ran, by an edit or by a command, is neither the
-			// tree before nor surely the tree after: nothing is recorded.
-			switch after, err := gate.ReadTree(c.root); {
-			case err != nil:
-				c.run.Warn(cli.WarnGateNotRecorded, "low", "the tree could not be read again after the gate (%v): the pass is not recorded for reuse", err)
-			case after.ID != tree.ID:
-				c.run.Warn(cli.WarnGateNotRecorded, "low", "the work tree changed while the gate ran (tree %s before, %s after): "+
-					"the pass is of neither, and is not recorded for reuse", short(tree.ID), short(after.ID))
-			default:
-				p := gate.Pass{Key: key, Commit: tree.Commit, At: at.Format(time.RFC3339), Seconds: g.Seconds, Slowest: g.Slowest}
-				if err := store.Record(p); err != nil {
-					c.run.Warn(cli.WarnGateNotRecorded, "low", "the pass could not be recorded under %s (%v): the next gate of this tree runs again", store.Dir, err)
-				}
-			}
+// runOrReuse is the recorded pass of the key reused, or the commands run, a
+// pass then recorded for the tree they ran on.
+func runOrReuse(c *call, w gateStore, k gateKey, at time.Time) envelope.GateResult {
+	if p, ok := lookup(w.store, k.key, w.recording); ok {
+		return reusedPass(p)
+	}
+	runner := gate.Runner{Dir: c.root, Timeout: c.opts.timeout.value, Now: gateClock}
+	if w.store != nil {
+		runner.LogDir = w.store.LogDir()
+	}
+	if k.key.Level == envelope.GateLevelFull {
+		runner.Units = gate.AllTests
+	}
+	g := runGate(runner, k.cmds, c.opts.cleanEnv)
+	if k.key.Level == envelope.GateLevelFull && g.Slowest == nil {
+		g.Slowest = []envelope.GateUnit{}
+	}
+	if w.recording && g.Verdict == envelope.GateVerdictPass {
+		recordPass(c, w, k.key, at, g)
+	}
+	return g
+}
+
+// recordPass records a pass for reuse. The pass is of the tree the commands
+// ran on: one that changed while they ran, by an edit or by a command, is
+// neither the tree before nor surely the tree after, and nothing is recorded.
+func recordPass(c *call, w gateStore, key gate.Key, at time.Time, g envelope.GateResult) {
+	switch after, err := gate.ReadTree(c.root); {
+	case err != nil:
+		c.run.Warn(cli.WarnGateNotRecorded, "low", "the tree could not be read again after the gate (%v): the pass is not recorded for reuse", err)
+	case after.ID != w.tree.ID:
+		c.run.Warn(cli.WarnGateNotRecorded, "low", "the work tree changed while the gate ran (tree %s before, %s after): "+
+			"the pass is of neither, and is not recorded for reuse", short(w.tree.ID), short(after.ID))
+	default:
+		p := gate.Pass{Key: key, Commit: w.tree.Commit, At: at.Format(time.RFC3339), Seconds: g.Seconds, Slowest: g.Slowest}
+		if err := w.store.Record(p); err != nil {
+			c.run.Warn(cli.WarnGateNotRecorded, "low", "the pass could not be recorded under %s (%v): the next gate of this tree runs again", w.store.Dir, err)
 		}
 	}
-	g.Level, g.CleanEnv, g.Base = key.Level, key.CleanEnv, base
+}
+
+// measureGate measures a full gate that ran or was reused against the budget
+// and, when it is recorded, against the base's run; a task gate keeps no
+// slowest units.
+func measureGate(c *call, w gateStore, key gate.Key, g *envelope.GateResult) {
 	if key.Level != envelope.GateLevelFull {
 		g.Slowest = nil
-	} else if g.Verdict != envelope.GateVerdictNotRun {
-		// A full gate that failed is measured too: a suite over budget is
-		// over budget whatever its verdict.
-		seconds := g.Seconds
-		if g.Reused != nil {
-			seconds = g.Reused.Seconds
-		}
-		b := gate.MeasureBudget(seconds, gateBudget(c, true))
-		g.Budget = &b
-		if recording {
-			g.Growth = baseGrowth(store, tree.Top, key, seconds)
-		}
+		return
 	}
-	if recording && g.Verdict != envelope.GateVerdictNotRun {
-		r := gate.Run{SpecID: spec.SpecID, At: at.Format(time.RFC3339), Commit: tree.Commit, Level: g.Level, CleanEnv: g.CleanEnv,
-			Verdict: g.Verdict, Seconds: g.Seconds, Reused: g.Reused, Slowest: g.Slowest, Budget: g.Budget, Growth: g.Growth}
-		if err := store.AppendRun(r); err != nil {
-			c.run.Warn(cli.WarnGateNotRecorded, "low", "the run could not be added to the run log under %s (%v): the gate report will not count it", store.Dir, err)
-		}
+	if g.Verdict == envelope.GateVerdictNotRun {
+		return
 	}
-	return &Result{AdminResult: envelope.AdminResult{
-		SpecDir: specpkg.Display(dir, c.root), SpecID: spec.SpecID, SpecName: spec.SpecName, Status: spec.Status, Gate: &g,
-	}}, nil
+	// A full gate that failed is measured too: a suite over budget is over
+	// budget whatever its verdict.
+	seconds := g.Seconds
+	if g.Reused != nil {
+		seconds = g.Reused.Seconds
+	}
+	b := gate.MeasureBudget(seconds, gateBudget(c, true))
+	g.Budget = &b
+	if w.recording {
+		g.Growth = baseGrowth(w.store, w.tree.Top, key, seconds)
+	}
+}
+
+// appendGateRun adds a gate that ran or was reused to the run log the gate
+// report reads.
+func appendGateRun(c *call, w gateStore, specID string, at time.Time, g envelope.GateResult) {
+	if !w.recording || g.Verdict == envelope.GateVerdictNotRun {
+		return
+	}
+	r := gate.Run{SpecID: specID, At: at.Format(time.RFC3339), Commit: w.tree.Commit, Level: g.Level, CleanEnv: g.CleanEnv,
+		Verdict: g.Verdict, Seconds: g.Seconds, Reused: g.Reused, Slowest: g.Slowest, Budget: g.Budget, Growth: g.Growth}
+	if err := w.store.AppendRun(r); err != nil {
+		c.run.Warn(cli.WarnGateNotRecorded, "low", "the run could not be added to the run log under %s (%v): the gate report will not count it", w.store.Dir, err)
+	}
 }
 
 // dirIn is dir as a path under the work tree's top level, "." for the top

@@ -255,10 +255,13 @@ func setTouched(p *afspec.ProgressV3Json, id int, touched []afspec.TouchedFile) 
 // top level of the git work tree that holds the root, or the root outside
 // one.
 func (c *call) repoTop() string {
-	if top, err := gate.Top(c.root); err == nil {
-		return top
+	if c.top == "" {
+		c.top = c.root
+		if top, err := gate.Top(c.root); err == nil {
+			c.top = top
+		}
 	}
-	return c.root
+	return c.top
 }
 
 // hashFile is the SHA-256 of the file's bytes, in lowercase hex.

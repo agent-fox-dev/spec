@@ -213,43 +213,7 @@ func (c *converter) shorten(id string) string {
 // its check from the tests that verify it, every path its smoke check from
 // the smoke tests that verify it (format v3 §13).
 func (c *converter) requirements(req v2Requirements, tests v2TestSpec) (*RequirementsV3Json, error) {
-	criteria := map[string]bool{}
-	for _, r := range req.Requirements {
-		for _, cr := range r.Criteria {
-			criteria[c.shorten(cr.Id)] = true
-		}
-	}
-	paths := map[string]bool{}
-	for _, p := range req.ExecutionPaths {
-		paths[c.shorten(p.Id)] = true
-	}
-
-	// owner is the first criterion of this package in a test's verifies; a
-	// test's criteria are those of its verifies that are criteria.
-	owner := map[int]string{}
-	verifiedBy := map[string][]int{} // criterion → non-smoke tests, in order
-	smokedBy := map[string][]int{}   // criterion or path → smoke tests, in order
-	for i, t := range tests.Tests {
-		for _, ref := range t.Verifies {
-			id := c.shorten(ref)
-			switch {
-			case criteria[id] && t.Kind != "smoke":
-				if _, taken := owner[i]; !taken {
-					owner[i] = id
-				}
-				verifiedBy[id] = append(verifiedBy[id], i)
-			case criteria[id] || paths[id]:
-				smokedBy[id] = append(smokedBy[id], i)
-			}
-		}
-	}
-	owned := map[string][]int{} // criterion → the tests it owns, in order
-	for i := range tests.Tests {
-		if o, ok := owner[i]; ok {
-			owned[o] = append(owned[o], i)
-		}
-	}
-
+	ix := c.indexTests(req, tests)
 	out := &RequirementsV3Json{
 		Schema:        requirementsSchemaURI,
 		SpecId:        req.SpecId,
@@ -260,94 +224,169 @@ func (c *converter) requirements(req v2Requirements, tests v2TestSpec) (*Require
 	for _, r := range req.Requirements {
 		nr := Requirement{Id: c.shorten(r.Id), Title: r.Title, Rationale: r.Rationale}
 		for _, cr := range r.Criteria {
-			nc := Criterion{
-				Id:        c.shorten(cr.Id),
-				Pattern:   CriterionPattern(cr.Pattern),
-				Condition: cr.Condition,
-				System:    cr.System,
-				Action:    cr.Action,
-				Contract:  cr.Contract,
-			}
-			if cr.Pattern == "complex_event" {
-				nc.Pattern = CriterionPatternEventDriven
-				cond := cr.Condition
-				if cond == nil {
-					cond = strPtr("")
-				}
-				if cr.Guard != nil {
-					cond = strPtr(*cond + " and " + *cr.Guard)
-				}
-				nc.Condition = cond
-			}
-			switch {
-			case len(owned[nc.Id]) > 0:
-				first := tests.Tests[owned[nc.Id][0]]
-				kind := CheckKind(first.Kind)
-				nc.Check = Check{Kind: &kind}
-				var setup []string
-				var pseudocode []string
-				for _, i := range owned[nc.Id] {
-					t := tests.Tests[i]
-					setup = appendNew(setup, t.Given...)
-					if t.Pseudocode != nil && *t.Pseudocode != "" {
-						pseudocode = append(pseudocode, *t.Pseudocode)
-					}
-				}
-				if len(setup) > 0 {
-					nc.Check.Setup = setup
-				}
-				if len(pseudocode) > 0 {
-					nc.Check.Pseudocode = strPtr(strings.Join(pseudocode, "\n"))
-				}
-				if nc.ContractText() == "" && len(first.Then) > 0 {
-					nc.Contract = strPtr(strings.Join(first.Then, "; "))
-				}
-			case len(verifiedBy[nc.Id]) > 0:
-				nc.Check = SameAs(owner[verifiedBy[nc.Id][0]])
-			case len(smokedBy[nc.Id]) > 0:
-				t := tests.Tests[smokedBy[nc.Id][0]]
-				var path string
-				for _, ref := range t.Verifies {
-					if id := c.shorten(ref); paths[id] {
-						path = id
-						break
-					}
-				}
-				if path == "" {
-					return nil, migrationError(c.dir, "criterion %s is verified by the smoke test %s alone, which verifies no execution path", cr.Id, t.Id)
-				}
-				nc.Check = SameAs(path)
-			default:
-				return nil, migrationError(c.dir, "criterion %s is verified by no test, which format v2 rule C4 forbids; the conversion has no check for it", cr.Id)
+			nc, err := c.criterion(cr, ix)
+			if err != nil {
+				return nil, err
 			}
 			nr.Criteria = append(nr.Criteria, nc)
 		}
 		hoistSystem(&nr)
 		out.Requirements = append(out.Requirements, nr)
 	}
-
 	out.ExecutionPaths = []ExecutionPath{}
 	for _, p := range req.ExecutionPaths {
-		np := ExecutionPath{Id: c.shorten(p.Id), Title: p.Title, Steps: p.Steps}
-		if len(smokedBy[np.Id]) == 0 {
-			return nil, migrationError(c.dir, "execution path %s is verified by no smoke test, which format v2 rule C5 forbids; the conversion has no smoke check for it", p.Id)
-		}
-		var pseudocode []string
-		for _, i := range smokedBy[np.Id] {
-			t := tests.Tests[i]
-			np.Smoke.RealComponents = appendNew(np.Smoke.RealComponents, t.RealComponents...)
-			np.Smoke.Setup = appendNew(np.Smoke.Setup, t.Given...)
-			np.Smoke.EndState = appendNew(np.Smoke.EndState, t.Then...)
-			if t.Pseudocode != nil && *t.Pseudocode != "" {
-				pseudocode = append(pseudocode, *t.Pseudocode)
-			}
-		}
-		if len(pseudocode) > 0 {
-			np.Smoke.Pseudocode = strPtr(strings.Join(pseudocode, "\n"))
+		np, err := c.path(p, ix)
+		if err != nil {
+			return nil, err
 		}
 		out.ExecutionPaths = append(out.ExecutionPaths, np)
 	}
 	return out, nil
+}
+
+// testIndex is how the v2 tests verify the package's criteria and paths, by
+// their short ids. A test's owner is the first criterion of this package in
+// its verifies, unless it is a smoke test; its other criteria are verified by
+// it too.
+type testIndex struct {
+	tests      []v2Test
+	criteria   map[string]bool
+	paths      map[string]bool
+	owner      map[int]string   // test → the criterion that owns it
+	verifiedBy map[string][]int // criterion → non-smoke tests, in order
+	smokedBy   map[string][]int // criterion or path → smoke tests, in order
+	owned      map[string][]int // criterion → the tests it owns, in order
+}
+
+// indexTests reads which test verifies which criterion and path.
+func (c *converter) indexTests(req v2Requirements, tests v2TestSpec) testIndex {
+	ix := testIndex{tests: tests.Tests, criteria: map[string]bool{}, paths: map[string]bool{},
+		owner: map[int]string{}, verifiedBy: map[string][]int{}, smokedBy: map[string][]int{}, owned: map[string][]int{}}
+	for _, r := range req.Requirements {
+		for _, cr := range r.Criteria {
+			ix.criteria[c.shorten(cr.Id)] = true
+		}
+	}
+	for _, p := range req.ExecutionPaths {
+		ix.paths[c.shorten(p.Id)] = true
+	}
+	for i, t := range tests.Tests {
+		for _, ref := range t.Verifies {
+			id := c.shorten(ref)
+			switch {
+			case ix.criteria[id] && t.Kind != "smoke":
+				if _, taken := ix.owner[i]; !taken {
+					ix.owner[i] = id
+				}
+				ix.verifiedBy[id] = append(ix.verifiedBy[id], i)
+			case ix.criteria[id] || ix.paths[id]:
+				ix.smokedBy[id] = append(ix.smokedBy[id], i)
+			}
+		}
+	}
+	for i := range tests.Tests {
+		if o, ok := ix.owner[i]; ok {
+			ix.owned[o] = append(ix.owned[o], i)
+		}
+	}
+	return ix
+}
+
+// criterion converts a v2 criterion, a complex event becoming an event-driven
+// criterion whose condition holds the guard, and gives it its check.
+func (c *converter) criterion(cr v2Criterion, ix testIndex) (Criterion, error) {
+	nc := Criterion{
+		Id:        c.shorten(cr.Id),
+		Pattern:   CriterionPattern(cr.Pattern),
+		Condition: cr.Condition,
+		System:    cr.System,
+		Action:    cr.Action,
+		Contract:  cr.Contract,
+	}
+	if cr.Pattern == "complex_event" {
+		nc.Pattern = CriterionPatternEventDriven
+		cond := cr.Condition
+		if cond == nil {
+			cond = strPtr("")
+		}
+		if cr.Guard != nil {
+			cond = strPtr(*cond + " and " + *cr.Guard)
+		}
+		nc.Condition = cond
+	}
+	check, err := c.check(cr, nc, ix)
+	if err != nil {
+		return Criterion{}, err
+	}
+	nc.Check = check
+	if len(ix.owned[nc.Id]) > 0 && nc.ContractText() == "" {
+		if first := ix.tests[ix.owned[nc.Id][0]]; len(first.Then) > 0 {
+			nc.Contract = strPtr(strings.Join(first.Then, "; "))
+		}
+	}
+	return nc, nil
+}
+
+// check is a criterion's check: the tests it owns merged into one, or a
+// same_as to the criterion that owns the first test verifying it, or to the
+// path of the first smoke test verifying it. A criterion that no test
+// verifies has none, and the conversion fails.
+func (c *converter) check(cr v2Criterion, nc Criterion, ix testIndex) (Check, error) {
+	switch {
+	case len(ix.owned[nc.Id]) > 0:
+		kind := CheckKind(ix.tests[ix.owned[nc.Id][0]].Kind)
+		check := Check{Kind: &kind}
+		var setup, pseudocode []string
+		for _, i := range ix.owned[nc.Id] {
+			t := ix.tests[i]
+			setup = appendNew(setup, t.Given...)
+			if t.Pseudocode != nil && *t.Pseudocode != "" {
+				pseudocode = append(pseudocode, *t.Pseudocode)
+			}
+		}
+		if len(setup) > 0 {
+			check.Setup = setup
+		}
+		if len(pseudocode) > 0 {
+			check.Pseudocode = strPtr(strings.Join(pseudocode, "\n"))
+		}
+		return check, nil
+	case len(ix.verifiedBy[nc.Id]) > 0:
+		return SameAs(ix.owner[ix.verifiedBy[nc.Id][0]]), nil
+	case len(ix.smokedBy[nc.Id]) > 0:
+		t := ix.tests[ix.smokedBy[nc.Id][0]]
+		for _, ref := range t.Verifies {
+			if id := c.shorten(ref); ix.paths[id] {
+				return SameAs(id), nil
+			}
+		}
+		return Check{}, migrationError(c.dir, "criterion %s is verified by the smoke test %s alone, which verifies no execution path", cr.Id, t.Id)
+	default:
+		return Check{}, migrationError(c.dir, "criterion %s is verified by no test, which format v2 rule C4 forbids; the conversion has no check for it", cr.Id)
+	}
+}
+
+// path converts a v2 execution path, its smoke tests merged into its smoke
+// check; a path no smoke test verifies fails the conversion.
+func (c *converter) path(p v2Path, ix testIndex) (ExecutionPath, error) {
+	np := ExecutionPath{Id: c.shorten(p.Id), Title: p.Title, Steps: p.Steps}
+	if len(ix.smokedBy[np.Id]) == 0 {
+		return ExecutionPath{}, migrationError(c.dir, "execution path %s is verified by no smoke test, which format v2 rule C5 forbids; the conversion has no smoke check for it", p.Id)
+	}
+	var pseudocode []string
+	for _, i := range ix.smokedBy[np.Id] {
+		t := ix.tests[i]
+		np.Smoke.RealComponents = appendNew(np.Smoke.RealComponents, t.RealComponents...)
+		np.Smoke.Setup = appendNew(np.Smoke.Setup, t.Given...)
+		np.Smoke.EndState = appendNew(np.Smoke.EndState, t.Then...)
+		if t.Pseudocode != nil && *t.Pseudocode != "" {
+			pseudocode = append(pseudocode, *t.Pseudocode)
+		}
+	}
+	if len(pseudocode) > 0 {
+		np.Smoke.Pseudocode = strPtr(strings.Join(pseudocode, "\n"))
+	}
+	return np, nil
 }
 
 // hoistSystem moves a system every criterion of the requirement names to the

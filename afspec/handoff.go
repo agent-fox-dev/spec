@@ -2,9 +2,10 @@ package afspec
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/agent-fox-dev/spec/internal/pathcmp"
 )
 
 // InboundHandoff is a handoff another package of the spec root addresses to
@@ -43,7 +44,7 @@ func InboundHandoffs(specsDir string, s *Spec) []InboundHandoff {
 	for _, name := range names {
 		dir := filepath.Join(specsDir, name)
 		id, _, _ := strings.Cut(name, "_")
-		if s.Dir != "" && sameDir(dir, s.Dir) {
+		if s.Dir != "" && pathcmp.SameDir(dir, s.Dir) {
 			continue
 		}
 		sender, err := LoadSpec(dir)
@@ -77,11 +78,4 @@ func criterionSentence(s *Spec, id string) string {
 		}
 	}
 	return id
-}
-
-// sameDir reports whether two paths are one directory.
-func sameDir(a, b string) bool {
-	ia, erra := os.Stat(a)
-	ib, errb := os.Stat(b)
-	return erra == nil && errb == nil && os.SameFile(ia, ib)
 }

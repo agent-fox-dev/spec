@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/agent-fox-dev/spec/internal/compactjson"
 )
 
 // SchemaDialect is the JSON Schema dialect every generated document declares.
@@ -37,11 +39,11 @@ func (o SchemaObject) MarshalJSON() ([]byte, error) {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		k, err := compactJSON(f.Key)
+		k, err := compactjson.Marshal(f.Key)
 		if err != nil {
 			return nil, err
 		}
-		v, err := compactJSON(f.Value)
+		v, err := compactjson.Marshal(f.Value)
 		if err != nil {
 			return nil, err
 		}

@@ -41,4 +41,15 @@ func TestToolchain_NamesTheVersionOfEachToolchainTheProjectUses(t *testing.T) {
 	if got := Toolchain(plain, plain); got != "rustc: not available" {
 		t.Errorf("with no rustc on PATH: %q; want it named as not available", got)
 	}
+
+	// Each toolchain the project uses is named, in the same order every time.
+	for _, m := range []string{"go.mod", "package.json", "pyproject.toml"} {
+		write(plain, m, "")
+	}
+	want := "go: not available; rustc: not available; node: not available; python3: not available"
+	for range 5 {
+		if got := Toolchain(plain, plain); got != want {
+			t.Fatalf("with every marker and nothing on PATH: %q; want %q", got, want)
+		}
+	}
 }

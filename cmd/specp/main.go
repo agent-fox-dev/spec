@@ -12,7 +12,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -220,44 +219,24 @@ func (r *Result) Summary() string {
 // program piping stdout still gets one object to parse.
 func Main(argv []string, stdout, stderr io.Writer) int {
 	var o options
-	fs := flag.NewFlagSet(tool, flag.ContinueOnError)
-	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), usage)
-		fs.PrintDefaults()
+	st, code, done := cli.Start(cli.Startup{
+		Tool: tool, Identity: spec.Identity(), Usage: usage,
+		Register: o.register,
+		Asked:    func() (bool, bool) { return o.version, o.schema },
+		Describe: describe,
+		Validate: func(fs *flag.FlagSet) error {
+			o.given = map[string]bool{}
+			fs.Visit(func(f *flag.Flag) { o.given[f.Name] = true })
+			return o.validate()
+		},
+		Emit: func(run *cli.Run, code int, failure *cli.ErrorInfo) int {
+			return emit(stdout, run, code, nil, failure)
+		},
+	}, argv, stdout, stderr)
+	if done {
+		return code
 	}
-	o.register(fs)
-	run := cli.NewRun(tool, spec.Identity())
-
-	var parseOut bytes.Buffer
-	fs.SetOutput(&parseOut)
-	file, err := cli.SplitArgs(fs, argv)
-	fs.SetOutput(stderr)
-	if err != nil {
-		_, _ = io.Copy(stderr, &parseOut)
-		if errors.Is(err, flag.ErrHelp) {
-			return cli.ExitOK
-		}
-		fmt.Fprintf(stderr, "%s: %v\n", tool, err)
-		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(err, nil))
-	}
-	o.given = map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { o.given[f.Name] = true })
-	if o.version {
-		fmt.Fprintf(stdout, "%s %s\n", tool, spec.Identity())
-		return cli.ExitOK
-	}
-	if o.schema {
-		b, err := cli.EncodeJSON(describe(fs))
-		if err != nil {
-			return emit(stdout, run, cli.ExitFailed, nil, &cli.ErrorInfo{Stage: "schema", Category: "internal", Message: err.Error()})
-		}
-		_, _ = stdout.Write(b)
-		return cli.ExitOK
-	}
-	if verr := o.validate(); verr != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", tool, verr)
-		return emit(stdout, run, cli.ExitUsage, nil, cli.UsageFailure(verr, nil))
-	}
+	fs, run, file := st.Flags, st.Run, st.Arg
 	if o.given["import"] {
 		if uerr := checkImport(o, file); uerr != nil {
 			fmt.Fprintf(stderr, "%s: %v\n", tool, uerr)

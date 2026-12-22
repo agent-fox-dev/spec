@@ -446,18 +446,6 @@ func EncodeJSON(v any) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// compactJSON is EncodeJSON on one line and without the newline, for a
-// MarshalJSON method.
-func compactJSON(v any) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimSuffix(b.Bytes(), []byte{'\n'}), nil
-}
-
 // presentOrNil drops a typed nil pointer, so a pipeline that failed before
 // it had a result prints no "result": null.
 func presentOrNil(v any) any {

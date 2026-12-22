@@ -185,11 +185,21 @@ func (s *Spec) staleEntry(id int) bool {
 }
 
 // GetTask returns a copy of the planned task with the given id, the
-// integration task included.
+// integration task included. It is Plan's entry for the id, built alone: the
+// callers look tasks up in loops, and the integration task is derived only
+// when it is the one asked for.
 func (s *Spec) GetTask(id int) (*PlannedTask, bool) {
-	for _, t := range s.Plan() {
+	if s == nil || s.Tasks == nil {
+		return nil, false
+	}
+	for _, t := range s.Tasks.Tasks {
 		if t.Id == id {
-			return &t, true
+			return &PlannedTask{Task: t.clone(), Kind: TaskKindImplement, State: s.TaskState(t.Id)}, true
+		}
+	}
+	if iid, ok := s.IntegrationTaskID(); ok && iid == id {
+		if integration, ok := s.IntegrationTask(); ok {
+			return &integration, true
 		}
 	}
 	return nil, false
