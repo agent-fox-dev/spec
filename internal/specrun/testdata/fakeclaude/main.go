@@ -191,6 +191,16 @@ func main() {
 	for i, t := range r.Tools {
 		printTool(i+1, t)
 	}
+	// The child starts before the actions, so that its pids are recorded
+	// before a slow action can outlast a test's stall.
+	if r.Child || r.Detached {
+		child := exec.Command("sleep", "60")
+		child.Stdout = os.Stdout
+		detach(child, r.Detached)
+		if err := child.Start(); err == nil {
+			appendLine(os.Getenv("SPECRUN_FAKE_PIDS"), fmt.Sprintf("%d %d", os.Getpid(), child.Process.Pid))
+		}
+	}
 	fields := strings.Fields(prompt)
 	specDir := ""
 	if len(fields) > 1 {
@@ -216,15 +226,7 @@ func main() {
 			writeJSON(path, resultOf(mode, specDir, fields, r))
 		}
 	}
-	if r.Child || r.Detached || r.Silence > 0 {
-		if r.Child || r.Detached {
-			child := exec.Command("sleep", "60")
-			child.Stdout = os.Stdout
-			detach(child, r.Detached)
-			if err := child.Start(); err == nil {
-				appendLine(os.Getenv("SPECRUN_FAKE_PIDS"), fmt.Sprintf("%d %d", os.Getpid(), child.Process.Pid))
-			}
-		}
+	if r.Silence > 0 {
 		time.Sleep(time.Duration(r.Silence) * time.Second)
 	}
 	if r.Result != nil {
