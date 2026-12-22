@@ -1313,7 +1313,9 @@ func (s *Spec) EntryEnvironment(taskID int, covers string) string
 
 func (s *Spec) GetTask(id int) (*PlannedTask, bool)
     GetTask returns a copy of the planned task with the given id, the
-    integration task included.
+    integration task included. It is Plan's entry for the id, built alone:
+    the callers look tasks up in loops, and the integration task is derived only
+    when it is the one asked for.
 
 func (s *Spec) IntegrationTask() (PlannedTask, bool)
     IntegrationTask is the derived integration task of a full package: task N+1,
