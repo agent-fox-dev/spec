@@ -9,6 +9,7 @@ import (
 	"github.com/agent-fox-dev/spec/afspec"
 	"github.com/agent-fox-dev/spec/envelope"
 	"github.com/agent-fox-dev/spec/internal/cli"
+	"github.com/agent-fox-dev/spec/internal/pathcmp"
 	"github.com/agent-fox-dev/spec/internal/specpkg"
 )
 
@@ -306,7 +307,7 @@ func (c *call) locateBy(dir string) (string, *cli.ErrorInfo) {
 	if err != nil {
 		return "", cli.UsageFailure(fmt.Errorf("--by: %w", err), nil)
 	}
-	if specpkg.SameDir(dir, byDir) {
+	if pathcmp.SameDir(dir, byDir) {
 		return "", cli.UsageFailure(fmt.Errorf("--by: %s is the package itself: name the package that replaces it", specpkg.Display(dir, c.root)), nil)
 	}
 	return byDir, nil

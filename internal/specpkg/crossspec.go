@@ -3,11 +3,11 @@ package specpkg
 import (
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/agent-fox-dev/spec/afspec"
+	"github.com/agent-fox-dev/spec/internal/pathcmp"
 )
 
 // Verdict is the format's full verdict on spec: its own validation (the schemas
@@ -67,7 +67,7 @@ func crossSpec(specsDir string, spec *afspec.Spec, siblings []*afspec.Spec) (afs
 	var specs []*afspec.Spec
 	for _, name := range names {
 		path := filepath.Join(specsDir, name)
-		if i := slices.IndexFunc(held, func(h *afspec.Spec) bool { return SameDir(path, h.Dir) }); i >= 0 {
+		if i := slices.IndexFunc(held, func(h *afspec.Spec) bool { return pathcmp.SameDir(path, h.Dir) }); i >= 0 {
 			specs, placed[i] = append(specs, held[i]), true
 		} else if other, err := afspec.LoadSpec(path); err == nil {
 			specs = append(specs, other)
@@ -97,12 +97,4 @@ func archivedSpecs(specsDir string) []*afspec.Spec {
 		}
 	}
 	return out
-}
-
-// SameDir reports whether two paths are one directory, however they are spelled.
-// A path that does not exist is none.
-func SameDir(a, b string) bool {
-	ia, erra := os.Stat(a)
-	ib, errb := os.Stat(b)
-	return erra == nil && errb == nil && os.SameFile(ia, ib)
 }

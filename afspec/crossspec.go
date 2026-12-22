@@ -1,6 +1,10 @@
 package afspec
 
-import "path/filepath"
+import (
+	"path/filepath"
+
+	"github.com/agent-fox-dev/spec/internal/pathcmp"
+)
 
 // CrossSpecFindings runs the cross-spec rules over specs, the packages of
 // one spec root, spec among them, and keeps the findings that concern spec.
@@ -56,7 +60,7 @@ func ValidateInRoot(specsDir string, spec *Spec) (ValidationResult, error) {
 	specs := []*Spec{spec}
 	for _, name := range names {
 		dir := filepath.Join(specsDir, name)
-		if spec.Dir != "" && sameDir(dir, spec.Dir) {
+		if spec.Dir != "" && pathcmp.SameDir(dir, spec.Dir) {
 			continue
 		}
 		if other, err := LoadSpec(dir); err == nil {
