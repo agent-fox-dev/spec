@@ -3,7 +3,7 @@
   "spec_id": "43",
   "spec_name": "specrun_lands_branch",
   "schema_version": 3,
-  "updated_at": "2026-12-22T03:37:32Z",
+  "updated_at": "2026-12-22T03:42:37Z",
   "activation": {
     "profile": "full",
     "intent_hash": "5d49d30fea7706ae0e5c22ca27840b41048a1796f929f1507c054cdebd0ca6f4",
@@ -1230,7 +1230,27 @@
     },
     {
       "id": 6,
-      "state": "pending"
+      "state": "done",
+      "evidence": [
+        {
+          "covers": "PATH-1",
+          "tests": [
+            {
+              "test": "./internal/specrun:TestMain_FilesTheIssuesAndTheTrailerOfALandedPackage",
+              "passed": {
+                "at": "2026-12-22T03:42:30Z",
+                "tree": "114566ae81ae3543f925fd2ad716b5fd4e95c0f9"
+              }
+            }
+          ],
+          "files": [
+            {
+              "path": "internal/specrun/main_test.go",
+              "red": "8e3c17d413f2fe3fffc1866bc1b83e607bc2e9cec763f8c2414e4b81c051c77f"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
