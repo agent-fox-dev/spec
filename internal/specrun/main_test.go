@@ -454,7 +454,11 @@ func TestAdd(t *testing.T) {
 	}
 }
 `)
-	f.requireEvidence(t, f.addPackage(t, "01_a", "01", "pending"))
+	// The evidence is what this test is about: the full gate of each
+	// landing builds the module, and leaves the tests to the evidence check.
+	dir := f.addPackage(t, "01_a", "01", "pending")
+	cheapGate(t, f, dir)
+	f.requireEvidence(t, dir)
 
 	covers := func(reason string, ids ...string) string { return evidenceFile(t, f, "./calc:TestAdd", reason, ids...) }
 	session := filepath.Join(f.scratch, "implement.sh")
@@ -508,9 +512,11 @@ git push -q -u origin HEAD
 
 	// A later package closes its own tasks on real evidence and deletes the
 	// test the earlier package's evidence names: its landing finds that.
-	f.requireEvidence(t, f.addPackage(t, "02_b", "02", "pending", "01"))
-	later := laterSessionDeletingTestAdd(t, f)
-	f.plan(t, implementing(0, map[string]any{}, "script:"+later))
+	later := f.addPackage(t, "02_b", "02", "pending", "01")
+	cheapGate(t, f, later)
+	f.requireEvidence(t, later)
+	script := laterSessionDeletingTestAdd(t, f)
+	f.plan(t, implementing(0, map[string]any{}, "script:"+script))
 
 	env, code, stderr = runMain(t, "--rework-rounds", "0")
 	r = env.Result
@@ -523,6 +529,17 @@ git push -q -u origin HEAD
 			t.Errorf("02_b was recorded landed: %v", line)
 		}
 	}
+}
+
+// cheapGate gives the package in dir a full gate that builds the module and
+// runs no test, and commits it.
+func cheapGate(t *testing.T, f *fixture, dir string) {
+	t.Helper()
+	editJSON(t, filepath.Join(dir, "tasks.json"), func(m map[string]any) {
+		m["test_commands"] = map[string]any{"linter": "go build ./...", "all_tests": "go build ./..."}
+	})
+	f.commit(t, "a cheap gate for "+filepath.Base(dir))
+	git(t, f.root, "push", "-q")
 }
 
 // laterSessionDeletingTestAdd writes the script of a session that
